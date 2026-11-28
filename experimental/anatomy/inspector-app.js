@@ -442,6 +442,15 @@ function renderSlice(plane){
       for(let h=0;h<3;h++)px[z+h]=Math.round(v*.58+color[h]*.42);
     }
     if(caseRecord?.airway&&$('ui-layer-airway').checked&&caseRecord.airway.mask[p[0]+state.volume.dims[0]*(p[1]+state.volume.dims[1]*p[2])]){const color=[232,213,157];for(let h=0;h<3;h++)px[z+h]=Math.round(px[z+h]*.3+color[h]*.7);}
+    const quant=caseRecord?.quantitative,mode=$('ui-layer-quantitative').value;
+    if(quant&&mode!=='off'){
+      const q=p.map((v,i)=>Math.floor(v/quant.meta.stride_vox[i])),[nx,ny]=quant.meta.grid_shape,i=5*(q[0]+nx*(q[1]+ny*q[2]));
+      const native=p[0]+state.volume.dims[0]*(p[1]+state.volume.dims[1]*p[2]);
+      if(caseRecord.labels[native]&&!caseRecord.airway.mask[native]&&quant.fields[i]>0&&(mode!=='tissue'||quant.fields[i+4]>0)){
+       const value=mode==='mean'?(quant.fields[i+1]+1000)/550:mode==='sd'?quant.fields[i+2]/200:quant.fields[i+3];
+       const t=Math.max(0,Math.min(1,value)),c=[Math.round(55+185*t),Math.round(145-50*t),Math.round(215-160*t)];for(let h=0;h<3;h++)px[z+h]=Math.round(px[z+h]*.35+c[h]*.65);
+      }
+    }
     const vascular=caseRecord?.vascular;
     if(vascular&&$('ui-layer-vascular').checked){const q=p.map((v,i)=>Math.floor(v/vascular.meta.stride_vox[i])),[nx,ny]=vascular.meta.grid_shape;if(vascular.labels[q[0]+nx*(q[1]+ny*q[2])]){const c=[199,142,227];for(let h=0;h<3;h++)px[z+h]=Math.round(px[z+h]*.35+c[h]*.65);}}
     const fissure=caseRecord?.fissure;
@@ -552,7 +561,7 @@ async function processFile(file){
   if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
-    caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
+    caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -577,7 +586,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C06');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C07');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -590,7 +599,7 @@ $('case-ct-file').addEventListener('change',e=>{
   caseAttaching=true;caseBusy(true,false);caseStatus('Opening generated case');
   try{
    const report=data.report,assets=report.assets;
-   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta],['fissure-score.raw',data.fissureScore],['fissure-regions.raw',data.fissureRegions],['fissure-evidence.json',data.fissureMeta],['airway-candidate.raw',data.airwayMask],['airway-candidate.json',data.airwayMeta],['vascular-score.raw',data.vascularScore],['vascular-labels.raw',data.vascularLabels],['vascular-scale.raw',data.vascularScale],['vascular-evidence.json',data.vascularMeta]]){
+   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta],['fissure-score.raw',data.fissureScore],['fissure-regions.raw',data.fissureRegions],['fissure-evidence.json',data.fissureMeta],['airway-candidate.raw',data.airwayMask],['airway-candidate.json',data.airwayMeta],['vascular-score.raw',data.vascularScore],['vascular-labels.raw',data.vascularLabels],['vascular-scale.raw',data.vascularScale],['vascular-evidence.json',data.vascularMeta],['quantitative-fields.f32',data.quantFields],['quantitative-ct.json',data.quantMeta]]){
     if(bytes.byteLength!==assets[name].bytes||await sha256(bytes)!==assets[name].sha256)throw Error('Generated asset integrity mismatch: '+name);
    }
    // Clear the prior case before committing a different source. Never bind a
@@ -608,6 +617,11 @@ $('case-ct-file').addEventListener('change',e=>{
    if(vm.schema!=='pulmo.vascular-candidate/1'||vm.ct_sha256!==report.source_sha256||vm.labelmap_sha256!==assets['airspace-labels.raw'].sha256||vm.airway_mask_sha256!==assets['airway-candidate.raw'].sha256||vm.score_sha256!==assets['vascular-score.raw'].sha256||vm.labels_sha256!==assets['vascular-labels.raw'].sha256||vm.scale_sha256!==assets['vascular-scale.raw'].sha256||JSON.stringify(vm.grid_shape)!==JSON.stringify(fm.grid_shape)||JSON.stringify(vm.stride_vox)!==JSON.stringify(fm.stride_vox)||vs.length!==fs.length||vl.length!==fs.length||vk.length!==fs.length)throw Error('Vascular source identity mismatch');
    let vesselCount=0;for(let i=0;i<vl.length;i++){if(vl[i]>2||vk[i]>vm.scales_mm.length||(vl[i]&&vs[i]<vm.threshold))throw Error('Invalid vascular field');vesselCount+=vl[i]>0;}
    if(vesselCount!==vm.retained_cells)throw Error('Vascular cell count mismatch');
+   const qm=JSON.parse(new TextDecoder().decode(data.quantMeta)),qf=new Float32Array(data.quantFields);
+   if(qm.schema!=='pulmo.local-quantitative-ct/1'||qm.ct_sha256!==report.source_sha256||qm.labelmap_sha256!==assets['airspace-labels.raw'].sha256||qm.airway_mask_sha256!==assets['airway-candidate.raw'].sha256||qm.fields_sha256!==assets['quantitative-fields.f32'].sha256||JSON.stringify(qm.grid_shape)!==JSON.stringify(fm.grid_shape)||JSON.stringify(qm.stride_vox)!==JSON.stringify(fm.stride_vox)||qf.length!==fs.length*5)throw Error('Quantitative source identity mismatch');
+   let qCount=0,qValid=0;
+   for(let i=0;i<qf.length;i+=5){const [n,mean,sd,t,valid]=qf.subarray(i,i+5);if(![n,mean,sd,t,valid].every(Number.isFinite)||!Number.isInteger(n)||!Number.isInteger(valid)||n<0||valid<0||valid>n||sd<0||t<0||t>1)throw Error('Invalid quantitative field');qCount+=n;qValid+=valid;}
+   if(qCount!==qm.global.voxels||qValid!==qm.global.model_valid_voxels||qCount+qm.excluded_airway_voxels!==report.quality.source_voxels)throw Error('Quantitative support mismatch');
    caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();
    $('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';
    $('case-asset-summary').textContent='';
@@ -623,7 +637,8 @@ $('case-ct-file').addEventListener('change',e=>{
    $('ct-file-name').textContent=file.name;
    $('mesh-file-name').textContent='airspace-candidate.glb · generated';
    $('manifest-file-name').textContent='reconstruction.json · generated';
-   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta,fissure:{meta:fm,score:fs,regions:fr},airway:{meta:am,mask:ab},vascular:{meta:vm,score:vs,labels:vl,scale:vk}};
+   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta,fissure:{meta:fm,score:fs,regions:fr},airway:{meta:am,mask:ab},vascular:{meta:vm,score:vs,labels:vl,scale:vk},quantitative:{meta:qm,fields:qf}};
+   $('ui-layer-quantitative').disabled=!qCount;$('ui-layer-quantitative').value='off';
    $('ui-layer-vascular').disabled=!vesselCount;$('ui-layer-vascular').checked=false;
    $('ui-layer-airway').disabled=!airwayCount;$('ui-layer-airway').checked=false;
    $('ui-layer-fissure').disabled=fm.status!=='EVIDENCE_COMPUTED';$('ui-layer-fissure').checked=false;
@@ -637,9 +652,10 @@ $('case-ct-file').addEventListener('change',e=>{
       'Fissure evidence: '+(fm.status==='EVIDENCE_COMPUTED'?fm.strong_sheet_cells.toLocaleString()+' strong grid samples; '+fm.sides.map(x=>x.side+': '+x.status.toLowerCase().replaceAll('_',' ')).join(' · '):fm.reason)+'\n'+
       'Airway: '+am.status.toLowerCase().replaceAll('_',' ')+' · '+am.slice_components+' tracked sections · '+(am.branching_events||0)+' branch events\n'+
       'Vascular: '+vm.status.toLowerCase().replaceAll('_',' ')+' · '+vm.retained_cells.toLocaleString()+' grid cells · artery/vein unresolved\n'+
+      'Quantitative CT: '+qm.global.voxels.toLocaleString()+' candidate voxels · '+(qm.global.mean_HU===null?'unassessed':qm.global.mean_HU.toFixed(1)+' HU mean')+' · phase unknown\n'+
       'Anatomical review required; navigation remains blocked.';
    setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
-  }catch(err){caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
+  }catch(err){caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
   finally{caseAttaching=false;caseBusy(false);}
  };
  worker.postMessage({file});
@@ -658,6 +674,7 @@ for(const [id,accept] of [['ct-file','.nii'],['mesh-file','.glb'],['manifest-fil
 $('ui-layer-fissure').addEventListener('change',renderSlices);
 $('ui-layer-airway').addEventListener('change',renderSlices);
 $('ui-layer-vascular').addEventListener('change',renderSlices);
+$('ui-layer-quantitative').addEventListener('change',renderSlices);
 let sliceScrollFrame=0;
 for(const p of ['axial','coronal','sagittal']){
  const canvas=$('mpr-'+p),axis={axial:2,coronal:1,sagittal:0}[p];
