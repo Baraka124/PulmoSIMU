@@ -788,6 +788,7 @@ try {
    // import nor change the original procedural airway/navigation state.
    await studio.locator('#modeSource').click();
    assert.equal(await studio.locator('#workspaceTitle').innerText(),'CT anatomical source inspector');
+   await studio.frameLocator('#workspaceFrame').locator('#welcome-manual').click({timeout:45000});
    await studio.frameLocator('#workspaceFrame').locator('#source-files')
      .waitFor({state:'visible',timeout:45000});
    const source=studio.frameLocator('#workspaceFrame');
