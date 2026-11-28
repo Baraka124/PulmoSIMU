@@ -90,6 +90,6 @@ test('XR14 real MR entry is browser-feature gated and restores opaque desktop/VR
   "xrPresentation='vr'"
  ]) assert.ok(xr.includes(token),'Missing passthrough safety/restore '+token);
  assert.ok(entry.includes('Mixed Reality · Quest 2 passthrough preview'));
- assert.ok(entry.includes('grayscale'));
+ assert.ok(/grayscale/i.test(entry));
  assert.ok(entry.includes('not verified tabletop anchoring'));
 });
