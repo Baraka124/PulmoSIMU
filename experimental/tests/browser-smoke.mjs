@@ -42,13 +42,19 @@ try {
   await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
   assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
-  assert.equal(Object.keys(result.case.assets).length,10);
+  assert.equal(Object.keys(result.case.assets).length,12);
   assert.equal(result.case.quality.source_voxels,6400);
-  assert.equal(result.case.processing_profile,'GEO-C04');
+  assert.equal(result.case.processing_profile,'GEO-C05');
   assert.equal(result.case.quality.native_refinement,true);
   assert.equal(result.case.quality.component_metrics.length,2);
   assert.equal(result.case.quality.bilateral_partition.status,'BILATERAL_CANDIDATES');
   assert.equal(result.case.quality.fissure_evidence.status,'EVIDENCE_COMPUTED');
+  assert.ok(result.case.assets['airway-candidate.raw'].bytes>0);
+  assert.ok(result.case.assets['airway-candidate.json'].bytes>0);
+  assert.equal(result.case.quality.airway_candidate.status,'UNRESOLVED');
+  assert.equal(result.case.quality.airway_candidate.retained_voxels,0);
+  assert.ok(await casePage.locator('#ui-layer-airway').isDisabled());
+
   assert.ok(result.case.assets['fissure-score.raw'].bytes>0);
   assert.ok(result.case.quality.fissure_evidence.sides.every(s=>s.status==='UNRESOLVED'));
   await casePage.locator('#ui-layer-fissure').check();
@@ -64,7 +70,7 @@ try {
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
   assert.ok(await casePage.locator('#case-welcome').isHidden());
-  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),10);
+  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),12);
   assert.ok(await casePage.locator('#case-object-tree').isVisible());
   const leftControl=casePage.getByRole('checkbox',{name:'Show Left airspace candidate',exact:true});
   await leftControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.componentVisible('left_airspace_candidate')),false);
