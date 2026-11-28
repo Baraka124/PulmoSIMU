@@ -138,7 +138,7 @@ function start3d(){
   if(!has3d){setMessage('3D libraries could not load. The CT slice viewer remains available.','error');return;}
   renderer=new THREE.WebGLRenderer({canvas:$('three-canvas'),antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
-  renderer.setClearColor(0x111d25,1);
+  renderer.setClearColor(0x111318,1);
   renderer.outputEncoding=THREE.sRGBEncoding;
   renderer.localClippingEnabled=true;
   scene=new THREE.Scene();
@@ -165,7 +165,8 @@ function start3d(){
   loop();
 }
 function resize(){if(!renderer||!camera)return;
-  const el=$('three-stage'),w=Math.max(240,el.clientWidth),h=Math.max(220,el.clientHeight);
+  const el=$('three-stage'),w=el.clientWidth,h=el.clientHeight;
+  if(w<2||h<2)return;
   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 function clear3d(){if(!modelGroup)return;
@@ -176,9 +177,14 @@ function clear3d(){if(!modelGroup)return;
 function viewReset(){if(!state.model||!orbit)return;
   const box=new THREE.Box3().setFromObject(state.model);
   const center=box.getCenter(new THREE.Vector3());const size=box.getSize(new THREE.Vector3());
-  const extent=Math.max(size.x,size.y,size.z),distance=Math.max(.35,extent*2.2);
-  camera.position.copy(center).add(new THREE.Vector3(distance*.38,distance*.18,distance));
-  orbit.target.copy(center);orbit.update();camera.near=.0005;camera.far=10;camera.updateProjectionMatrix();
+  const radius=size.length()/2;
+  if(!Number.isFinite(radius)||radius<=0)return;
+  const vertical=THREE.MathUtils.degToRad(camera.fov)/2,horizontal=Math.atan(Math.tan(vertical)*camera.aspect);
+  const distance=radius/Math.sin(Math.min(vertical,horizontal))*1.08;
+  camera.position.copy(center).add(new THREE.Vector3(.22,.08,1).normalize().multiplyScalar(distance));
+  orbit.minDistance=Math.max(radius*.05,1e-6);orbit.maxDistance=distance*12;
+  camera.near=Math.max(radius*.001,1e-7);camera.far=distance*20;
+  orbit.target.copy(center);orbit.update();camera.updateProjectionMatrix();
 }
 function updateStructureVisibility(){if(!state.model)return;
   const choice=$('structure-select').value;
