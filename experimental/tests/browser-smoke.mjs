@@ -42,9 +42,9 @@ try {
   await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
   assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
-  assert.equal(Object.keys(result.case.assets).length,18);
+  assert.equal(Object.keys(result.case.assets).length,19);
   assert.equal(result.case.quality.source_voxels,6400);
-  assert.equal(result.case.processing_profile,'GEO-C07');
+  assert.equal(result.case.processing_profile,'GEO-C08');
   assert.equal(result.case.quality.native_refinement,true);
   assert.equal(result.case.quality.component_metrics.length,2);
   assert.equal(result.case.quality.bilateral_partition.status,'BILATERAL_CANDIDATES');
@@ -67,6 +67,21 @@ try {
   await casePage.locator('#ui-layer-quantitative').selectOption('tissue');
   await casePage.locator('#ui-layer-quantitative').selectOption('off');
   assert.ok(await casePage.locator('#case-quantitative').isVisible());
+  assert.equal(result.case.registry.schema,'pulmo.integrated-case/1');
+  assert.equal(result.case.registry.solver_ready,false);
+  assert.equal(result.case.registry.provenance.length,18);
+  assert.ok(result.case.registry.objects.some(o=>o.id==='left_airspace_candidate'&&o.quantitative?.mean_HU===-800));
+  assert.ok(await casePage.locator('#case-integrated').isVisible());
+  const downloading=casePage.waitForEvent('download');
+  await casePage.locator('#case-export-integrated').click();
+  const exported=await downloading;
+  assert.match(exported.suggestedFilename(),/^PulmoSIMU_case_[a-f0-9]{12}\.tar$/);
+  assert.equal(await exported.failure(),null);
+  const archive=await exported.path(),tarBytes=await (await import('node:fs/promises')).readFile(archive);
+  const members=[];let offset=0;
+  while(tarBytes[offset]){const name=tarBytes.subarray(offset,offset+100).toString().split('\0')[0],size=parseInt(tarBytes.subarray(offset+124,offset+136).toString(),8);members.push(name);offset+=512+Math.ceil(size/512)*512;}
+  assert.equal(members.length,20);assert.ok(members.includes('source.nii')&&members.includes('integrated-case.json')&&members.includes('case-report.json'));
+
 
   assert.ok(result.case.assets['vascular-score.raw'].bytes>0);
   assert.ok(result.case.assets['vascular-labels.raw'].bytes>0);
@@ -88,7 +103,7 @@ try {
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
   assert.ok(await casePage.locator('#case-welcome').isHidden());
-  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),18);
+  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),19);
   assert.ok(await casePage.locator('#case-object-tree').isVisible());
   const leftControl=casePage.getByRole('checkbox',{name:'Show Left airspace candidate',exact:true});
   await leftControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.componentVisible('left_airspace_candidate')),false);
