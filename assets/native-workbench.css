@@ -39,3 +39,5 @@
 
 /* UI17: compact data object visibility controls. */
 .case-object-row{grid-template-columns:16px minmax(0,1fr) auto;min-height:27px}.case-object-row>input{width:13px;height:13px;margin:0;accent-color:#a5adb9;cursor:pointer}.case-object-row>i{margin-left:3px}.case-object-row:has(input):hover{background:#262a30}.case-object-row>input:focus-visible{outline:2px solid #b8c1cd;outline-offset:2px}
+
+.case-component-row{margin-left:16px;padding-left:7px;border-left:1px solid #41454d}.case-component-row>small{font-variant-numeric:tabular-nums}
