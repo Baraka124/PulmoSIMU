@@ -62,7 +62,8 @@
 <script src="./experimental/xr/session-review.js?v=U03"></script>
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
-<script src="./experimental/xr/procedural-immersive.js?v=UI13"></script>
+<script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
+<script src="./experimental/xr/procedural-immersive.js?v=XR11"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -4753,6 +4754,27 @@ function receiveImmersiveReference(){
      for(const node of desk.querySelectorAll('.source-actions button,.source-actions a'))if(node.id!=='research-material-toggle'&&!node.getAttribute('onclick')?.includes('resetCTResearchView'))node.hidden=true;
      desk.querySelector('button[onclick="resetCTResearchView()"]').textContent=multi?'Fit anatomy':'Fit airway';
      document.getElementById('ct-source-warning').textContent='Source CT and geometry verified · anatomical review pending · no procedural registration';
+     if(multi){
+      const hashes=Object.fromEntries(meta.combined_structure_names.map(k=>[k,inventory['structures/'+k+'/mask/mask.raw']?.sha256]));
+      const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;
+      const load=document.createElement('button');load.type='button';load.textContent='Load scientific field';
+      const toggle=document.createElement('button');toggle.type='button';toggle.textContent='Toggle field';toggle.disabled=true;
+      const legend=document.createElement('span');legend.setAttribute('role','status');
+      load.addEventListener('click',()=>{if(!rBro.xr.isPresenting)input.click();});
+      input.addEventListener('change',async()=>{
+       try{
+        const file=input.files[0];if(!file||file.size>4000000||rBro.xr.isPresenting)throw Error('Choose bounded field JSON before entering XR');
+        const data=JSON.parse(await file.text());guard();if(rBro.xr.isPresenting)throw Error('Exit XR before changing fields');
+        const overlay=window.PulmoImmersiveScalarField.attach(THREE,patientData.gltf,data,meta,hashes);
+        patientData.fieldOverlay?.dispose();patientData.fieldOverlay=overlay;
+        legend.textContent=overlay.structure+' · '+overlay.quantity+' · '+overlay.range.map(v=>v.toPrecision(4)).join(' – ')+' '+overlay.unit+' · blue low / red high · through-surface points · local research import';
+        toggle.disabled=false;showToast('Scientific scalar field loaded','info');
+       }catch(err){showToast('Field rejected · '+String(err.message||err),'warn');}
+       finally{input.value='';}
+      });
+      toggle.addEventListener('click',()=>patientData.fieldOverlay?.toggle());
+      desk.querySelector('.source-actions').append(load,toggle,input,legend);
+     }
      if(multi){const select=document.createElement('select');select.setAttribute('aria-label','Isolate pulmonary structure');select.add(new Option('All structures','all'));for(const k of meta.combined_structure_names)select.add(new Option(k,k));select.addEventListener('change',()=>patientData.gltf.traverse(o=>{if(o.isMesh)o.visible=select.value==='all'||o.name===select.value;}));desk.querySelector('.source-actions').append(select);}
      for(const a of document.querySelectorAll('a[href]')){a.target='_blank';a.rel='noopener noreferrer';}
      if(meshMode!=='research')throw Error('Research view not activated');
