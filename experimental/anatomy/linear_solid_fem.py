@@ -33,7 +33,7 @@ def audit(nodes,tets,boundary):
         raise ValueError("Single manifold face-connected solid required")
     return x,t.astype(np.int64),f.astype(np.int64)
 
-def solve(nodes_mm,tets,boundary,*,young_modulus_Pa,poisson_ratio,constraints,tractions,body_force_N_m3=(0.,0.,0.)):
+def solve(nodes_mm,tets,boundary,*,young_modulus_Pa,poisson_ratio,constraints,tractions,body_force_N_m3=(0.,0.,0.),nodal_forces_N=None):
     x,t,f=audit(nodes_mm,tets,boundary);n=len(x);nt=len(t)
     def material(value,lo,hi):
         a=np.asarray(value,dtype=float)
@@ -90,6 +90,11 @@ def solve(nodes_mm,tets,boundary,*,young_modulus_Pa,poisson_ratio,constraints,tr
             if v.shape!=(3,) or not np.isfinite(v).all() or np.any(np.abs(v)>1e9):raise ValueError("Invalid traction")
             force=area[ids,None]*v/Es
         for k in range(3):np.add.at(rhs,f[ids,k],force/3)
+    if nodal_forces_N is not None:
+        nf=np.asarray(nodal_forces_N,dtype=float)
+        if nf.shape!=(n,3) or not np.isfinite(nf).all() or np.any(np.abs(nf)>1e6):
+            raise ValueError("Invalid explicit nodal force field")
+        rhs+=nf/(Es*L**2)
     load=rhs.ravel();free=np.setdiff1d(np.arange(3*n),constrained)
     if len(free):u[free]=spsolve(K[free][:,free].tocsc(),load[free]-K[free][:,constrained]@u[constrained])
     residual=K@u-load
