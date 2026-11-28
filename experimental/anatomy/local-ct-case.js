@@ -81,7 +81,7 @@ function candidate(volume,progress=()=>{}){
   }
   const o=f*4;indices.set(sign*det>0?[o,o+1,o+2,o,o+2,o+3]:[o,o+2,o+1,o,o+3,o+2],f*6);f++;
  });
- return {mask,pos,indices,transform,quality:{method:'block-centre HU <= -450, slice exterior rejection, largest interior 6-connected components',
+ return {mask,pos,indices,transform,coarse:{shape,stride,labels,selected:selected.map(c=>c.id)},quality:{method:'block-centre HU <= -450, slice exterior rejection, largest interior 6-connected components',
    stride_vox:stride,analysis_grid:shape,sampled_HU_range:[min,max],selected_components:selected.length,source_voxels:count,
    candidate_volume_ml:count*Math.abs(det)/1000,triangles:faces*2,source_bounds_vox:bounds,
    touches_source_boundary:bounds.some((b,h)=>b[0]===0||b[1]===d[h]-1),review:'PENDING',
