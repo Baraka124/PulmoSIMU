@@ -71,7 +71,7 @@ function refreshObjects(){
  displayedAssets=key;maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  if(!assets)return;
- const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence'};
+ const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence','fissure-score.raw':'Fissure sheet response','fissure-regions.raw':'Coarse region proposals','fissure-evidence.json':'Fissure evidence record'};
  for(const [name,info] of Object.entries(assets)){
   const row=document.createElement('div');row.className='case-object-row';row.title=name+' · '+info.sha256;
   const icon=document.createElement('i');icon.setAttribute('aria-hidden','true');
