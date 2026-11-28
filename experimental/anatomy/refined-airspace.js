@@ -37,7 +37,7 @@ function refine(volume,base,progress=()=>{}){
  // Sample at block centres; extend the field with zero-valued ghost samples.
  function coordinate(i,h){
   if(i<0)return -stride[h]/2-.5;
-  if(i>=dims[h])return d[h]-1+stride[h]/2+.5;
+  if(i>=dims[h])return 2*(d[h]-.5)-((dims[h]-1)*stride[h]+d[h]-1)/2;
   return (i*stride[h]+Math.min(d[h],(i+1)*stride[h])-1)/2;
  }
  function value(i,j,k,group){
@@ -51,7 +51,7 @@ function refine(volume,base,progress=()=>{}){
   const vertices=[],indices=[];
   const add=(a,b,c,out)=>{
    const n=cross(sub(b,a),sub(c,a));if(dot(n,n)<1e-25)return;
-   if(++triangles>600000)throw Error('Interpolated surface exceeds triangle budget');
+   if(++triangles>1000000)throw Error('Interpolated surface exceeds triangle budget');
    const id=vertices.length/3;vertices.push(...a,...b,...c);
    if(dot(n,out)<0)indices.push(id,id+2,id+1);else indices.push(id,id+1,id+2);
   };
