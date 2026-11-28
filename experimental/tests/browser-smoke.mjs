@@ -52,6 +52,16 @@ try {
   assert.ok(await casePage.locator('#case-welcome').isHidden());
   assert.equal(await casePage.locator('#case-object-list .case-object-row').count(),5);
   assert.ok(await casePage.locator('#case-object-tree').isVisible());
+  const surfaceControl=casePage.getByRole('checkbox',{name:'Show Airspace surface',exact:true});
+  await surfaceControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.surfaceVisible),false);
+  await surfaceControl.check();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.surfaceVisible),true);
+  const maskControl=casePage.getByRole('checkbox',{name:'Show Airspace binary mask',exact:true});
+  await maskControl.uncheck();assert.equal(await casePage.locator('#ui-layer-mask').isChecked(),false);
+  await maskControl.check();assert.equal(await casePage.locator('#ui-layer-mask').isChecked(),true);
+  const beforeSlice=await casePage.locator('#plane-coronal').textContent();
+  await casePage.locator('#mpr-coronal').hover();await casePage.mouse.wheel(0,100);
+  await casePage.waitForFunction(before=>document.getElementById('plane-coronal').textContent!==before,beforeSlice);
+
   assert.ok(layout.stage>layout.visual*.35,JSON.stringify(layout));
   const quad=await casePage.evaluate(()=>[...document.querySelectorAll('.work-viewports .stage,.work-viewports .mpr-pane')].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
   assert.equal(quad.length,4);
