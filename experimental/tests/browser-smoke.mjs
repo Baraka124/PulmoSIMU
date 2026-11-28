@@ -20,6 +20,11 @@ try {
   assert.ok(await casePage.locator('#case-welcome').isVisible());
   assert.ok(await casePage.locator('#three-stage').isHidden());
   assert.ok(await casePage.locator('#welcome-choose').isVisible());
+  assert.equal(await casePage.locator('#case-welcome-title').textContent(),'New computational case');
+  await casePage.locator('.app-menu details').first().locator('summary').click();
+  assert.ok(await casePage.locator('#menu-new-case').isVisible());
+  await casePage.keyboard.press('Escape');
+  assert.ok(await casePage.locator('#menu-new-case').isHidden());
   await casePage.screenshot({path:'/tmp/pulmosimu-case-entry.png',fullPage:true});
   const d=[32,32,20],b=Buffer.alloc(352+2*d.reduce((x,y)=>x*y,1));
   b.writeInt32LE(348,0);b.writeInt16LE(3,40);d.forEach((v,i)=>b.writeInt16LE(v,42+2*i));
@@ -45,6 +50,8 @@ try {
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
   assert.ok(await casePage.locator('#case-welcome').isHidden());
+  assert.equal(await casePage.locator('#case-object-list .case-object-row').count(),5);
+  assert.ok(await casePage.locator('#case-object-tree').isVisible());
   assert.ok(layout.stage>layout.visual*.35,JSON.stringify(layout));
   const quad=await casePage.evaluate(()=>[...document.querySelectorAll('.work-viewports .stage,.work-viewports .mpr-pane')].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
   assert.equal(quad.length,4);
@@ -788,8 +795,11 @@ try {
    // import nor change the original procedural airway/navigation state.
    await studio.locator('#modeSource').click();
    assert.equal(await studio.locator('#workspaceTitle').innerText(),'CT anatomical source inspector');
-   await studio.frameLocator('#workspaceFrame').locator('#welcome-manual').click({timeout:45000});
-   await studio.frameLocator('#workspaceFrame').locator('#source-files')
+   const embeddedSource=studio.frameLocator('#workspaceFrame');
+   await embeddedSource.locator('.app-menu details').first().locator('summary').click({timeout:45000});
+   await embeddedSource.locator('#menu-import-existing').click();
+   await embeddedSource.locator('.manual-source[open]').waitFor({state:'visible',timeout:15000});
+   await embeddedSource.locator('#source-files')
      .waitFor({state:'visible',timeout:45000});
    const source=studio.frameLocator('#workspaceFrame');
    for(const id of ['#ct-file','#mesh-file','#manifest-file','#mpr-axial',
