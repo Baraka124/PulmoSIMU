@@ -6,6 +6,7 @@ import numpy as np
 from scipy.sparse import coo_matrix,bmat
 from scipy.sparse.linalg import spsolve
 from fluid_boundary_conditions import prepare
+from fluid_surface_fields import evaluate as surface_fields
 
 def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
     if not np.isfinite([viscosity_Pa_s,density_kg_m3]).all() or not 1e-6<=viscosity_Pa_s<=1 or not .01<=density_kg_m3<=2000:
@@ -100,5 +101,7 @@ def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
        "element_bubble_velocity_RAS_m_s":ub*us,"element_center_velocity_RAS_m_s":cell_velocity,
        "element_center_velocity_gradient_per_s":grad_si,"element_center_vorticity_per_s":curl,
        "boundary_tags":tags,"boundary_outward_flux_m3_s":flux}
+    surface,surface_report=surface_fields(x,t,f,arrays["node_velocity_RAS_m_s"],arrays["node_pressure_Pa"],arrays["element_bubble_velocity_RAS_m_s"],tags,viscosity_Pa_s=viscosity_Pa_s)
+    arrays.update(surface);quality["surface_stress"]=surface_report
     if not all(np.isfinite(v).all() for v in arrays.values()):raise ValueError("Nonfinite output fields")
     return arrays,quality
