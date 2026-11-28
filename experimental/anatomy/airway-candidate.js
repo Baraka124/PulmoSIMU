@@ -76,7 +76,6 @@ function run(volume,progress=()=>{}){
  }
  active=[accept(seed,seedK,[])];let rejected=0,stop='Inferior scan limit reached',lastK=seedK;
  progress('Tracking connected airway lumen candidates');
- // Recover the two confirmed superior seed slices without extrapolation.
  // Seed at third slice is the tracked root; earlier slices remain unassessed.
  for(let k=seedK+direction;validK(k);k+=direction){
   slice(k);prevIds.fill(-1);for(const p of active)for(const i of p.pixels)prevIds[i]=p.id;
@@ -102,7 +101,7 @@ function run(volume,progress=()=>{}){
   active=next;lastK=k;
  }
  quality.seed_slice=seedK;quality.seed_centroid_RAS_mm=nodes[0].centroid_RAS_mm;quality.last_tracked_slice=lastK;quality.rejected_components=rejected;
- quality.branching_events=nodes.filter(n=>edges.filter(e=>e.source===n.id).length>1).length;
+ const degrees=new Uint32Array(nodes.length);for(const e of edges)degrees[e.source]++;quality.branching_events=degrees.reduce((s,n)=>s+(n>1),0);
  if(nodes.length<3){mask.fill(0);nodes.length=0;edges.length=0;return result('UNRESOLVED','Seed did not extend through three tracked sections');}
  progress('Building source-coordinate airway candidate surface');
  const center=volume.ras(...d.map(v=>(v-1)/2)),verts=[],indices=[];
