@@ -316,7 +316,7 @@ try {
   const xr16=await proceduralXR.evaluate(()=>window.pulmoProceduralXRDebug());
   assert.equal(xr16.xrCapabilityEvidence.desktop,'available');
   assert.equal(xr16.xrCapabilityEvidence.worldAnchor,'NOT_IMPLEMENTED');
-  assert.equal(xr16.xrCapabilityEvidence.physicalOcclusion,'NOT_IMPLEMENTED');
+  assert.equal(xr16.xrCapabilityEvidence.physicalOcclusion,'OPTIONAL_RUNTIME_PLANE_MASK_NOT_DEPTH_SENSING');
   assert.equal(xr16.xrCapabilityEvidence.patientSpecificBronchoscopy,'NOT_VALIDATED');
   assert.equal(xr16.mrPlacementEvidence.state,'idle',
     'Physical MR placement must never run in ordinary desktop canvas mode');
