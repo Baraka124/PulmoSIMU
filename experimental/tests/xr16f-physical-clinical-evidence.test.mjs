@@ -118,7 +118,7 @@ test('the existing original-engine XR runtime integrates recovery and evidence c
   "rBro.render(scene,camScope)",
   "getMeshMode()==='patient'"
  ])assert.ok(runtime.includes(token),'Missing actual-engine contract: '+token);
- assert.match(launcher,/clinical &amp; instrument verification/i);
+ assert.match(launcher,/id="validation-launch" href="\.\.\/experimental\/validation-lab\.html"/);
  assert.ok(validation.includes('physical-instrument-bench.js'));
  assert.ok(validation.includes('clinical-review-gate.js'));
  assert.ok(!validation.includes('fetch('),'Validation lab must be local only');
