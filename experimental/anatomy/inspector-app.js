@@ -564,7 +564,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=CASE01');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C02');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -598,10 +598,11 @@ $('case-ct-file').addEventListener('change',e=>{
    $('mesh-file-name').textContent='airspace-candidate.glb · generated';
    $('manifest-file-name').textContent='reconstruction.json · generated';
    caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask};
-   caseStatus('Case ready · initial airspace candidate');
+   caseStatus('Case ready · refined airspace candidate');
    $('case-asset-summary').textContent='Case '+report.source_sha256.slice(0,12)+' · local session\n'+
       report.quality.triangles.toLocaleString()+' triangles · '+report.quality.candidate_volume_ml.toFixed(0)+' mL candidate\n'+
-      'Source + 4 generated assets · coarse grid '+report.quality.analysis_grid.join(' × ')+'\n'+
+      'Native CT recheck · '+report.quality.removed_coarse_voxels.toLocaleString()+' voxels removed\n'+
+      report.quality.component_metrics.length+' candidate components · surface grid '+report.quality.analysis_grid.join(' × ')+'\n'+
       'Anatomical review required; airway navigation not generated.';
    setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
   }catch(err){caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
