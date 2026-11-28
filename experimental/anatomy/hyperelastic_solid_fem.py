@@ -1,0 +1,129 @@
+"""Static finite-strain compressible neo-Hookean solid, reference dead loads.
+P1 tetrahedra; not a calibrated or near-incompressible lung material model.
+"""
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import spsolve
+from linear_solid_fem import audit
+
+def constitutive(F,mu,lam):
+    J=np.linalg.det(F)
+    if not np.isfinite(J).all() or np.any(J<=.05):raise ValueError("Deformation determinant below admissible bound")
+    invT=np.swapaxes(np.linalg.inv(F),1,2)
+    logJ=np.log(J);beta=lam*logJ-mu
+    W=.5*mu*(np.sum(F*F,axis=(1,2))-3)-mu*logJ+.5*lam*logJ**2
+    P=mu[:,None,None]*F+beta[:,None,None]*invT
+    return J,invT,W,P,beta
+
+def solve(nodes_mm,tets,boundary,*,young_modulus_Pa,poisson_ratio,constraints,tractions,body_force_N_m3=(0.,0.,0.),load_steps=8):
+    if type(load_steps) is not int or not 1<=load_steps<=32:raise ValueError("Invalid load continuation steps")
+    x,t,f=audit(nodes_mm,tets,boundary);n=len(x);nt=len(t)
+    def material(value,lo,hi):
+        a=np.asarray(value,dtype=float)
+        if a.ndim==0:a=np.full(nt,float(a))
+        if a.shape!=(nt,) or not np.isfinite(a).all() or np.any(a<lo) or np.any(a>hi):raise ValueError("Material outside supported range")
+        return a
+    E=material(young_modulus_Pa,1.,1e12);nu=material(poisson_ratio,0.,.45)
+    mu=E/(2*(1+nu));lam=E*nu/((1+nu)*(1-2*nu))
+    L=float(np.max(np.ptp(x,axis=0)))*1e-3;z=(x-x.mean(axis=0))*1e-3/L
+    # Scale to unit characteristic length and stiffness for the sparse solve.
+    Es=float(np.max(E));D=z[t[:,1:]]-z[t[:,0,None]]
+    vol=np.linalg.det(D)/6
+    G=np.empty((nt,4,3));G[:,1:]=np.swapaxes(np.linalg.inv(D),1,2);G[:,0]=-G[:,1:].sum(axis=1)
+    if nt>3000:raise ValueError("Hyperelastic mesh budget exceeded")
+    if not isinstance(constraints,list) or not constraints:raise ValueError("Explicit displacement constraints required")
+    fixed={}
+    for c in constraints:
+        if set(c)!={"node_id","component","displacement_mm"}:raise ValueError("Explicit nodal component constraint required")
+        i,a,v=c["node_id"],c["component"],c["displacement_mm"]
+        if type(i) is not int or not 0<=i<n or type(a) is not int or a not in (0,1,2) or not np.isfinite(v) or abs(v)*1e-3>L or 3*i+a in fixed:
+            raise ValueError("Invalid or duplicate constraint")
+        fixed[3*i+a]=v*1e-3/L
+    constrained=np.array(sorted(fixed),dtype=int)
+    rigid=np.zeros((n,3,6));rigid[:,:,:3]=np.eye(3)
+    for k in range(3):rigid[:,:,3+k]=np.cross(np.eye(3)[k],z)
+    if np.linalg.matrix_rank(rigid.reshape(3*n,6)[constrained],tol=1e-9)!=6:raise ValueError("Constraints do not remove six rigid body modes")
+    u=np.zeros(3*n);target=np.array([fixed[k] for k in constrained])
+    rhs=np.zeros((n,3));body=np.asarray(body_force_N_m3,dtype=float)
+    if body.shape!=(3,) or not np.isfinite(body).all() or np.any(np.abs(body)>1e12):raise ValueError("Invalid body force")
+    for k in range(4):np.add.at(rhs,t[:,k],vol[:,None]*body*L/Es/4)
+    if not isinstance(tractions,list) or len(tractions)>64:raise ValueError("Explicit traction list required")
+    tri=z[f];av=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])/2;area=np.linalg.norm(av,axis=1)
+    selected=set();tags=np.zeros(len(f),dtype=np.int32)
+    for j,patch in enumerate(tractions,1):
+        if set(patch) not in ({"face_ids","traction_RAS_Pa"},{"face_ids","pressure_Pa"}):raise ValueError("Choose traction vector or inward pressure")
+        ids=patch["face_ids"]
+        if not isinstance(ids,list) or not ids or any(type(i) is not int or not 0<=i<len(f) for i in ids) or len(set(ids))!=len(ids) or selected.intersection(ids):
+            raise ValueError("Invalid or overlapping traction faces")
+        selected.update(ids);tags[ids]=j
+        if "pressure_Pa" in patch:
+            p=patch["pressure_Pa"]
+            if not np.isfinite(p) or abs(p)>1e9:raise ValueError("Invalid pressure")
+            force=-p*av[ids]/Es
+        else:
+            v=np.asarray(patch["traction_RAS_Pa"],dtype=float)
+            if v.shape!=(3,) or not np.isfinite(v).all() or np.any(np.abs(v)>1e9):raise ValueError("Invalid traction")
+            force=area[ids,None]*v/Es
+        for k in range(3):np.add.at(rhs,f[ids,k],force/3)
+    load=rhs.ravel();free=np.setdiff1d(np.arange(3*n),constrained)
+    m=mu/Es;l=lam/Es
+    history=[]
+    def state(v,scale,tangent=False):
+        F=np.eye(3)+np.einsum("eia,eib->eab",v.reshape(n,3)[t],G)
+        J,H,W,P,beta=constitutive(F,m,l)
+        local=vol[:,None,None]*np.einsum("eab,eib->eia",P,G)
+        internal=np.zeros((n,3))
+        for i in range(4):np.add.at(internal,t[:,i],local[:,i])
+        residual=internal.ravel()-scale*load
+        potential=float(W@vol-scale*load@v)
+        if not tangent:return residual,potential,F,J,W,P
+        # dP_aJ/dF_bL = mu delta_ab delta_JL + lambda H_aJ H_bL - beta H_aL H_bJ.
+        hg=np.einsum("eab,eib->eia",H,G);dot=np.einsum("eia,eja->eij",G,G)
+        rows=[];cols=[];vals=[]
+        for a in range(3):
+            for b in range(3):
+                k=vol[:,None,None]*(m[:,None,None]*dot*(a==b)+l[:,None,None]*hg[:,:,a,None]*hg[:,None,:,b]-beta[:,None,None]*hg[:,:,b,None]*hg[:,None,:,a])
+                rows.append(np.broadcast_to(3*t[:,:,None]+a,k.shape).ravel())
+                cols.append(np.broadcast_to(3*t[:,None,:]+b,k.shape).ravel());vals.append(k.ravel())
+        K=coo_matrix((np.concatenate(vals),(np.concatenate(rows),np.concatenate(cols))),shape=(3*n,3*n)).tocsr()
+        return residual,potential,K
+    for step in range(1,load_steps+1):
+        scale=step/load_steps;u[constrained]=scale*target
+        for it in range(41):
+            res,energy,K=state(u,scale,True)
+            err=float(np.linalg.norm(res[free]))
+            tol=1e-9*max(float(np.linalg.norm(scale*load)),float(np.linalg.norm(res)),1e-6)+1e-12
+            if err<=tol:break
+            if it==40:raise ValueError("Hyperelastic Newton iteration did not converge")
+            delta=spsolve(K[free][:,free].tocsc(),-res[free])
+            if not np.isfinite(delta).all():raise ValueError("Nonfinite Newton increment")
+            for back in range(20):
+                candidate=u.copy();candidate[free]+=2.**(-back)*delta
+                try:rr,*_=state(candidate,scale)
+                except ValueError:continue
+                if np.linalg.norm(rr[free])<err:u=candidate;break
+            else:raise ValueError("Hyperelastic residual line search failed")
+        history.append({"load_fraction":scale,"iterations":it,"free_residual_N":err*Es*L**2})
+    res,potential,F,J,W,P=state(u,1.)
+    P=P*Es;W=W*Es
+    sigma=P@np.swapaxes(F,1,2)/J[:,None,None]
+    green=.5*(np.swapaxes(F,1,2)@F-np.eye(3))
+    reaction=np.zeros(3*n);reaction[constrained]=res[constrained]*Es*L**2
+    reaction=reaction.reshape(n,3);forces=rhs*Es*L**2
+    balance=forces+reaction;current=z+u.reshape(n,3)
+    net=balance.sum(axis=0);moment=np.cross(current*L,balance).sum(axis=0)
+    fs=max(float(np.linalg.norm(forces,axis=1).sum()+np.linalg.norm(reaction,axis=1).sum()),1e-15)
+    if np.linalg.norm(net)>1e-7*fs+1e-10 or np.linalg.norm(moment)>1e-7*fs*L+1e-12:raise ValueError("Finite deformation force/moment balance failed")
+    fields={"node_displacement_RAS_mm":u.reshape(n,3)*L*1000,"element_deformation_gradient":F,
+      "element_green_lagrange_strain":green,"element_deformation_determinant":J,
+      "element_first_piola_stress_Pa":P,"element_cauchy_stress_Pa":sigma,"element_strain_energy_density_J_m3":W,
+      "node_applied_force_RAS_N":forces,"node_constraint_reaction_RAS_N":reaction,"boundary_load_tags":tags,
+      "element_young_modulus_Pa":E,"element_poisson_ratio":nu}
+    if not all(np.isfinite(v).all() for v in fields.values()):raise ValueError("Nonfinite hyperelastic fields")
+    return fields,{"model":"compressible neo-Hookean finite-strain P1 tetrahedral FEM",
+      "strain_energy_J":float(W@vol*L**3),"minimum_deformation_determinant":float(J.min()),
+      "maximum_deformation_determinant":float(J.max()),"reference_volume_m3":float(vol.sum()*L**3),
+      "deformed_volume_m3":float(J@vol*L**3),"net_force_residual_RAS_N":net.tolist(),
+      "net_moment_residual_RAS_N_m":moment.tolist(),"load_steps":history,
+      "limitations":["Reference dead loads, not follower pressure","No self-contact or global injectivity test",
+        "No near-incompressibility, anisotropy, viscoelasticity or physiological calibration","Convergence does not establish stability or uniqueness"]}
