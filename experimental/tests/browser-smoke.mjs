@@ -33,7 +33,7 @@ try {
   [280,300,320].forEach(i=>b.writeFloatLE(2,i));b.write('n+1\0',344,'ascii');
   for(let k=0;k<20;k++)for(let j=0;j<32;j++)for(let i=0;i<32;i++){
    const outside=i<2||i>29||j<2||j>29;
-   const inside=k>=2&&k<18&&j>=5&&j<25&&((i>=5&&i<17)||(i>=19&&i<27));
+   const inside=k>=2&&k<18&&j>=5&&j<25&&((i>=5&&i<15)||(i>=18&&i<28));
    b.writeInt16LE(outside?-1000:inside?-800:20,352+2*(i+32*(j+32*k)));
   }
   const chooser=casePage.waitForEvent('filechooser');
@@ -42,12 +42,13 @@ try {
   await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
   assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
-  assert.equal(Object.keys(result.case.assets).length,5);
+  assert.equal(Object.keys(result.case.assets).length,7);
   assert.equal(result.case.quality.source_voxels,6400);
-  assert.equal(result.case.processing_profile,'GEO-C02');
+  assert.equal(result.case.processing_profile,'GEO-C03');
   assert.equal(result.case.quality.native_refinement,true);
   assert.equal(result.case.quality.component_metrics.length,2);
-  assert.deepEqual(result.viewer.meshNames,['airspace_component_1','airspace_component_2']);
+  assert.equal(result.case.quality.bilateral_partition.status,'BILATERAL_CANDIDATES');
+  assert.deepEqual(result.viewer.meshNames,['left_airspace_candidate','right_airspace_candidate']);
   assert.equal(await casePage.locator('#structure-select option[value^="mesh:"]').count(),2);
 
   assert.equal(result.case.clinical_navigation_allowed,false);
@@ -56,8 +57,13 @@ try {
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
   assert.ok(await casePage.locator('#case-welcome').isHidden());
-  assert.equal(await casePage.locator('#case-object-list .case-object-row').count(),5);
+  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),7);
   assert.ok(await casePage.locator('#case-object-tree').isVisible());
+  const leftControl=casePage.getByRole('checkbox',{name:'Show Left airspace candidate',exact:true});
+  await leftControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.componentVisible('left_airspace_candidate')),false);
+  assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.componentVisible('right_airspace_candidate')),true);
+  await leftControl.check();
+
   const surfaceControl=casePage.getByRole('checkbox',{name:'Show Airspace surface',exact:true});
   await surfaceControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.surfaceVisible),false);
   await surfaceControl.check();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.surfaceVisible),true);
