@@ -12,6 +12,33 @@ const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFa
 page.on('pageerror',error=>errors.push(error.message));
 page.on('console',message=>{if(message.type()==='error'&&!message.text().includes('WebGL'))errors.push(message.text())});
 try {
+ // CASE01: execute the actual single-input browser workflow, not a mock
+ // worker or pre-generated GLB. The geometric CT is a software fixture only.
+ const casePage=await browser.newPage({viewport:{width:1440,height:900}});
+ try{
+  await casePage.goto(host+'/experimental/anatomy-inspector.html',{waitUntil:'domcontentloaded'});
+  const d=[32,32,20],b=Buffer.alloc(352+2*d.reduce((x,y)=>x*y,1));
+  b.writeInt32LE(348,0);b.writeInt16LE(3,40);d.forEach((v,i)=>b.writeInt16LE(v,42+2*i));
+  b.writeInt16LE(4,70);b.writeInt16LE(16,72);[80,84,88].forEach(i=>b.writeFloatLE(2,i));
+  b.writeFloatLE(352,108);b.writeFloatLE(1,112);b[123]=2;b.writeInt16LE(1,254);
+  [280,300,320].forEach(i=>b.writeFloatLE(2,i));b.write('n+1\0',344,'ascii');
+  for(let k=0;k<20;k++)for(let j=0;j<32;j++)for(let i=0;i<32;i++){
+   const outside=i<2||i>29||j<2||j>29;
+   const inside=k>=2&&k<18&&j>=5&&j<25&&((i>=5&&i<17)||(i>=19&&i<27));
+   b.writeInt16LE(outside?-1000:inside?-800:20,352+2*(i+32*(j+32*k)));
+  }
+  await casePage.locator('#case-ct-file').setInputFiles({name:'software-fixture.nii',mimeType:'application/octet-stream',buffer:b});
+  await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
+  assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
+  const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
+  assert.equal(Object.keys(result.case.assets).length,5);
+  assert.equal(result.case.quality.source_voxels,6400);
+  assert.equal(result.case.clinical_navigation_allowed,false);
+  assert.equal(result.viewer.sourceMatched,true);
+  assert.ok(result.viewer.hasGLB&&result.viewer.hasCT&&result.viewer.hasQA);
+  assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
+  console.log('PASS CASE01: one CT upload automatically generated and opened the source-linked mask, GLB and manifests');
+ }finally{await casePage.close();}
  await page.goto(host+'/experimental/lab.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('networkStatus')?.textContent?.includes('SI-unit'),null,{timeout:45000});
  assert.ok(await page.locator('#referenceObservatory').isVisible(),'Numerical observatory visible by default');
