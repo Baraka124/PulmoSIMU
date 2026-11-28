@@ -36,7 +36,7 @@ function evaluate(volume,shape,stride,labelMap,progress=()=>{}){
  const [nx,ny,nz]=shape,d=volume.dims,N=nx*ny*nz,plane=nx*ny,a=volume.affine;
  if(N>3000000||labelMap.length!==d.reduce((a,b)=>a*b,1))throw Error('Invalid fissure grid or labels');
  const spacing=[0,1,2].map(j=>Math.hypot(...a.slice(0,3).map(r=>r[j]))),h=spacing.map((s,i)=>s*stride[i]);
- const score=new Uint8Array(N),regions=new Uint8Array(N),support=new Uint8Array(N);
+ const score=new Uint8Array(N),regions=new Uint8Array(N),support=new Uint8Array(N),sheetSide=new Uint8Array(N);
  const report={schema:'pulmo.fissure-evidence/1',grid_shape:shape,stride_vox:stride,step_mm:h,
   sampling:'nearest native HU at block centre; final partial blocks excluded from differential stencil',
   scales_mm:[1.5,2.5],score_encoding:'uint8 sheet response / 255; zero also outside evaluated support',
@@ -78,7 +78,7 @@ function evaluate(volume,shape,stride,labelMap,progress=()=>{}){
    }
    if(!side||(support[p]&&support[p]!==side))continue;
    const response=Math.exp(-ratio**2/(2*.32**2))*(1-Math.exp(-l1*l1/(2*65**2)));
-   score[p]=Math.max(score[p],Math.round(255*response));
+   const strength=Math.round(255*response);if(strength>score[p]){score[p]=strength;sheetSide[p]=side;}
   }
  }
  // Split only when strong measured sheets already disconnect coarse support.
@@ -87,11 +87,11 @@ function evaluate(volume,shape,stride,labelMap,progress=()=>{}){
  for(const side of [1,2]){
   const total=support.reduce((n,v)=>n+(v===side),0);if(!total)continue;
   let barrier=0;const components=[];
-  function isBarrier(p){return support[p]===side&&score[p]>=report.threshold;}
+  function isBarrier(p){return support[p]===side&&score[p]>=report.threshold&&sheetSide[p]===side;}
   function flood(start,mark,emit=0){
    let head=0,tail=0,contact=0;queue[tail++]=start;visited[start]=mark;
    while(head<tail){const p=queue[head++],x=p%nx,y=Math.floor(p/nx)%ny,z=Math.floor(p/plane);if(emit)regions[p]=emit;
-    const push=q=>{if(support[q]!==side)return;if(isBarrier(q)){contact++;return;}if(visited[q]!==mark){visited[q]=mark;queue[tail++]=q;}};
+    const push=q=>{if(score[q]>=report.threshold&&sheetSide[q]===side){contact++;return;}if(support[q]!==side)return;if(visited[q]!==mark){visited[q]=mark;queue[tail++]=q;}};
     if(x>0)push(p-1);if(x<nx-1)push(p+1);if(y>0)push(p-nx);if(y<ny-1)push(p+nx);if(z>0)push(p-plane);if(z<nz-1)push(p+plane);
    }return {start,count:tail,barrier_faces:contact};
   }
