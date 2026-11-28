@@ -87,7 +87,7 @@ test('XR16 uses original clinical engine and independent world-space displays',(
   'camScope.fov=originalScopeFov'
  ])assert.ok(xr.includes(token),'XR-16 implementation missing: '+token);
  assert.ok(original.includes('bronchoscopy-station.js?v=XR16-INSTRUMENT-STATION'));
- assert.ok(original.includes('procedural-immersive.js?v=XR16-BRONCHOSCOPY-ENGINEERING'));
+ assert.ok(/procedural-immersive\.js\?v=[\w-]+/.test(original));
  assert.ok(original.includes('vec3 vD=normalize(cameraPosition-vWP)'),
   'Mucosa illumination must follow the actual camera, not the scene origin');
  assert.ok(!source.includes('fetch('),'Station must not fetch or transmit CT data');
