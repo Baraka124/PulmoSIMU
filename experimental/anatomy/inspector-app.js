@@ -518,8 +518,10 @@ function clickSlice(plane,ev){
   renderSlices();
 }
 async function processFile(file){
+  if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
+    caseRecord=null;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -528,6 +530,68 @@ async function processFile(file){
     $(label+'-name').textContent=file.name;
   }catch(err){setMessage(String(err.message||err),'error');console.error('PulmoSIMU source import',err);}
 }
+let caseWorker=null,caseAttaching=false,caseRecord=null;
+function caseBusy(busy,cancellable=true){
+ for(const id of ['case-ct-file','ct-file','mesh-file','manifest-file','seg-mask','seg-manifest'])$(id).disabled=busy;
+ $('case-processing-progress').hidden=!busy;
+ $('case-cancel').hidden=!busy||!cancellable;
+}
+function caseStatus(message){$('case-processing-status').textContent=message;}
+$('case-cancel').addEventListener('click',()=>{
+ if(!caseWorker)return;
+ caseWorker.terminate();caseWorker=null;caseBusy(false);caseStatus('Cancelled; previous study retained');
+});
+$('case-ct-file').addEventListener('change',e=>{
+ const file=e.target.files?.[0];e.target.value='';
+ if(!file||caseWorker||caseAttaching)return;
+ if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
+ let worker;
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=CASE01');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
+ worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
+ worker.onmessage=async ev=>{
+  if(caseWorker!==worker)return;
+  const data=ev.data;
+  if(data.type==='progress'){caseStatus(data.message);return;}
+  worker.terminate();caseWorker=null;
+  if(data.type==='error'){caseBusy(false);caseStatus('Processing rejected: '+data.message);return;}
+  if(data.type!=='complete'){caseBusy(false);caseStatus('Unexpected worker result');return;}
+  caseAttaching=true;caseBusy(true,false);caseStatus('Opening generated case');
+  try{
+   const report=data.report,assets=report.assets;
+   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation]]){
+    if(bytes.byteLength!==assets[name].bytes||await sha256(bytes)!==assets[name].sha256)throw Error('Generated asset integrity mismatch: '+name);
+   }
+   // Clear the prior case before committing a different source. Never bind a
+   // previous model or mask to the newly selected CT.
+   caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();
+   $('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';
+   $('case-asset-summary').textContent='';
+   await loadNifti(file);
+   if(state.ctSha!==report.source_sha256)throw Error('Selected source changed');
+   await loadModel(new File([data.glb],'airspace-candidate.glb'));
+   await loadManifest(new File([data.manifest],'reconstruction.json'));
+   segManifest=JSON.parse(new TextDecoder().decode(data.segmentation));
+   segBytes=new Uint8Array(data.mask);segDigest=assets['mask.raw'].sha256;
+   seg=window.PulmoSegmentation.bind(currentStudy(),segManifest,segBytes,segDigest);
+   if(!currentStudy().surface)throw Error('Generated surface did not bind');
+   updateSegUI('Generated airspace candidate · unreviewed');renderSlices();
+   $('ct-file-name').textContent=file.name;
+   $('mesh-file-name').textContent='airspace-candidate.glb · generated';
+   $('manifest-file-name').textContent='reconstruction.json · generated';
+   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask};
+   caseStatus('Case ready · initial airspace candidate');
+   $('case-asset-summary').textContent='Case '+report.source_sha256.slice(0,12)+' · local session\n'+
+      report.quality.triangles.toLocaleString()+' triangles · '+report.quality.candidate_volume_ml.toFixed(0)+' mL candidate\n'+
+      'Source + 4 generated assets · coarse grid '+report.quality.analysis_grid.join(' × ')+'\n'+
+      'Anatomical review required; airway navigation not generated.';
+   setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
+  }catch(err){caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
+  finally{caseAttaching=false;caseBusy(false);}
+ };
+ worker.postMessage({file});
+});
+window.PulmoLocalCaseStatus=()=>caseRecord?{...caseRecord.report}:null;
 for(const [id,accept] of [['ct-file','.nii'],['mesh-file','.glb'],['manifest-file','.json']]){
   $(id).accept=accept;
   $(id).addEventListener('change',async e=>{await processFile(e.target.files?.[0]);e.target.value='';});
