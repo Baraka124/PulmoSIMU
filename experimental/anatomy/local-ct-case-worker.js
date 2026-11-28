@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07','./integrated-case.js?v=GEO-C08');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
@@ -35,7 +35,7 @@ self.onmessage=async e=>{
   const quantHash=await hash(quant.fields.buffer);
   const quantMeta=json({...quant.quality,ct_sha256:ct,labelmap_sha256:labelHash,airway_mask_sha256:airwayHash,fields_sha256:quantHash});
   const manifestBytes=json(manifest),segBytes=json(segmentation);
-  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C07',
+  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C08',
     quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality,quantitative_ct:quant.quality},clinical_navigation_allowed:false,assets:{
       'source.nii':{sha256:ct,bytes:file.size},
       'airspace-candidate.glb':{sha256:mesh,bytes:glb.byteLength},
@@ -55,8 +55,11 @@ self.onmessage=async e=>{
       'vascular-evidence.json':{sha256:await hash(vascularMeta),bytes:vascularMeta.byteLength},
       'quantitative-fields.f32':{sha256:quantHash,bytes:quant.fields.byteLength},
       'quantitative-ct.json':{sha256:await hash(quantMeta),bytes:quantMeta.byteLength}}};
+  stage('Integrating anatomical and quantitative objects');
+  const registry=PulmoIntegratedCase.build(report,v,q.transform),registryBytes=json(registry);
+  report.assets['integrated-case.json']={sha256:await hash(registryBytes),bytes:registryBytes.byteLength};
   stage('Binding generated assets to source case');
-  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,labels:q.labelMap.buffer,labelMeta,fissureScore:fissure.score.buffer,fissureRegions:fissure.regions.buffer,fissureMeta,airwayMask:airway.mask.buffer,airwayMeta,vascularScore:vascular.score.buffer,vascularLabels:vascular.labels.buffer,vascularScale:vascular.scale.buffer,vascularMeta,quantFields:quant.fields.buffer,quantMeta,report},
-    [glb,q.mask.buffer,manifestBytes,segBytes,q.labelMap.buffer,labelMeta,fissure.score.buffer,fissure.regions.buffer,fissureMeta,airway.mask.buffer,airwayMeta,vascular.score.buffer,vascular.labels.buffer,vascular.scale.buffer,vascularMeta,quant.fields.buffer,quantMeta]);
+  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,labels:q.labelMap.buffer,labelMeta,fissureScore:fissure.score.buffer,fissureRegions:fissure.regions.buffer,fissureMeta,airwayMask:airway.mask.buffer,airwayMeta,vascularScore:vascular.score.buffer,vascularLabels:vascular.labels.buffer,vascularScale:vascular.scale.buffer,vascularMeta,quantFields:quant.fields.buffer,quantMeta,registryBytes,report},
+    [glb,q.mask.buffer,manifestBytes,segBytes,q.labelMap.buffer,labelMeta,fissure.score.buffer,fissure.regions.buffer,fissureMeta,airway.mask.buffer,airwayMeta,vascular.score.buffer,vascular.labels.buffer,vascular.scale.buffer,vascularMeta,quant.fields.buffer,quantMeta,registryBytes]);
  }catch(error){self.postMessage({type:'error',message:String(error.message||error)});}
 };
