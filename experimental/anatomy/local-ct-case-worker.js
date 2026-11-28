@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C05','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
