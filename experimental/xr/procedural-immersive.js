@@ -1114,7 +1114,7 @@ function install(ctx){
     if(action==='inspect'){menuPage='inspection';actionHitbox=panelLayouts.inspection;paint();return;}
     if(action==='inspect-toggle'){if(inspectMode&&inspectionUnit==='lung'){inspectionUnit='lobe';spreadLobes('lobe');}else{inspectionUnit='lobe';setInspection(!inspectMode);}paint();return;}
     if(action==='inspect-spread'){spreadLobes('lobe');paint();return;}
-    if(action==='inspect-lungs'){spreadLobes('lung');paint();return;}
+    if(action==='inspect-lungs'){if(getMeshMode()==='reference')spreadLobes('lung');else if(patientData.fieldOverlay){const v=patientData.fieldOverlay.toggle();grabFeedback=(v?'FIELD VISIBLE / ':'FIELD HIDDEN / ')+patientData.fieldOverlay.quantity.toUpperCase()+' · '+patientData.fieldOverlay.unit;}paint();return;}
     if(action==='inspect-restore'){setInspection(false);paint();return;}
     if(action==='inspect-isolate'){filterLobes();paint();return;}
     if(action==='section-open'){menuPage='section';actionHitbox=panelLayouts.section;paint();return;}
@@ -1784,7 +1784,7 @@ function install(ctx){
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
-        (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference') && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
+        (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference'||Boolean(patientData.fieldOverlay)) && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
       a.disabled=!available;
       const settings=station.snapshot();
       const label=a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
@@ -1803,6 +1803,7 @@ function install(ctx){
         a.id==='regional-toggle'?(regionalDisplay?'REGIONAL MAP ON':'REGIONAL MAP OFF'):
         a.id==='section-toggle'?(section?'SECTION OFF':'SECTION ON'):
         a.id==='section-axis'?'AXIS '+sectionAxis.toUpperCase():
+        a.id==='inspect-lungs'&&role!=='reference'?(patientData.fieldOverlay?.visible()?'HIDE FIELD':'SHOW FIELD'):
         a.id==='inspect-isolate'?(inspectionFilter==='isolate'?'SHOW ALL STRUCTURES':'ISOLATE SELECTED'):
         a.id==='inspect-toggle'?(inspectMode?'WHOLE ORGAN':'INDIVIDUAL STRUCTURES'):
         a.id==='display-path'?'DISPLAY PATH':
