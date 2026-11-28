@@ -58,12 +58,16 @@ document.addEventListener('keydown',e=>{
 });
 caseInput.addEventListener('change',()=>{const name=caseInput.files?.[0]?.name;if(name)$('welcome-source-name').textContent=name;},true);
 let displayedAssets=null;
+let maskObjectControl=null,surfaceObjectControl=null;
+function syncObjectVisibility(){if(maskObjectControl)maskObjectControl.checked=$('ui-layer-mask').checked;if(surfaceObjectControl)surfaceObjectControl.checked=Boolean(window.PulmoCaseDisplay?.surfaceVisible);}
+$('ui-layer-mask').addEventListener('change',syncObjectVisibility);
+$('seg-overlay').addEventListener('change',syncObjectVisibility);
 function refreshObjects(){
  const record=window.PulmoLocalCaseStatus?.();
  const assets=record?.assets||null;
  const key=assets?JSON.stringify(assets):null;
- if(key===displayedAssets)return;
- displayedAssets=key;
+ if(key===displayedAssets){syncObjectVisibility();return;}
+ displayedAssets=key;maskObjectControl=null;surfaceObjectControl=null;
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  if(!assets)return;
  const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest'};
@@ -72,7 +76,13 @@ function refreshObjects(){
   const icon=document.createElement('i');icon.setAttribute('aria-hidden','true');
   const label=document.createElement('span');label.textContent=labels[name]||name;
   const size=document.createElement('small');size.textContent=info.bytes>=1048576?(info.bytes/1048576).toFixed(1)+' MiB':(info.bytes/1024).toFixed(1)+' KiB';
-  row.append(icon,label,size);list.append(row);
+  if(name==='airspace-candidate.glb'||name==='mask.raw'){
+   const control=document.createElement('input');control.type='checkbox';control.setAttribute('aria-label','Show '+labels[name]);control.title='Toggle display; source data unchanged';
+   if(name==='airspace-candidate.glb'){surfaceObjectControl=control;control.checked=Boolean(window.PulmoCaseDisplay?.surfaceVisible);control.addEventListener('change',()=>{control.checked=Boolean(window.PulmoCaseDisplay?.setSurfaceVisible(control.checked));});}
+   else{maskObjectControl=control;control.checked=$('ui-layer-mask').checked;control.addEventListener('change',()=>{$('ui-layer-mask').checked=control.checked;$('ui-layer-mask').dispatchEvent(new Event('change',{bubbles:true}));});}
+   row.append(control,label,size);
+  }else row.append(icon,label,size);
+  list.append(row);
  }
 }
 for(const name of ['dragenter','dragover'])drop.addEventListener(name,e=>{e.preventDefault();if(!caseInput.disabled)drop.classList.add('is-dragging');});
