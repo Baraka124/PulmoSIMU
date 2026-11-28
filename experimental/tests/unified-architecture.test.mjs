@@ -13,7 +13,7 @@ test('one canonical root launcher reaches the original procedural engine',()=>{
  assert.ok(studio.includes("src:'./index.html?entry=vr'"));
  assert.ok(studio.includes("new URL('./index.html?entry=vr'"));
  assert.ok(!studio.includes("src:'./experimental/vr.html'"));
- assert.ok(gateway.includes('Anatomy, in space.')&&gateway.includes('Virtual laboratory'));
+ assert.ok(gateway.includes('Computational respiratory research')&&gateway.includes('Virtual laboratory'));
  assert.ok(gateway.includes('hold trigger or grip'));
  assert.ok(gateway.includes('href="../index.html?entry=vr'));
  assert.ok(gateway.includes('href="../index.html?entry=mr'));
