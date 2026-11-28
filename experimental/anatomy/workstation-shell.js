@@ -71,7 +71,7 @@ function refreshObjects(){
  displayedAssets=key;maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  if(!assets)return;
- const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence','fissure-score.raw':'Fissure sheet response','fissure-regions.raw':'Coarse region proposals','fissure-evidence.json':'Fissure evidence record','airway-candidate.raw':'Airway candidate mask','airway-candidate.json':'Airway overlap graph & evidence'};
+ const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence','fissure-score.raw':'Fissure sheet response','fissure-regions.raw':'Coarse region proposals','fissure-evidence.json':'Fissure evidence record','airway-candidate.raw':'Airway candidate mask','airway-candidate.json':'Airway overlap graph & evidence','vascular-score.raw':'Tubular response','vascular-labels.raw':'Vascular candidate labels','vascular-scale.raw':'Response scale index','vascular-evidence.json':'Vascular evidence'};
  for(const [name,info] of Object.entries(assets)){
   const row=document.createElement('div');row.className='case-object-row';row.title=name+' · '+info.sha256;
   const icon=document.createElement('i');icon.setAttribute('aria-hidden','true');
@@ -84,14 +84,14 @@ function refreshObjects(){
    row.append(control,label,size);
   }else row.append(icon,label,size);
   list.append(row);
-  if(name==='airspace-candidate.glb')for(const component of [...(record.quality?.component_metrics||[]),...(record.quality?.airway_candidate?.status==='CANDIDATE'?[{name:'proximal_airway_candidate',triangles:record.quality.airway_candidate.surface_triangles,volume_ml:record.quality.airway_candidate.candidate_volume_ml}]:[])]){
+  if(name==='airspace-candidate.glb')for(const component of [...(record.quality?.component_metrics||[]),...(record.quality?.airway_candidate?.status==='CANDIDATE'?[{name:'proximal_airway_candidate',triangles:record.quality.airway_candidate.surface_triangles,volume_ml:record.quality.airway_candidate.candidate_volume_ml}]:[]),...(record.quality?.vascular_candidate?.surface_components||[])]){
    if(!component.triangles)continue;
    const row=document.createElement('div');row.className='case-object-row case-component-row';
    const control=document.createElement('input');control.type='checkbox';control.checked=Boolean(window.PulmoCaseDisplay?.componentVisible(component.name));
-   const title=component.name==='proximal_airway_candidate'?'Proximal airway candidate':component.name.startsWith('left_')?'Left airspace candidate':component.name.startsWith('right_')?'Right airspace candidate':component.name==='unresolved_medial_airspace'?'Unresolved medial airspace':'Unresolved component '+component.label;
+   const title=component.name==='left_vascular_candidate'?'Left vascular candidate':component.name==='right_vascular_candidate'?'Right vascular candidate':component.name==='proximal_airway_candidate'?'Proximal airway candidate':component.name.startsWith('left_')?'Left airspace candidate':component.name.startsWith('right_')?'Right airspace candidate':component.name==='unresolved_medial_airspace'?'Unresolved medial airspace':'Unresolved component '+component.label;
    control.setAttribute('aria-label','Show '+title);control.addEventListener('change',()=>{control.checked=Boolean(window.PulmoCaseDisplay?.setComponentVisible(component.name,control.checked));});
    const label=document.createElement('span');label.textContent=title;label.title=component.name+' · unreviewed';
-   const amount=document.createElement('small');amount.textContent=component.volume_ml.toFixed(0)+' mL';
+   const amount=document.createElement('small');amount.textContent=Number.isFinite(component.volume_ml)?component.volume_ml.toFixed(0)+' mL':component.triangles.toLocaleString()+' tri';
    componentControls.push([component.name,control]);row.append(control,label,amount);list.append(row);
   }
  }
