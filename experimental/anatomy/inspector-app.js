@@ -561,7 +561,7 @@ async function processFile(file){
   if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
-    caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
+    caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -586,7 +586,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C07');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C08');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -599,7 +599,8 @@ $('case-ct-file').addEventListener('change',e=>{
   caseAttaching=true;caseBusy(true,false);caseStatus('Opening generated case');
   try{
    const report=data.report,assets=report.assets;
-   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta],['fissure-score.raw',data.fissureScore],['fissure-regions.raw',data.fissureRegions],['fissure-evidence.json',data.fissureMeta],['airway-candidate.raw',data.airwayMask],['airway-candidate.json',data.airwayMeta],['vascular-score.raw',data.vascularScore],['vascular-labels.raw',data.vascularLabels],['vascular-scale.raw',data.vascularScale],['vascular-evidence.json',data.vascularMeta],['quantitative-fields.f32',data.quantFields],['quantitative-ct.json',data.quantMeta]]){
+   const generated=new Map([['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta],['fissure-score.raw',data.fissureScore],['fissure-regions.raw',data.fissureRegions],['fissure-evidence.json',data.fissureMeta],['airway-candidate.raw',data.airwayMask],['airway-candidate.json',data.airwayMeta],['vascular-score.raw',data.vascularScore],['vascular-labels.raw',data.vascularLabels],['vascular-scale.raw',data.vascularScale],['vascular-evidence.json',data.vascularMeta],['quantitative-fields.f32',data.quantFields],['quantitative-ct.json',data.quantMeta],['integrated-case.json',data.registryBytes]]);
+   for(const [name,bytes] of generated){
     if(bytes.byteLength!==assets[name].bytes||await sha256(bytes)!==assets[name].sha256)throw Error('Generated asset integrity mismatch: '+name);
    }
    // Clear the prior case before committing a different source. Never bind a
@@ -627,6 +628,7 @@ $('case-ct-file').addEventListener('change',e=>{
    $('case-asset-summary').textContent='';
    await loadNifti(file);
    if(state.ctSha!==report.source_sha256)throw Error('Selected source changed');
+   const registry=window.PulmoIntegratedCase.validate(JSON.parse(new TextDecoder().decode(data.registryBytes)),report,state.volume,JSON.parse(new TextDecoder().decode(data.manifest)).model_from_ras_mm);
    await loadModel(new File([data.glb],'airspace-candidate.glb'));
    await loadManifest(new File([data.manifest],'reconstruction.json'));
    segManifest=JSON.parse(new TextDecoder().decode(data.segmentation));
@@ -637,7 +639,8 @@ $('case-ct-file').addEventListener('change',e=>{
    $('ct-file-name').textContent=file.name;
    $('mesh-file-name').textContent='airspace-candidate.glb · generated';
    $('manifest-file-name').textContent='reconstruction.json · generated';
-   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta,fissure:{meta:fm,score:fs,regions:fr},airway:{meta:am,mask:ab},vascular:{meta:vm,score:vs,labels:vl,scale:vk},quantitative:{meta:qm,fields:qf}};
+   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta,fissure:{meta:fm,score:fs,regions:fr},airway:{meta:am,mask:ab},vascular:{meta:vm,score:vs,labels:vl,scale:vk},quantitative:{meta:qm,fields:qf},registry,generated};
+   $('case-export-integrated').disabled=false;
    $('ui-layer-quantitative').disabled=!qCount;$('ui-layer-quantitative').value='off';
    $('ui-layer-vascular').disabled=!vesselCount;$('ui-layer-vascular').checked=false;
    $('ui-layer-airway').disabled=!airwayCount;$('ui-layer-airway').checked=false;
@@ -655,12 +658,28 @@ $('case-ct-file').addEventListener('change',e=>{
       'Quantitative CT: '+qm.global.voxels.toLocaleString()+' candidate voxels · '+(qm.global.mean_HU===null?'unassessed':qm.global.mean_HU.toFixed(1)+' HU mean')+' · phase unknown\n'+
       'Anatomical review required; navigation remains blocked.';
    setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
-  }catch(err){caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
+  }catch(err){caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
   finally{caseAttaching=false;caseBusy(false);}
  };
  worker.postMessage({file});
 });
-window.PulmoLocalCaseStatus=()=>caseRecord?{...caseRecord.report}:null;
+window.PulmoLocalCaseStatus=()=>caseRecord?structuredClone({...caseRecord.report,registry:caseRecord.registry}):null;
+$('case-export-integrated').addEventListener('click',async()=>{
+ const record=caseRecord;if(!record||caseWorker||caseAttaching)return;
+ const button=$('case-export-integrated');button.disabled=true;
+ try{
+  const entries=[['source.nii',record.source],...record.generated];
+  for(const [name,bytes] of entries){
+   const meta=record.report.assets[name],size=bytes instanceof Blob?bytes.size:bytes.byteLength;
+   if(!meta||size!==meta.bytes||await sha256(bytes instanceof Blob?await bytes.arrayBuffer():bytes)!==meta.sha256)throw Error('Asset changed: '+name);
+  }
+  if(record!==caseRecord)throw Error('Active case changed');
+  const archive=window.PulmoIntegratedCase.tar([...entries,['case-report.json',JSON.stringify(record.report,null,2)]]);
+  const url=URL.createObjectURL(archive),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_case_'+record.report.source_sha256.slice(0,12)+'.tar';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  setMessage('Integrated research case archive prepared locally.','ok');
+ }catch(e){setMessage('Case export rejected: '+e.message,'error');}
+ finally{button.disabled=!caseRecord;}
+});
 window.PulmoCaseDisplay=Object.freeze({
  get surfaceVisible(){return Boolean(state.model?.visible);},
  componentVisible(name){let result=false;state.model?.traverse(o=>{if(o.isMesh&&o.name===name)result=o.visible;});return result;},
