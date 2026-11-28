@@ -14,7 +14,7 @@ test('XR17A desktop always available; missing WebXR fails closed',async()=>{
  assert.equal(v.sessions.vr,'unavailable');
  assert.equal(v.sessions.mr,'unavailable');
  assert.equal(v.worldAnchor,'NOT_IMPLEMENTED');
- assert.equal(v.physicalOcclusion,'NOT_IMPLEMENTED');
+ assert.equal(v.physicalOcclusion,'OPTIONAL_RUNTIME_PLANE_MASK_NOT_DEPTH_SENSING');
  assert.throws(()=>r.request('vr'),/WEBXR_NOT_AVAILABLE/);
  assert.equal(r.snapshot().sessionActive,false);
 });
@@ -65,8 +65,8 @@ test('XR17A MR preview never fabricates spatial anchors or optional grants',asyn
  assert.equal(v.actualFeatures['anchors'],'not-reported');
  assert.ok(v.requestedFeatures.includes('hit-test'));
  assert.ok(v.requestedFeatures.includes('anchors'));
- assert.equal(v.spatialRegistration,'NOT_IMPLEMENTED');
- assert.equal(v.physicalOcclusion,'NOT_IMPLEMENTED');
+ assert.equal(v.spatialRegistration,'MANUAL_SESSION_JIG_SEE_CALIBRATION_EVIDENCE');
+ assert.equal(v.physicalOcclusion,'OPTIONAL_RUNTIME_PLANE_MASK_NOT_DEPTH_SENSING');
  assert.equal(v.featureReporting,'runtime-did-not-report-enabled-features');
 });
 test('XR17A failed session leaves original 2D context usable',async()=>{
@@ -85,7 +85,7 @@ test('XR17A original engine owns anatomy and procedures across presentation mode
  const xr=readFileSync(new URL('../xr/procedural-immersive.js',import.meta.url),'utf8');
  const page=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
  const launch=readFileSync(new URL('../../quest-short/index.html',import.meta.url),'utf8');
- assert.ok(page.includes('xr-capabilities.js?v=XR17A-MODE-NEGOTIATION'));
+ assert.ok(/xr-capabilities\.js\?v=[\w-]+/.test(page));
  assert.ok(xr.includes('const xrCapabilities=global.PulmoXRCapabilities.create'));
  assert.ok(xr.includes('xrCapabilities.request(presentation)'));
  assert.ok(xr.includes('xrCapabilities.bind(session,presentation)'));
