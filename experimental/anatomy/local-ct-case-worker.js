@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C02');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C03','./bilateral-airspace.js?v=GEO-C03');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
@@ -10,24 +10,28 @@ self.onmessage=async e=>{
   stage('Identifying CT and physical coordinate frame');
   const bytes=await file.arrayBuffer(),v=PulmoNiftiSource.readNifti(bytes),ct=await hash(bytes);
   const base=PulmoLocalCTCase.candidate(v,stage);
-  const q=PulmoRefinedAirspace.refine(v,base,stage);
+  const q=PulmoRefinedAirspace.refine(v,base,stage,true);
   const glb=PulmoRefinedAirspace.glb(q.parts),mesh=await hash(glb),mask=await hash(q.mask.buffer);
   const manifest={source_sha256:ct,mesh_sha256:mesh,mask_sha256:mask,source_shape_vox:v.dims,sform_RAS_mm:v.affine,
     spacing_mm:v.spacing,HU_stored_slope:v.slope,HU_stored_intercept:v.intercept,model_from_ras_mm:q.transform,
     validation:'UNREVIEWED_AIRSPACE_CANDIDATE',research_flags:q.quality.limitations,
     structures:Object.fromEntries(q.quality.component_metrics.map(m=>[m.name,{airspace_volume_l_approx:m.volume_ml/1000,centroid_RAS_mm:m.centroid_RAS_mm,mean_HU:m.mean_HU,triangles:m.triangles}])),clinical_navigation_allowed:false};
   const segmentation={schema:'pulmosimu.mask/1',ct_sha256:ct,mask_sha256:mask,dimensions:v.dims,voxel_to_ras_mm:v.affine,
-    structure:'lung',encoding:'uint8-x-fast-binary',engine_claim:'PulmoSIMU local airspace candidate',engine_version_claim:'GEO-C02',review:'PENDING'};
+    structure:'lung',encoding:'uint8-x-fast-binary',engine_claim:'PulmoSIMU local airspace candidate',engine_version_claim:'GEO-C03',review:'PENDING'};
+  const labelHash=await hash(q.labelMap.buffer);
+  const labelMeta=json({schema:'pulmo.airspace-labelmap/1',ct_sha256:ct,mask_sha256:mask,labelmap_sha256:labelHash,dimensions:v.dims,voxel_to_ras_mm:v.affine,encoding:'uint8-x-fast',labels:q.quality.label_names,evidence:q.quality.bilateral_partition,review:'PENDING'});
   const manifestBytes=json(manifest),segBytes=json(segmentation);
-  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C02',
+  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C03',
     quality:q.quality,clinical_navigation_allowed:false,assets:{
       'source.nii':{sha256:ct,bytes:file.size},
       'airspace-candidate.glb':{sha256:mesh,bytes:glb.byteLength},
       'mask.raw':{sha256:mask,bytes:q.mask.byteLength},
       'reconstruction.json':{sha256:await hash(manifestBytes),bytes:manifestBytes.byteLength},
-      'mask.json':{sha256:await hash(segBytes),bytes:segBytes.byteLength}}};
+      'mask.json':{sha256:await hash(segBytes),bytes:segBytes.byteLength},
+      'airspace-labels.raw':{sha256:labelHash,bytes:q.labelMap.byteLength},
+      'airspace-labels.json':{sha256:await hash(labelMeta),bytes:labelMeta.byteLength}}};
   stage('Binding generated assets to source case');
-  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,report},
-    [glb,q.mask.buffer,manifestBytes,segBytes]);
+  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,labels:q.labelMap.buffer,labelMeta,report},
+    [glb,q.mask.buffer,manifestBytes,segBytes,q.labelMap.buffer,labelMeta]);
  }catch(error){self.postMessage({type:'error',message:String(error.message||error)});}
 };
