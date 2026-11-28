@@ -1,4 +1,4 @@
-/* UI15: presentation-only case workflow. Processing and research gates are
+/* UI16: presentation-only case workflow. Processing and research gates are
    retained in inspector-app and the source-bound worker. */
 (function(){
 'use strict';
@@ -38,7 +38,43 @@ function choose(){if(!caseInput.disabled)caseInput.click();}
 $('welcome-choose').addEventListener('click',choose);
 $('new-case-action').addEventListener('click',choose);
 $('welcome-cancel').addEventListener('click',()=>$('case-cancel').click());
-$('welcome-manual').addEventListener('click',()=>{if(caseInput.disabled)return;manualOpen=true;setTask('study');document.querySelector('.manual-source').open=true;refresh();});
+function openExisting(){if(caseInput.disabled)return;manualOpen=true;setTask('study');document.querySelector('.manual-source').open=true;refresh();}
+$('welcome-manual').addEventListener('click',openExisting);
+$('menu-import-existing').addEventListener('click',openExisting);
+$('menu-new-case').addEventListener('click',choose);
+$('menu-export-study').addEventListener('click',()=>$('study-export').click());
+$('menu-reset-view').addEventListener('click',()=>$('reset-view').click());
+$('menu-inspector').addEventListener('click',()=>$('toggle-inspector').click());
+for(const b of document.querySelectorAll('[data-view-command]'))b.addEventListener('click',()=>setLayout(b.dataset.viewCommand));
+const menus=[...document.querySelectorAll('.app-menu details')];
+for(const menu of menus){
+ menu.addEventListener('toggle',()=>{if(menu.open)for(const other of menus)if(other!==menu)other.open=false;});
+ menu.addEventListener('click',e=>{if(e.target.closest('.menu-popup button,.menu-popup a'))menu.open=false;});
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.app-menu'))for(const menu of menus)menu.open=false;});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')for(const menu of menus)menu.open=false;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'&&!e.altKey&&!e.shiftKey){e.preventDefault();choose();}
+});
+caseInput.addEventListener('change',()=>{const name=caseInput.files?.[0]?.name;if(name)$('welcome-source-name').textContent=name;},true);
+let displayedAssets=null;
+function refreshObjects(){
+ const record=window.PulmoLocalCaseStatus?.();
+ const assets=record?.assets||null;
+ const key=assets?JSON.stringify(assets):null;
+ if(key===displayedAssets)return;
+ displayedAssets=key;
+ const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
+ if(!assets)return;
+ const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest'};
+ for(const [name,info] of Object.entries(assets)){
+  const row=document.createElement('div');row.className='case-object-row';row.title=name+' · '+info.sha256;
+  const icon=document.createElement('i');icon.setAttribute('aria-hidden','true');
+  const label=document.createElement('span');label.textContent=labels[name]||name;
+  const size=document.createElement('small');size.textContent=info.bytes>=1048576?(info.bytes/1048576).toFixed(1)+' MiB':(info.bytes/1024).toFixed(1)+' KiB';
+  row.append(icon,label,size);list.append(row);
+ }
+}
 for(const name of ['dragenter','dragover'])drop.addEventListener(name,e=>{e.preventDefault();if(!caseInput.disabled)drop.classList.add('is-dragging');});
 drop.addEventListener('dragleave',e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('is-dragging');});
 drop.addEventListener('drop',e=>{
@@ -62,6 +98,10 @@ function refresh(){
  $('welcome-progress-text').textContent=status==='Ready for chest CT'?'Ready to create a local research case':status;
  $('welcome-progress-bar').hidden=!busy;$('welcome-cancel').hidden=$('case-cancel').hidden;
  $('welcome-choose').disabled=busy;$('welcome-manual').disabled=busy;$('new-case-action').disabled=busy;
+ $('menu-new-case').disabled=busy;$('menu-import-existing').disabled=busy;
+ $('menu-export-study').disabled=$('study-export').disabled;
+ for(const b of document.querySelectorAll('[data-view-command],#menu-reset-view,#menu-inspector'))b.disabled=!open;
+ refreshObjects();
  if(wasWelcome&&open){requestAnimationFrame(()=>requestAnimationFrame(()=>{if(window.PulmoAnatomyInspector?.status.hasGLB)$('reset-view').click();}));}
 }
 const watched=new Set([...statuses.map(n=>n.dataset.statusSource),'ct-file-name','ct-state','study-status','registration','case-processing-status']);
@@ -70,5 +110,6 @@ for(const id of watched){const n=$(id);if(n)observer.observe(n,{childList:true,c
 observer.observe($('route-step'),{attributes:true,attributeFilter:['disabled']});
 observer.observe(caseInput,{attributes:true,attributeFilter:['disabled']});
 observer.observe($('case-cancel'),{attributes:true,attributeFilter:['hidden']});
+observer.observe($('study-export'),{attributes:true,attributeFilter:['disabled']});
 refresh();setTask('study');
 })();
