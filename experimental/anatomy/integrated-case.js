@@ -26,7 +26,7 @@ const spec={
 function build(report,volume,transform){
  const assets=report.assets,q=report.quality,ct=report.source_sha256;
  assert(SHA.test(ct)&&report.case_id==='ct-'+ct,'Invalid case identity');
- assert(Object.keys(assets).length===Object.keys(spec).length,'Unexpected registry inventory');
+ assert(Object.keys(assets).filter(n=>n!=='integrated-case.json').length===Object.keys(spec).length,'Unexpected registry inventory');
  for(const name of Object.keys(spec))assert(assets[name]&&SHA.test(assets[name].sha256)&&Number.isSafeInteger(assets[name].bytes)&&assets[name].bytes>0,'Invalid asset: '+name);
  assert(assets['source.nii'].sha256===ct,'Source mismatch');
  const objects=[],add=(id,kind,status,files,detail={})=>{assert(!objects.some(o=>o.id===id)&&files.every(f=>assets[f]),'Invalid object reference');objects.push({id,kind,status,assets:files,...detail,review:'PENDING',solver_ready:false,clinical_navigation_allowed:false});};
