@@ -437,9 +437,15 @@ function renderSlice(plane){
     const v=Math.max(0,Math.min(255,Math.round(255*(value-min)/(max-min))));
     const z=4*(x+y*w);px[z]=v;px[z+1]=v;px[z+2]=v;px[z+3]=255;
     if(seg&&$('seg-overlay').checked&&seg.at(p)){
-      const label=caseRecord?.labels?.[p[0]+volume.dims[0]*(p[1]+volume.dims[1]*p[2])];
+      const label=caseRecord?.labels?.[p[0]+state.volume.dims[0]*(p[1]+state.volume.dims[1]*p[2])];
       const color=label===1?[118,166,220]:label===2?[220,143,137]:[255,178,70];
       for(let h=0;h<3;h++)px[z+h]=Math.round(v*.58+color[h]*.42);
+    }
+    const fissure=caseRecord?.fissure;
+    if(fissure&&$('ui-layer-fissure').checked){
+      const q=p.map((v,i)=>Math.floor(v/fissure.meta.stride_vox[i]));
+      const [nx,ny]=fissure.meta.grid_shape,score=fissure.score[q[0]+nx*(q[1]+ny*q[2])];
+      if(score>=fissure.meta.threshold){const alpha=.28+.42*score/255,colour=[84,230,219];for(let h=0;h<3;h++)px[z+h]=Math.round(px[z+h]*(1-alpha)+colour[h]*alpha);}
     }
   }
   ctx.putImageData(img,0,0);
@@ -543,7 +549,7 @@ async function processFile(file){
   if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
-    caseRecord=null;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
+    caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -568,7 +574,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C03');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C04');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -581,7 +587,7 @@ $('case-ct-file').addEventListener('change',e=>{
   caseAttaching=true;caseBusy(true,false);caseStatus('Opening generated case');
   try{
    const report=data.report,assets=report.assets;
-   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta]]){
+   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta],['fissure-score.raw',data.fissureScore],['fissure-regions.raw',data.fissureRegions],['fissure-evidence.json',data.fissureMeta]]){
     if(bytes.byteLength!==assets[name].bytes||await sha256(bytes)!==assets[name].sha256)throw Error('Generated asset integrity mismatch: '+name);
    }
    // Clear the prior case before committing a different source. Never bind a
@@ -589,6 +595,8 @@ $('case-ct-file').addEventListener('change',e=>{
    const labelBytes=new Uint8Array(data.labels),maskBytes=new Uint8Array(data.mask),labelMeta=JSON.parse(new TextDecoder().decode(data.labelMeta));
    if(labelBytes.length!==maskBytes.length||labelMeta.ct_sha256!==report.source_sha256||labelMeta.mask_sha256!==assets['mask.raw'].sha256||labelMeta.labelmap_sha256!==assets['airspace-labels.raw'].sha256)throw Error('Label-map identity mismatch');
    for(let i=0;i<labelBytes.length;i++)if(Boolean(labelBytes[i])!==Boolean(maskBytes[i])||labelBytes[i]&&!Object.hasOwn(labelMeta.labels,labelBytes[i]))throw Error('Label-map support mismatch');
+   const fm=JSON.parse(new TextDecoder().decode(data.fissureMeta)),fs=new Uint8Array(data.fissureScore),fr=new Uint8Array(data.fissureRegions);
+   if(fm.schema!=='pulmo.fissure-evidence/1'||fm.ct_sha256!==report.source_sha256||fm.labelmap_sha256!==assets['airspace-labels.raw'].sha256||fm.score_sha256!==assets['fissure-score.raw'].sha256||fm.regions_sha256!==assets['fissure-regions.raw'].sha256||!Array.isArray(fm.grid_shape)||fm.grid_shape.length!==3||!Array.isArray(fm.stride_vox)||fm.stride_vox.length!==3||fm.grid_shape.some((n,i)=>!Number.isInteger(n)||n<1||!Number.isInteger(fm.stride_vox[i])||fm.stride_vox[i]<1||n!==Math.ceil(labelMeta.dimensions[i]/fm.stride_vox[i]))||fs.length!==fm.grid_shape.reduce((a,b)=>a*b,1)||fr.length!==fs.length)throw Error('Fissure evidence identity mismatch');
    caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();
    $('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';
    $('case-asset-summary').textContent='';
@@ -604,7 +612,8 @@ $('case-ct-file').addEventListener('change',e=>{
    $('ct-file-name').textContent=file.name;
    $('mesh-file-name').textContent='airspace-candidate.glb · generated';
    $('manifest-file-name').textContent='reconstruction.json · generated';
-   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta};
+   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta,fissure:{meta:fm,score:fs,regions:fr}};
+   $('ui-layer-fissure').disabled=fm.status!=='EVIDENCE_COMPUTED';$('ui-layer-fissure').checked=false;
    renderSlices();
    caseStatus('Case ready · '+(report.quality.bilateral_partition.status==='BILATERAL_CANDIDATES'?'bilateral airspace candidates':'laterality unresolved'));
    $('case-asset-summary').textContent='Case '+report.source_sha256.slice(0,12)+' · local session\n'+
@@ -612,9 +621,10 @@ $('case-ct-file').addEventListener('change',e=>{
       'Native CT recheck · '+report.quality.removed_coarse_voxels.toLocaleString()+' voxels removed\n'+
       report.quality.component_metrics.length+' candidate components · surface grid '+report.quality.analysis_grid.join(' × ')+'\n'+
       (report.quality.bilateral_partition.status==='BILATERAL_CANDIDATES'?'Bilateral candidate partition':'Laterality unresolved · '+report.quality.bilateral_partition.reason)+'\n'+
+      'Fissure evidence: '+(fm.status==='EVIDENCE_COMPUTED'?fm.strong_sheet_cells.toLocaleString()+' strong grid samples; '+fm.sides.map(x=>x.side+': '+x.status.toLowerCase().replaceAll('_',' ')).join(' · '):fm.reason)+'\n'+
       'Anatomical review required; airway navigation not generated.';
    setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
-  }catch(err){caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
+  }catch(err){caseRecord=null;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
   finally{caseAttaching=false;caseBusy(false);}
  };
  worker.postMessage({file});
@@ -630,6 +640,7 @@ for(const [id,accept] of [['ct-file','.nii'],['mesh-file','.glb'],['manifest-fil
   $(id).accept=accept;
   $(id).addEventListener('change',async e=>{await processFile(e.target.files?.[0]);e.target.value='';});
 }
+$('ui-layer-fissure').addEventListener('change',renderSlices);
 let sliceScrollFrame=0;
 for(const p of ['axial','coronal','sagittal']){
  const canvas=$('mpr-'+p),axis={axial:2,coronal:1,sagittal:0}[p];
