@@ -17,6 +17,10 @@ try {
  const casePage=await browser.newPage({viewport:{width:1440,height:900}});
  try{
   await casePage.goto(host+'/experimental/anatomy-inspector.html',{waitUntil:'domcontentloaded'});
+  assert.ok(await casePage.locator('#case-welcome').isVisible());
+  assert.ok(await casePage.locator('#three-stage').isHidden());
+  assert.ok(await casePage.locator('#welcome-choose').isVisible());
+  await casePage.screenshot({path:'/tmp/pulmosimu-case-entry.png',fullPage:true});
   const d=[32,32,20],b=Buffer.alloc(352+2*d.reduce((x,y)=>x*y,1));
   b.writeInt32LE(348,0);b.writeInt16LE(3,40);d.forEach((v,i)=>b.writeInt16LE(v,42+2*i));
   b.writeInt16LE(4,70);b.writeInt16LE(16,72);[80,84,88].forEach(i=>b.writeFloatLE(2,i));
@@ -27,7 +31,9 @@ try {
    const inside=k>=2&&k<18&&j>=5&&j<25&&((i>=5&&i<17)||(i>=19&&i<27));
    b.writeInt16LE(outside?-1000:inside?-800:20,352+2*(i+32*(j+32*k)));
   }
-  await casePage.locator('#case-ct-file').setInputFiles({name:'software-fixture.nii',mimeType:'application/octet-stream',buffer:b});
+  const chooser=casePage.waitForEvent('filechooser');
+  await casePage.locator('#welcome-choose').click();
+  await (await chooser).setFiles({name:'software-fixture.nii',mimeType:'application/octet-stream',buffer:b});
   await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
   assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
@@ -38,7 +44,17 @@ try {
   assert.ok(result.viewer.hasGLB&&result.viewer.hasCT&&result.viewer.hasQA);
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
-  assert.ok(layout.stage>layout.visual*.4,JSON.stringify(layout));
+  assert.ok(await casePage.locator('#case-welcome').isHidden());
+  assert.ok(layout.stage>layout.visual*.35,JSON.stringify(layout));
+  const quad=await casePage.evaluate(()=>[...document.querySelectorAll('.work-viewports .stage,.work-viewports .mpr-pane')].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+  assert.equal(quad.length,4);
+  assert.ok(quad.every(q=>q[2]>250&&q[3]>200),JSON.stringify(quad));
+  assert.ok(Math.abs(quad[0][3]-quad[1][3])<2);
+  await casePage.locator('[data-plane="axial"].pane-focus').click();
+  assert.equal(await casePage.locator('.work-viewports').getAttribute('data-layout'),'plane');
+  assert.ok(await casePage.locator('#three-stage').isHidden());
+  await casePage.locator('[data-plane="axial"].pane-focus').click();
+  assert.equal(await casePage.locator('.work-viewports').getAttribute('data-layout'),'balanced');
   assert.equal(layout.route,'none');
   await casePage.locator('[data-layout="anatomy"]').click();
   assert.equal(await casePage.locator('.work-viewports').getAttribute('data-layout'),'anatomy');
