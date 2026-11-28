@@ -108,14 +108,14 @@ function refine(volume,base,progress=()=>{},bilateral=false){
     'Laterality candidates use a tissue-envelope proxy and block assignment, not verified lung boundaries; unresolved regions are preserved','No topology or manifold certification; boundary contact flag inherited conservatively from coarse support'] }};
 }
 function glb(parts){
- const doc={asset:{version:'2.0',generator:'PulmoSIMU GEO-C02'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],buffers:[{byteLength:0}],bufferViews:[],accessors:[]};
+ const doc={asset:{version:'2.0',generator:'PulmoSIMU refined airspace'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],buffers:[{byteLength:0}],bufferViews:[],accessors:[]};
  const chunks=[];let offset=0;
  for(const p of parts){
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<p.pos.length;i++){const j=i%3;min[j]=Math.min(min[j],p.pos[i]);max[j]=Math.max(max[j],p.pos[i]);}
   const n=doc.nodes.length,v=doc.bufferViews.length,b=doc.accessors.length;
   doc.scenes[0].nodes.push(n);doc.nodes.push({name:p.name,mesh:n});doc.meshes.push({name:p.name,primitives:[{attributes:{POSITION:b},indices:b+1,material:n}]});
-  doc.materials.push({doubleSided:true,pbrMetallicRoughness:{baseColorFactor:n?[.55,.46,.45,1]:[.53,.58,.64,1],roughnessFactor:.85,metallicFactor:0}});
+  doc.materials.push({doubleSided:true,pbrMetallicRoughness:{baseColorFactor:p.name.startsWith('left_')?[.40,.51,.67,1]:p.name.startsWith('right_')?[.65,.43,.42,1]:p.name.startsWith('unresolved_')?[.66,.55,.38,1]:n?[.55,.46,.45,1]:[.53,.58,.64,1],roughnessFactor:.85,metallicFactor:0}});
   doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:p.pos.byteLength,target:34962});offset+=p.pos.byteLength;
   doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:p.indices.byteLength,target:34963});offset+=p.indices.byteLength;
   doc.accessors.push({bufferView:v,componentType:5126,count:p.pos.length/3,type:'VEC3',min,max},{bufferView:v+1,componentType:5125,count:p.indices.length,type:'SCALAR'});
