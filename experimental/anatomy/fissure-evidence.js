@@ -77,7 +77,7 @@ function evaluate(volume,shape,stride,labelMap,progress=()=>{}){
     if(a&&a===b){side=a;break;}
    }
    if(!side||(support[p]&&support[p]!==side))continue;
-   const response=Math.exp(-ratio**2/(2*.32**2))*(1-Math.exp(-l1*l1/(2*65**2)));
+   const response=Math.exp(-(ratio**2)/(2*.32**2))*(1-Math.exp(-l1*l1/(2*65**2)));
    const strength=Math.round(255*response);if(strength>score[p]){score[p]=strength;sheetSide[p]=side;}
   }
  }
