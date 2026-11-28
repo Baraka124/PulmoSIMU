@@ -71,7 +71,7 @@ function refreshObjects(){
  displayedAssets=key;maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  if(!assets)return;
- const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence','fissure-score.raw':'Fissure sheet response','fissure-regions.raw':'Coarse region proposals','fissure-evidence.json':'Fissure evidence record'};
+ const labels={'source.nii':'CT source volume','airspace-candidate.glb':'Airspace surface','mask.raw':'Airspace binary mask','reconstruction.json':'Reconstruction manifest','mask.json':'Mask manifest','airspace-labels.raw':'Airspace labels','airspace-labels.json':'Laterality evidence','fissure-score.raw':'Fissure sheet response','fissure-regions.raw':'Coarse region proposals','fissure-evidence.json':'Fissure evidence record','airway-candidate.raw':'Airway candidate mask','airway-candidate.json':'Airway overlap graph & evidence'};
  for(const [name,info] of Object.entries(assets)){
   const row=document.createElement('div');row.className='case-object-row';row.title=name+' · '+info.sha256;
   const icon=document.createElement('i');icon.setAttribute('aria-hidden','true');
@@ -84,11 +84,11 @@ function refreshObjects(){
    row.append(control,label,size);
   }else row.append(icon,label,size);
   list.append(row);
-  if(name==='airspace-candidate.glb')for(const component of record.quality?.component_metrics||[]){
+  if(name==='airspace-candidate.glb')for(const component of [...(record.quality?.component_metrics||[]),...(record.quality?.airway_candidate?.status==='CANDIDATE'?[{name:'proximal_airway_candidate',triangles:record.quality.airway_candidate.surface_triangles,volume_ml:record.quality.airway_candidate.candidate_volume_ml}]:[])]){
    if(!component.triangles)continue;
    const row=document.createElement('div');row.className='case-object-row case-component-row';
    const control=document.createElement('input');control.type='checkbox';control.checked=Boolean(window.PulmoCaseDisplay?.componentVisible(component.name));
-   const title=component.name.startsWith('left_')?'Left airspace candidate':component.name.startsWith('right_')?'Right airspace candidate':component.name==='unresolved_medial_airspace'?'Unresolved medial airspace':'Unresolved component '+component.label;
+   const title=component.name==='proximal_airway_candidate'?'Proximal airway candidate':component.name.startsWith('left_')?'Left airspace candidate':component.name.startsWith('right_')?'Right airspace candidate':component.name==='unresolved_medial_airspace'?'Unresolved medial airspace':'Unresolved component '+component.label;
    control.setAttribute('aria-label','Show '+title);control.addEventListener('change',()=>{control.checked=Boolean(window.PulmoCaseDisplay?.setComponentVisible(component.name,control.checked));});
    const label=document.createElement('span');label.textContent=title;label.title=component.name+' · unreviewed';
    const amount=document.createElement('small');amount.textContent=component.volume_ml.toFixed(0)+' mL';
