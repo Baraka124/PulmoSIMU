@@ -63,7 +63,7 @@ test('A2.3 review stays separate from original CT data, reference bronchoscopy a
  for(const key of ['function reviewIdentity()','function drawReviewPoints(',
   "window.PulmoCTReview.newMark(study,state.cross.slice()",
   'window.PulmoCTReview.importReview(JSON.parse(await file.text()),study)',
-  'state.reviewMarks=marks','resetReview();state.qa=data;applyQa();renderSlices();'])
+  'state.reviewMarks=marks','resetReview();state.qa=data;state.qaSha=qaSha;applyQa();renderSlices();'])
    assert.ok(app.includes(key),key);
  assert.ok(!app.includes('bronchoscopyAllowed=true'));
  assert.ok(!source.includes('localStorage'));
