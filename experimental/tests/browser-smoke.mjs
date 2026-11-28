@@ -44,6 +44,12 @@ try {
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
   assert.equal(Object.keys(result.case.assets).length,5);
   assert.equal(result.case.quality.source_voxels,6400);
+  assert.equal(result.case.processing_profile,'GEO-C02');
+  assert.equal(result.case.quality.native_refinement,true);
+  assert.equal(result.case.quality.component_metrics.length,2);
+  assert.deepEqual(result.viewer.meshNames,['airspace_component_1','airspace_component_2']);
+  assert.equal(await casePage.locator('#structure-select option[value^="mesh:"]').count(),2);
+
   assert.equal(result.case.clinical_navigation_allowed,false);
   assert.equal(result.viewer.sourceMatched,true);
   assert.ok(result.viewer.hasGLB&&result.viewer.hasCT&&result.viewer.hasQA);
