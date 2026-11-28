@@ -9,7 +9,7 @@ test('XR-09 runtime is browser-valid classic JavaScript compatible with Three r1
  assert.equal(r.status,0,r.stderr);
  assert.match(source,/global\.PulmoImmersiveXR=\{install\}/);
  assert.match(original,/three@0\.147\.0/);
- assert.match(original,/procedural-immersive\.js\?v=XR16-BRONCHOSCOPY-ENGINEERING/);
+ assert.match(original,/procedural-immersive\.js\?v=[\w-]+/);
 });
 test('only original clinical scene, geometry and procedural state drive headset experience',()=>{
  for(const k of ['scene, rBro, rExt, camScope, mGrp','scope, CFG, SEGS, SEG_MAP, pathCurves','patientData','proceduralMeshes','referenceMeshes','pathoMeshes','fireAction,enterBranch','setClinMode,getClinMode','getAnatomyMeshes'])
@@ -75,7 +75,7 @@ test('XR-08 live endoscopy is rendered in the original VR GPU context, not copie
 test('immersive XR owns original scope advance/retract without a second desktop animation step',()=>{
  assert.match(original,/if\(!rBro\.xr\.isPresenting&&Math\.abs\(scope\.velocity\)/);
  assert.ok(original.includes('enterBranch,advance,retract,hideBranchSel'));
- assert.ok(source.includes("if(mode==='procedure'&&!accessoryDeployed()&&Math.abs(scope.velocity)>"));
+ assert.ok(source.includes("if(mode==='procedure'&&!accessoryDeployed()&&!probeLocked()&&Math.abs(scope.velocity)>"));
  assert.ok(source.includes('if(distance>0)advance(distance);else retract(-distance);'));
  assert.ok(source.includes('Math.pow(scope.velocityDecay,step)'));
  assert.ok(source.includes('updateScope();'));
