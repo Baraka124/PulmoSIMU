@@ -41,31 +41,30 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
 </style>
 <link rel="stylesheet" href="../assets/source-workstation.css?v=UI14">
 <link rel="stylesheet" href="../assets/case-workstation.css?v=UI15">
+<link rel="stylesheet" href="../assets/native-workbench.css?v=UI16">
 </head><body class="ps-workstation">
-<header class="work-top"><div class="brand">Pulmo<span>SIMU</span><span class="work-brand-divider"> / Computational anatomy</span></div><nav class="work-top-links" aria-label="Other workspaces"><a href="../">Workspaces</a><a href="../index.html?entry=desktop">Procedure</a><a href="./motion-review.html">Motion review</a><button id="offline-help" type="button">Study help</button></nav><span class="headright">RESEARCH · LOCAL SESSION</span></header>
+<header class="work-top"><div class="brand">Pulmo<span>SIMU</span><span class="work-brand-divider"> / Computational anatomy</span></div><nav class="app-menu" aria-label="Application commands">
+ <details><summary>File</summary><div class="menu-popup"><button type="button" id="menu-new-case">New CT case… <kbd>Ctrl O</kbd></button><button type="button" id="menu-import-existing">Open existing reconstruction…</button><button type="button" id="menu-export-study" disabled>Export study manifest…</button></div></details>
+ <details><summary>View</summary><div class="menu-popup"><button type="button" data-view-command="balanced">MPR + 3D</button><button type="button" data-view-command="anatomy">3D</button><button type="button" data-view-command="ct">CT</button><button type="button" id="menu-reset-view">Reset camera</button><button type="button" id="menu-inspector">Toggle inspector</button></div></details>
+ <details><summary>Workspace</summary><div class="menu-popup"><a href="../">Workspace selector</a><a href="../index.html?entry=desktop">Procedure</a><a href="./motion-review.html">Motion review</a><a href="./study-library.html">Study library</a></div></details>
+ <button id="offline-help" type="button">Help</button>
+ </nav><span class="headright">RESEARCH <span class="title-separator">·</span> LOCAL SESSION</span></header>
 <main class="scientific-shell case-welcome-mode">
 <section class="case-welcome" id="case-welcome" aria-labelledby="case-welcome-title">
- <div class="welcome-content">
-  <div class="welcome-kicker"><span class="edition-line"></span> COMPUTATIONAL RESPIRATORY MEDICINE</div>
-  <h1 id="case-welcome-title">From image<br>to <em>computational anatomy.</em></h1>
-  <p class="welcome-intro">Create a research case from the original chest CT. The workstation generates its initial anatomical candidate and links the derived assets to the source volume.</p>
-  <div class="case-dropzone" id="case-dropzone">
-   <svg viewBox="0 0 40 40" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="7" y="7" width="26" height="26" rx="2"/><path d="M20 12v16M12 20h16M3 13V3h10M27 3h10v10M37 27v10H27M13 37H3V27"/></svg>
-   <div><strong>Chest CT volume</strong><span>Uncompressed NIfTI · .nii</span></div>
-   <button id="welcome-choose" type="button">Choose CT <span aria-hidden="true">↗</span></button>
+ <div class="idle-workbench" aria-hidden="true"><div class="idle-coordinate"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1"><path d="M40 12v28l24 14M40 40L16 54M40 40v28"/><circle cx="40" cy="40" r="3"/><path d="M40 12l-3 6m3-6 3 6M16 54l6-1m-6 1 3-6M64 54l-6-1m6 1-3-6"/></svg><span>RAS</span></div><span class="idle-caption">No active volume</span></div>
+ <div class="case-open-window">
+  <header class="case-window-title"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 5h6l2 2h8v10H2z"/><path d="M2 5V3h6l2 2"/></svg><h1 id="case-welcome-title">New computational case</h1><span>CT</span></header>
+  <div class="case-window-body">
+   <div class="case-field-title"><label>Source volume</label><span>Required</span></div>
+   <div class="case-dropzone" id="case-dropzone">
+    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 16h8"/></svg>
+    <div><strong id="welcome-source-name">No volume selected</strong><span>NIfTI volume (.nii)</span></div>
+    <button id="welcome-choose" type="button">Browse…</button>
+   </div>
+   <dl class="case-profile"><div><dt>Processing profile</dt><dd>Initial airspace reconstruction</dd></div><div><dt>Derived assets</dt><dd>Mask, surface, manifests</dd></div><div><dt>Execution</dt><dd>Local browser worker</dd></div></dl>
+   <div class="welcome-progress" aria-live="polite"><span id="welcome-progress-text">Ready</span><progress id="welcome-progress-bar" hidden aria-label="Case generation"></progress><button id="welcome-cancel" hidden type="button">Cancel</button></div>
   </div>
-  <div class="welcome-progress" aria-live="polite"><span id="welcome-progress-text">Ready to create a local research case</span><progress id="welcome-progress-bar" hidden aria-label="Case generation"></progress><button id="welcome-cancel" hidden type="button">Cancel</button></div>
-  <button id="welcome-manual" type="button">Open existing reconstruction <span aria-hidden="true">→</span></button>
-  <div class="welcome-local"><span></span> LOCAL COMPUTATION <span class="welcome-separator">/</span> No server upload</div>
- </div>
- <div class="welcome-method">
-  <div class="method-heading"><span>CASE WORKFLOW</span><span>01 — 03</span></div>
-  <div class="method-sequence">
-   <div class="method-step"><span>01</span><div><h2>Source volume</h2><p>Physical coordinate frame and source identity.</p></div></div>
-   <div class="method-step"><span>02</span><div><h2>Computational reconstruction</h2><p>Initial airspace mask, three-dimensional surface and linked manifests.</p></div></div>
-   <div class="method-step"><span>03</span><div><h2>Scientific inspection</h2><p>Registered multiplanar imaging, geometry exploration and candidate review.</p></div></div>
-  </div>
-  <div class="method-note">Research workspace <span>·</span> Initial reconstruction profile</div>
+  <footer class="case-window-footer"><span>Source data remain on device</span><button id="welcome-manual" type="button">Open existing reconstruction…</button></footer>
  </div>
 </section>
 <aside class="work-nav" aria-label="Study navigator"><div class="case-identity"><div class="work-nav-title">ACTIVE CASE</div><div class="work-study-name" id="ui-study-name">No CT selected</div><span class="work-study-sub" id="ui-study-sub">Local session · not uploaded</span></div><nav aria-label="Research tasks" class="work-nav-list"><button type="button" class="work-nav-item" id="nav-study" data-task="study" aria-controls="task-study" aria-pressed="true"><span>Case</span><span class="nav-state" data-status-source="study-status">—</span></button><button type="button" class="work-nav-item" id="nav-anatomy" data-task="anatomy" aria-controls="task-anatomy" aria-pressed="false"><span>Anatomy</span><span class="nav-state" data-status-source="registration">—</span></button><button type="button" class="work-nav-item" id="nav-segmentation" data-task="segmentation" aria-controls="task-segmentation" aria-pressed="false"><span>Segmentation</span><span class="nav-state" data-status-source="seg-status">—</span></button><button type="button" class="work-nav-item" id="nav-navigation" data-task="navigation" aria-controls="task-navigation" aria-pressed="false"><span>Airways</span><span class="nav-state" data-status-source="route-status">—</span></button><button type="button" class="work-nav-item" id="nav-respiration" data-task="respiration" aria-controls="task-respiration" aria-pressed="false"><span>Motion</span><span class="nav-state" data-status-source="motion-status">—</span></button><button type="button" class="work-nav-item" id="nav-mechanics" data-task="mechanics" aria-controls="task-mechanics" aria-pressed="false"><span>Mechanics</span><span class="nav-state" data-status-source="shaft-status">—</span></button><button type="button" class="work-nav-item" id="nav-optics" data-task="optics" aria-controls="task-optics" aria-pressed="false"><span>Optics</span><span class="nav-state" data-status-source="optic-status">—</span></button><button type="button" class="work-nav-item" id="nav-evidence" data-task="evidence" aria-controls="task-evidence" aria-pressed="false"><span>Evidence</span><span class="nav-state" data-status-source="intel-status">—</span></button><button type="button" class="work-nav-item" id="nav-observations" data-task="observations" aria-controls="task-observations" aria-pressed="false"><span>Measurements</span><span class="nav-state" data-status-source="review-status">—</span></button></nav><div class="nav-foot"><button type="button" id="new-case-action">＋ New case</button></div></aside>
@@ -75,7 +74,7 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
     <div class="mpr-pane"><div class="mpr-title"><span>02 / Coronal</span><span id="plane-coronal">—</span><button class="pane-focus" type="button" data-plane="coronal" aria-label="Focus coronal plane" aria-pressed="false" title="Focus coronal plane">⤢</button></div><div class="scientific-slice"><canvas id="mpr-coronal" width="512" height="550" aria-label="Coronal CT source; click to position crosshair"></canvas><canvas id="layer-coronal" class="scientific-overlay" aria-hidden="true"></canvas></div><div class="empty-slice">Original source spacing · see study inspector</div></div>
     <div class="mpr-pane"><div class="mpr-title"><span>03 / Sagittal</span><span id="plane-sagittal">—</span><button class="pane-focus" type="button" data-plane="sagittal" aria-label="Focus sagittal plane" aria-pressed="false" title="Focus sagittal plane">⤢</button></div><div class="scientific-slice"><canvas id="mpr-sagittal" width="512" height="550" aria-label="Sagittal CT source; click to position crosshair"></canvas><canvas id="layer-sagittal" class="scientific-overlay" aria-hidden="true"></canvas></div><div class="empty-slice" id="ras-readout">RAS coordinates appear when CT is loaded</div></div>
   </section></div><div class="work-source-line" id="ui-source-line">Awaiting source files</div></section>
-<aside class="work-right" aria-label="Contextual research inspector"><div class="work-inspector-head"><span>INSPECTOR</span><strong id="ui-task-title">Study &amp; sources</strong></div><div class="work-task-scroll"><section class="work-task" id="task-study" aria-labelledby="nav-study"><div class="case-entry"><h2>Computational case</h2><div class="fileinput"><label for="case-ct-file">Create case from chest CT · .nii</label><input id="case-ct-file" type="file" accept=".nii"></div><p class="muted">Local CT processing · initial airspace reconstruction.</p><div id="case-processing-status" role="status" aria-live="polite">Ready for chest CT</div><progress id="case-processing-progress" hidden aria-label="Processing CT"></progress><button id="case-cancel" type="button" hidden>Cancel processing</button><pre id="case-asset-summary" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></div><details class="manual-source"><summary>Import existing intermediate assets</summary><section id="source-files" class="sourcebar" aria-label="Load source imaging files">
+<aside class="work-right" aria-label="Contextual research inspector"><div class="work-inspector-head"><span>INSPECTOR</span><strong id="ui-task-title">Study &amp; sources</strong></div><div class="work-task-scroll"><section class="work-task" id="task-study" aria-labelledby="nav-study"><div class="case-entry"><h2>Computational case</h2><div class="fileinput"><label for="case-ct-file">Create case from chest CT · .nii</label><input id="case-ct-file" type="file" accept=".nii"></div><p class="muted">Local CT processing · initial airspace reconstruction.</p><div id="case-processing-status" role="status" aria-live="polite">Ready for chest CT</div><progress id="case-processing-progress" hidden aria-label="Processing CT"></progress><button id="case-cancel" type="button" hidden>Cancel processing</button><pre id="case-asset-summary" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><section id="case-object-tree" hidden aria-label="Generated case objects"><h3>Data objects</h3><div id="case-object-list"></div></section></div><details class="manual-source"><summary>Import existing intermediate assets</summary><section id="source-files" class="sourcebar" aria-label="Load source imaging files">
     
     <div class="fileinput"><label for="mesh-file">3D surface · GLB</label><input id="mesh-file" type="file"><span class="filename" id="mesh-file-name">No file</span></div>
     <div class="fileinput"><label for="ct-file">CT volume · NIfTI</label><input id="ct-file" type="file"><span class="filename" id="ct-file-name">No file</span></div>
@@ -184,5 +183,5 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
 <script src="./anatomy/imaging-physics.js?v=X03"></script>
 <script src="./anatomy/reference-package.js?v=inf06"></script>
 <script src="./anatomy/inspector-app.js?v=UI14"></script>
-<script src="./anatomy/workstation-shell.js?v=UI15"></script>
+<script src="./anatomy/workstation-shell.js?v=UI16"></script>
 </body></html>
