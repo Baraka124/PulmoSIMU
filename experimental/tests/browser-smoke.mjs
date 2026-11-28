@@ -42,9 +42,9 @@ try {
   await casePage.waitForFunction(()=>/Case ready|failed|rejected|unavailable/.test(document.getElementById('case-processing-status').textContent),null,{timeout:45000});
   assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   const result=await casePage.evaluate(()=>({case:window.PulmoLocalCaseStatus(),viewer:window.PulmoAnatomyInspector.status}));
-  assert.equal(Object.keys(result.case.assets).length,16);
+  assert.equal(Object.keys(result.case.assets).length,18);
   assert.equal(result.case.quality.source_voxels,6400);
-  assert.equal(result.case.processing_profile,'GEO-C06');
+  assert.equal(result.case.processing_profile,'GEO-C07');
   assert.equal(result.case.quality.native_refinement,true);
   assert.equal(result.case.quality.component_metrics.length,2);
   assert.equal(result.case.quality.bilateral_partition.status,'BILATERAL_CANDIDATES');
@@ -55,6 +55,19 @@ try {
   assert.equal(result.case.quality.airway_candidate.retained_voxels,0);
   assert.ok(await casePage.locator('#ui-layer-airway').isDisabled());
   assert.equal(result.case.quality.vascular_candidate.arterial_venous_identity,'UNRESOLVED');
+  const quantitative=result.case.quality.quantitative_ct;
+  assert.equal(quantitative.status,'CANDIDATE_MEASURED');
+  assert.equal(quantitative.global.voxels,6400);
+  assert.equal(quantitative.global.mean_HU,-800);
+  assert.equal(quantitative.global.std_HU,0);
+  assert.ok(Math.abs(quantitative.global.tissue_equivalent_ml-10.24)<1e-8);
+  assert.equal(quantitative.respiratory_phase,'UNKNOWN');
+  assert.ok(result.case.assets['quantitative-fields.f32'].bytes>0);
+  await casePage.locator('#ui-layer-quantitative').selectOption('mean');
+  await casePage.locator('#ui-layer-quantitative').selectOption('tissue');
+  await casePage.locator('#ui-layer-quantitative').selectOption('off');
+  assert.ok(await casePage.locator('#case-quantitative').isVisible());
+
   assert.ok(result.case.assets['vascular-score.raw'].bytes>0);
   assert.ok(result.case.assets['vascular-labels.raw'].bytes>0);
   assert.equal(await casePage.locator('#ui-layer-vascular').isDisabled(),!result.case.quality.vascular_candidate.retained_cells);
@@ -75,7 +88,7 @@ try {
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
   const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
   assert.ok(await casePage.locator('#case-welcome').isHidden());
-  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),16);
+  assert.equal(await casePage.locator('#case-object-list .case-object-row:not(.case-component-row)').count(),18);
   assert.ok(await casePage.locator('#case-object-tree').isVisible());
   const leftControl=casePage.getByRole('checkbox',{name:'Show Left airspace candidate',exact:true});
   await leftControl.uncheck();assert.equal(await casePage.evaluate(()=>window.PulmoCaseDisplay.componentVisible('left_airspace_candidate')),false);
