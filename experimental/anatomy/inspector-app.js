@@ -140,15 +140,16 @@ function start3d(){
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
   renderer.setClearColor(0x111318,1);
   renderer.outputEncoding=THREE.sRGBEncoding;
+  if(THREE.ACESFilmicToneMapping!==undefined){renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;}
   renderer.localClippingEnabled=true;
   scene=new THREE.Scene();
   camera=new THREE.PerspectiveCamera(38,1,.001,20);camera.position.set(.30,.20,.58);
   orbit=new THREE.OrbitControls(camera,renderer.domElement);
   orbit.enableDamping=true;orbit.dampingFactor=.085;orbit.enablePan=true;
   orbit.minDistance=.1;orbit.maxDistance=2.5;
-  scene.add(new THREE.HemisphereLight(0xe2ecf1,0x253541,.90));
-  const key=new THREE.DirectionalLight(0xfff6ed,1.6);key.position.set(-.2,.5,.7);scene.add(key);
-  const rim=new THREE.DirectionalLight(0x8cbbcb,.65);rim.position.set(.4,.2,-.5);scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xe7e9ef,0x3a3a40,.55));
+  const key=new THREE.DirectionalLight(0xfff6ed,1.05);key.position.set(-.2,.5,.7);scene.add(key);
+  const rim=new THREE.DirectionalLight(0x9cacc3,.42);rim.position.set(.4,.2,-.5);scene.add(rim);
   modelGroup=new THREE.Group();scene.add(modelGroup);
   marker=new THREE.Group();const core=new THREE.Mesh(new THREE.SphereGeometry(.0035,16,12),
     new THREE.MeshBasicMaterial({color:0xe4c08d,depthTest:false}));marker.add(core);
@@ -180,8 +181,16 @@ function viewReset(){if(!state.model||!orbit)return;
   const radius=size.length()/2;
   if(!Number.isFinite(radius)||radius<=0)return;
   const vertical=THREE.MathUtils.degToRad(camera.fov)/2,horizontal=Math.atan(Math.tan(vertical)*camera.aspect);
-  const distance=radius/Math.sin(Math.min(vertical,horizontal))*1.08;
-  camera.position.copy(center).add(new THREE.Vector3(.22,.08,1).normalize().multiplyScalar(distance));
+  // Fit the actual projected bounding-box corners, not the bounding sphere.
+  const direction=new THREE.Vector3(.16,.06,1).normalize();
+  const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),direction).normalize();
+  const up=new THREE.Vector3().crossVectors(direction,right).normalize();
+  let distance=radius*.1;
+  for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){
+    const v=new THREE.Vector3(x,y,z).sub(center);
+    distance=Math.max(distance,v.dot(direction)+1.12*Math.max(Math.abs(v.dot(right))/Math.tan(horizontal),Math.abs(v.dot(up))/Math.tan(vertical)));
+  }
+  camera.position.copy(center).add(direction.multiplyScalar(distance));
   orbit.minDistance=Math.max(radius*.05,1e-6);orbit.maxDistance=distance*12;
   camera.near=Math.max(radius*.001,1e-7);camera.far=distance*20;
   orbit.target.copy(center);orbit.update();camera.updateProjectionMatrix();
@@ -238,6 +247,9 @@ async function loadModel(file){
     if(!obj.isMesh)return;
     meshes.push(obj);
     obj.frustumCulled=true;
+    // A generated GLB can lack normals. Derive display normals from the
+    // unchanged triangles; never smooth or alter source vertex positions.
+    if(!obj.geometry.getAttribute('normal'))obj.geometry.computeVertexNormals();
     // Preserve authored GLB materials, vertex colour data, geometry and units.
     const materials=Array.isArray(obj.material)?obj.material:[obj.material];
     for(const m of materials){if(!m)continue;originalMaterials.push(m);m.clippingPlanes=[];m.clipShadows=false;}
@@ -598,11 +610,27 @@ $('case-ct-file').addEventListener('change',e=>{
  worker.postMessage({file});
 });
 window.PulmoLocalCaseStatus=()=>caseRecord?{...caseRecord.report}:null;
+window.PulmoCaseDisplay=Object.freeze({
+ get surfaceVisible(){return Boolean(state.model?.visible);},
+ setSurfaceVisible(value){if(!caseRecord||!state.model)return false;state.model.visible=Boolean(value);return state.model.visible;}
+});
 for(const [id,accept] of [['ct-file','.nii'],['mesh-file','.glb'],['manifest-file','.json']]){
   $(id).accept=accept;
   $(id).addEventListener('change',async e=>{await processFile(e.target.files?.[0]);e.target.value='';});
 }
-for(const p of ['axial','coronal','sagittal'])$('mpr-'+p).addEventListener('click',ev=>clickSlice(p,ev));
+let sliceScrollFrame=0;
+for(const p of ['axial','coronal','sagittal']){
+ const canvas=$('mpr-'+p),axis={axial:2,coronal:1,sagittal:0}[p];
+ canvas.addEventListener('click',ev=>clickSlice(p,ev));
+ canvas.addEventListener('wheel',ev=>{
+  if(!state.volume||ev.ctrlKey||ev.metaKey||!ev.deltaY)return;
+  ev.preventDefault();
+  const value=Math.max(0,Math.min(state.volume.dims[axis]-1,state.cross[axis]+Math.sign(ev.deltaY)));
+  if(value===state.cross[axis])return;
+  state.cross[axis]=value;
+  if(!sliceScrollFrame)sliceScrollFrame=requestAnimationFrame(()=>{sliceScrollFrame=0;renderSlices();});
+ },{passive:false});
+}
 $('slice-axial').addEventListener('input',e=>{if(!state.volume)return;state.cross[2]=Number(e.target.value);renderSlices()});
 $('window-preset').addEventListener('change',e=>{state.window=e.target.value;renderSlices()});
 $('clip-toggle').addEventListener('change',()=>applyClipping());
