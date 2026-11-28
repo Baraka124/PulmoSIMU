@@ -60,6 +60,22 @@ def compile_plan(plan,operations):
         for k in sorted(ready):done.add(k);order.append(byid[k])
     return order
 
+def resolve_parameters(value,inputs):
+    # Allow deterministic references to generated asset hashes, not arbitrary
+    # filesystem paths, Python expressions or inferred physical assumptions.
+    if isinstance(value,dict):
+        if "$sha256" in value:
+            ref=value["$sha256"]
+            if set(value)!={"$sha256"} or not isinstance(ref,dict) or set(ref) not in ({"input"},{"input","asset"}) or ref["input"] not in inputs:
+                raise ValueError("Invalid parameter digest binding")
+            path=inputs[ref["input"]]
+            if "asset" in ref:path=checked_file(path,ref["asset"])
+            if not path.is_file():raise ValueError("Digest binding requires file")
+            return file_hash(path)
+        return {k:resolve_parameters(v,inputs) for k,v in value.items()}
+    if isinstance(value,list):return [resolve_parameters(v,inputs) for v in value]
+    return value
+
 def execute(plan,source_root,workspace,operations,*,engine_revision,approvals=None):
     order=compile_plan(plan,operations)
     if not isinstance(engine_revision,str) or not HASH.fullmatch(engine_revision):raise ValueError("Explicit engine SHA256 revision required")
@@ -100,7 +116,8 @@ def execute(plan,source_root,workspace,operations,*,engine_revision,approvals=No
                     if inventory(package)!=receipts[dep]["assets"]:raise ValueError("Dependency output integrity mismatch")
                     resolved[k]=checked_file(package,v["asset"]) if "asset" in v else package
                     identities[k]=file_hash(resolved[k]) if "asset" in v else digest(receipts[dep]["assets"])
-            key=digest({"case":plan["case_id"],"stage":s,"inputs":identities,"engine_revision":engine_revision})
+            params=resolve_parameters(s["parameters"],resolved)
+            key=digest({"case":plan["case_id"],"stage":s,"inputs":identities,"resolved_parameters":params,"engine_revision":engine_revision})
             if dest.exists():
                 receipt=json.loads(checked_file(dest,"receipt.json").read_text())
                 if receipt.get("execution_key")!=key or receipt.get("assets")!=inventory(dest/"package"):
@@ -112,7 +129,7 @@ def execute(plan,source_root,workspace,operations,*,engine_revision,approvals=No
             try:
                 with tempfile.TemporaryDirectory(prefix=".stage-",dir=outputs) as tmp:
                     stage=Path(tmp)/"stage";stage.mkdir()
-                    op["run"](resolved,stage/"package",s["parameters"])
+                    op["run"](resolved,stage/"package",params)
                     for name,p in paths.items():
                         if file_hash(p)!=plan["sources"][name]["sha256"]:raise ValueError("Source changed during execution")
                     for dep in deps:
