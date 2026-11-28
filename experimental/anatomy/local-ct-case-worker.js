@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C05','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C04','./airway-candidate.js?v=GEO-C05');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C05','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
@@ -13,12 +13,14 @@ self.onmessage=async e=>{
   const q=PulmoRefinedAirspace.refine(v,base,stage,true);
   const fissure=PulmoFissureEvidence.evaluate(v,base.coarse.shape,base.coarse.stride,q.labelMap,stage);
   const airway=PulmoAirwayCandidate.run(v,stage);
-  const glb=PulmoRefinedAirspace.glb(airway.part?[...q.parts,airway.part]:q.parts),mesh=await hash(glb),mask=await hash(q.mask.buffer);
+  const vascular=PulmoVascularCandidate.run(v,base.coarse.shape,base.coarse.stride,fissure.support,airway.mask,stage);
+  const glb=PulmoRefinedAirspace.glb([...q.parts,...(airway.part?[airway.part]:[]),...vascular.parts]),mesh=await hash(glb),mask=await hash(q.mask.buffer);
   const manifest={source_sha256:ct,mesh_sha256:mesh,mask_sha256:mask,source_shape_vox:v.dims,sform_RAS_mm:v.affine,
     spacing_mm:v.spacing,HU_stored_slope:v.slope,HU_stored_intercept:v.intercept,model_from_ras_mm:q.transform,
     validation:'UNREVIEWED_AIRSPACE_CANDIDATE',research_flags:q.quality.limitations,
     structures:Object.fromEntries(q.quality.component_metrics.map(m=>[m.name,{airspace_volume_l_approx:m.volume_ml/1000,centroid_RAS_mm:m.centroid_RAS_mm,mean_HU:m.mean_HU,triangles:m.triangles}])),clinical_navigation_allowed:false};
   if(airway.part)manifest.structures.proximal_airway_candidate={volume_ml:airway.quality.candidate_volume_ml,triangles:airway.quality.surface_triangles};
+  for(const p of vascular.parts)manifest.structures[p.name]={triangles:p.indices.length/3,identity:'unclassified tubular candidate'};
   const segmentation={schema:'pulmosimu.mask/1',ct_sha256:ct,mask_sha256:mask,dimensions:v.dims,voxel_to_ras_mm:v.affine,
     structure:'lung',encoding:'uint8-x-fast-binary',engine_claim:'PulmoSIMU local airspace candidate',engine_version_claim:'GEO-C03',review:'PENDING'};
   const labelHash=await hash(q.labelMap.buffer);
@@ -27,9 +29,11 @@ self.onmessage=async e=>{
   const fissureMeta=json({...fissure.report,ct_sha256:ct,labelmap_sha256:labelHash,score_sha256:fissureHash,regions_sha256:regionHash});
   const airwayHash=await hash(airway.mask.buffer);
   const airwayMeta=json({...airway.quality,ct_sha256:ct,mask_sha256:airwayHash,dimensions:v.dims,voxel_to_ras_mm:v.affine,encoding:'uint8-x-fast-binary',nodes:airway.nodes,edges:airway.edges});
+  const vascularScoreHash=await hash(vascular.score.buffer),vascularLabelsHash=await hash(vascular.labels.buffer),vascularScaleHash=await hash(vascular.scale.buffer);
+  const vascularMeta=json({...vascular.quality,ct_sha256:ct,labelmap_sha256:labelHash,airway_mask_sha256:airwayHash,score_sha256:vascularScoreHash,labels_sha256:vascularLabelsHash,scale_sha256:vascularScaleHash});
   const manifestBytes=json(manifest),segBytes=json(segmentation);
-  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C05',
-    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality},clinical_navigation_allowed:false,assets:{
+  const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C06',
+    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality},clinical_navigation_allowed:false,assets:{
       'source.nii':{sha256:ct,bytes:file.size},
       'airspace-candidate.glb':{sha256:mesh,bytes:glb.byteLength},
       'mask.raw':{sha256:mask,bytes:q.mask.byteLength},
@@ -41,9 +45,13 @@ self.onmessage=async e=>{
       'fissure-regions.raw':{sha256:regionHash,bytes:fissure.regions.byteLength},
       'fissure-evidence.json':{sha256:await hash(fissureMeta),bytes:fissureMeta.byteLength},
       'airway-candidate.raw':{sha256:airwayHash,bytes:airway.mask.byteLength},
-      'airway-candidate.json':{sha256:await hash(airwayMeta),bytes:airwayMeta.byteLength}}};
+      'airway-candidate.json':{sha256:await hash(airwayMeta),bytes:airwayMeta.byteLength},
+      'vascular-score.raw':{sha256:vascularScoreHash,bytes:vascular.score.byteLength},
+      'vascular-labels.raw':{sha256:vascularLabelsHash,bytes:vascular.labels.byteLength},
+      'vascular-scale.raw':{sha256:vascularScaleHash,bytes:vascular.scale.byteLength},
+      'vascular-evidence.json':{sha256:await hash(vascularMeta),bytes:vascularMeta.byteLength}}};
   stage('Binding generated assets to source case');
-  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,labels:q.labelMap.buffer,labelMeta,fissureScore:fissure.score.buffer,fissureRegions:fissure.regions.buffer,fissureMeta,airwayMask:airway.mask.buffer,airwayMeta,report},
-    [glb,q.mask.buffer,manifestBytes,segBytes,q.labelMap.buffer,labelMeta,fissure.score.buffer,fissure.regions.buffer,fissureMeta,airway.mask.buffer,airwayMeta]);
+  self.postMessage({type:'complete',glb,mask:q.mask.buffer,manifest:manifestBytes,segmentation:segBytes,labels:q.labelMap.buffer,labelMeta,fissureScore:fissure.score.buffer,fissureRegions:fissure.regions.buffer,fissureMeta,airwayMask:airway.mask.buffer,airwayMeta,vascularScore:vascular.score.buffer,vascularLabels:vascular.labels.buffer,vascularScale:vascular.scale.buffer,vascularMeta,report},
+    [glb,q.mask.buffer,manifestBytes,segBytes,q.labelMap.buffer,labelMeta,fissure.score.buffer,fissure.regions.buffer,fissureMeta,airway.mask.buffer,airwayMeta,vascular.score.buffer,vascular.labels.buffer,vascular.scale.buffer,vascularMeta]);
  }catch(error){self.postMessage({type:'error',message:String(error.message||error)});}
 };
