@@ -338,7 +338,31 @@ function install(ctx){
     if(Number.isInteger(i)&&i>=0&&i<2)haptic(i);
   }
   // Inspection transforms are display-only and are always restored before procedures.
-  const lobes=(ctx.getReferenceLobes?.()||[]).map(l=>({...l,home:l.mesh.position.clone(),homeQuat:l.mesh.quaternion.clone()}));
+  const referenceLobes=(ctx.getReferenceLobes?.()||[]).map(l=>({...l,home:l.mesh.position.clone(),homeQuat:l.mesh.quaternion.clone()}));
+  let lobes=referenceLobes;
+  function sourceInspectionParts(){
+    const study=getCTStudy?.(),root=ctx.patientData?.gltf;
+    const names=study?.manifest?.combined_structure_names;
+    if(!study?.meshVerified||!root||!Array.isArray(names)||!names.length||new Set(names).size!==names.length)return [];
+    root.updateWorldMatrix(true,true);
+    const center=new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+    const extent=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).length();
+    const parts=[];root.traverse(mesh=>{
+      if(!mesh.isMesh||!names.includes(mesh.name)||!mesh.geometry||!mesh.parent)return;
+      mesh.geometry.computeBoundingBox();const box=mesh.geometry.boundingBox;
+      if(!box||box.isEmpty())return;
+      const mid=mesh.localToWorld(box.getCenter(new THREE.Vector3()));
+      const direction=mid.clone().sub(center);
+      if(direction.length()<extent*.03){
+        const fallback={airway_lumen:[0,0,1],pulmonary_artery:[1,0,0],pulmonary_vein:[-1,0,0]}[mesh.name]||[0,1,0];
+        direction.set(...fallback).transformDirection(root.matrixWorld);
+      }
+      direction.normalize().multiplyScalar(extent*.22);
+      const offset=mesh.parent.worldToLocal(mid.clone().add(direction)).sub(mesh.parent.worldToLocal(mid.clone()));
+      parts.push({id:mesh.name,name:mesh.name,mesh,offset:offset.toArray(),home:mesh.position.clone(),homeQuat:mesh.quaternion.clone(),source:true});
+    });
+    return parts.length===names.length&&new Set(parts.map(p=>p.id)).size===names.length?parts:[];
+  }
   let inspectMode=false,spread=false,selectedLobe=null,inspectionUnit='lobe';
   const lobeGrabs=[null,null];
   let opticalIndex=0;
@@ -359,14 +383,21 @@ function install(ctx){
   }
   function setInspection(enabled){
     if(enabled&&benchAligned)return false;
-    if(enabled&&(mode!=='anatomy'||getMeshMode()!=='reference'||!lobes.length))return false;
-    release(0);release(1);resetLobes();inspectMode=enabled;
-    grabFeedback=enabled?'LOBE INSPECTION / AIM AND HOLD GRIP OR PINCH':'ASSEMBLED LUNG / WHOLE ORGAN GRAB';
+    if(enabled&&mode!=='anatomy')return false;
+    release(0);release(1);resetLobes();
+    if(enabled){
+      lobes=getMeshMode()==='reference'?referenceLobes:sourceInspectionParts();
+      if(!lobes.length){inspectMode=false;grabFeedback='NO VERIFIED SEPARABLE SOURCE STRUCTURES';return false;}
+      if(lobes.some(l=>l.source)&&ctSpatial?.snapshot().visible){ctSpatial.setVisible(false);}
+    }
+    inspectMode=enabled;
+    if(!enabled)lobes=referenceLobes;
+    grabFeedback=enabled?'STRUCTURE INSPECTION / AIM AND HOLD GRIP OR PINCH':'ASSEMBLED LUNG / WHOLE ORGAN GRAB';
     return true;
   }
   function spreadLobes(unit='lobe'){
     if(!inspectMode&&!setInspection(true))return;
-    release(0);release(1);resetLobes();spread=true;inspectionUnit=unit;
+    release(0);release(1);resetLobes();spread=true;if(lobes.some(l=>l.source))unit='lobe';inspectionUnit=unit;
     for(const l of lobes){const offset=unit==='lung'?[l.id.startsWith('R')?.65:-.65,0,0]:l.offset;l.mesh.position.add(new THREE.Vector3(...offset));l.mesh.updateMatrixWorld(true);}
     grabFeedback=unit==='lung'?'SEPARATED LUNGS / GRAB EITHER SIDE':'EXPLODED VIEW / GRAB INDIVIDUAL LOBES';
   }
@@ -755,9 +786,10 @@ function install(ctx){
         const grip=effectiveGrip(i);if(!grip)continue;
         grip.updateMatrixWorld(true);
         for(const member of g.members){
-          const target=new THREE.Matrix4().copy(mGrp.matrixWorld).invert().multiply(grip.matrixWorld).multiply(member.relative);
+          member.lobe.mesh.parent.updateWorldMatrix(true,false);
+          const target=new THREE.Matrix4().copy(member.lobe.mesh.parent.matrixWorld).invert().multiply(grip.matrixWorld).multiply(member.relative);
           const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();target.decompose(p,q,s);
-          const offset=p.sub(member.lobe.home);if(offset.length()>2)offset.setLength(2);
+          const offset=p.sub(member.lobe.home);const limit=member.lobe.source?Math.max(.001,new THREE.Vector3(...member.lobe.offset).length()*5):2;if(offset.length()>limit)offset.setLength(limit);
           member.lobe.mesh.position.copy(member.lobe.home).add(offset);member.lobe.mesh.quaternion.copy(q);member.lobe.mesh.updateMatrixWorld(true);
         }
       }return;
@@ -1541,7 +1573,7 @@ function install(ctx){
       {id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}
     ],
     advanced:[
-      {id:'inspect',label:'LOBE INSPECTION',u:.05,v:.54,w:.43,h:.095},
+      {id:'inspect',label:'ANATOMY INSPECTION',u:.05,v:.54,w:.43,h:.095},
       {id:'scale',label:'SOURCE SCALE',u:.52,v:.54,w:.43,h:.095},
       {id:'guide',label:'PROCEDURE GUIDE',u:.05,v:.65,w:.43,h:.095},
       {id:'precision',label:'VIEW CONTROLS',u:.52,v:.65,w:.43,h:.095},
@@ -1572,8 +1604,8 @@ function install(ctx){
       {id:'panel-reset',label:'RESET WINDOWS',u:.05,v:.65,w:.43,h:.095},{id:'panel-compose',label:'ARRANGE WORKSPACE',u:.52,v:.65,w:.43,h:.095},{id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
     inspection:[
-      {id:'inspect-toggle',label:'INDIVIDUAL LOBES',u:.05,v:.54,w:.43,h:.12},
-      {id:'inspect-spread',label:'SEPARATE LOBES',u:.52,v:.54,w:.43,h:.12},
+      {id:'inspect-toggle',label:'INDIVIDUAL STRUCTURES',u:.05,v:.54,w:.43,h:.12},
+      {id:'inspect-spread',label:'EXPLODED VIEW',u:.52,v:.54,w:.43,h:.12},
       {id:'inspect-lungs',label:'SEPARATE LUNGS',u:.05,v:.69,w:.43,h:.12},
       {id:'inspect-restore',label:'REASSEMBLE',u:.52,v:.69,w:.43,h:.12},
       {id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},
@@ -1690,7 +1722,7 @@ function install(ctx){
       ?('SEG '+scope.segId+' · '+(SEG_MAP[scope.segId]?.name||'—'))
       :menuPage==='ct'&&ctSpatial
         ?'CT '+ctAxis.toUpperCase()+' / slice '+ctSpatial.snapshot().sections[ctAxis]
-        :inspectMode?'INSPECTION · '+(lobes.find(l=>l.id===selectedLobe)?.name||'GRAB A LOBE'):'Original anatomical scene · '+scaleMode+' scale'+(referenceFocus?' · '+referenceFocus:'' )),42,159,w-84,{size:28,min:23,weight:500});
+        :inspectMode?'INSPECTION · '+(lobes.find(l=>l.id===selectedLobe)?.name||'GRAB A STRUCTURE'):'Original anatomical scene · '+scaleMode+' scale'+(referenceFocus?' · '+referenceFocus:'' )),42,159,w-84,{size:28,min:23,weight:500});
     spatialUI.text(c,spatialUI.label(menuPage==='trace'
        ?'PHYSICAL MEASUREMENT REVIEW · NEVER DRIVES THE ORIGINAL SCOPE'
        :mode==='procedure'
@@ -1749,7 +1781,7 @@ function install(ctx){
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
-        (a.id!=='procedure'||role==='reference') && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
+        (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference') && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
       a.disabled=!available;
       const settings=station.snapshot();
       const label=a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
@@ -1768,8 +1800,8 @@ function install(ctx){
         a.id==='regional-toggle'?(regionalDisplay?'REGIONAL MAP ON':'REGIONAL MAP OFF'):
         a.id==='section-toggle'?(section?'SECTION OFF':'SECTION ON'):
         a.id==='section-axis'?'AXIS '+sectionAxis.toUpperCase():
-        a.id==='inspect-isolate'?(inspectionFilter==='isolate'?'SHOW ALL LOBES':'ISOLATE SELECTED'):
-        a.id==='inspect-toggle'?(inspectMode?'WHOLE ORGAN':'INDIVIDUAL LOBES'):
+        a.id==='inspect-isolate'?(inspectionFilter==='isolate'?'SHOW ALL STRUCTURES':'ISOLATE SELECTED'):
+        a.id==='inspect-toggle'?(inspectMode?'WHOLE ORGAN':'INDIVIDUAL STRUCTURES'):
         a.id==='display-path'?'DISPLAY PATH':
         a.id==='station-layout'?'LAYOUT '+settings.pose.label:
         a.id==='station-video'?'VIDEO '+settings.capture.label:
