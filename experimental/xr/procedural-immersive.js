@@ -389,6 +389,7 @@ function install(ctx){
       lobes=getMeshMode()==='reference'?referenceLobes:sourceInspectionParts();
       if(!lobes.length){inspectMode=false;grabFeedback='NO VERIFIED SEPARABLE SOURCE STRUCTURES';return false;}
       if(lobes.some(l=>l.source)&&ctSpatial?.snapshot().visible){ctSpatial.setVisible(false);}
+      inspectionUnit='lobe';
     }
     inspectMode=enabled;
     if(!enabled)lobes=referenceLobes;
@@ -399,7 +400,7 @@ function install(ctx){
     if(!inspectMode&&!setInspection(true))return;
     release(0);release(1);resetLobes();spread=true;if(lobes.some(l=>l.source))unit='lobe';inspectionUnit=unit;
     for(const l of lobes){const offset=unit==='lung'?[l.id.startsWith('R')?.65:-.65,0,0]:l.offset;l.mesh.position.add(new THREE.Vector3(...offset));l.mesh.updateMatrixWorld(true);}
-    grabFeedback=unit==='lung'?'SEPARATED LUNGS / GRAB EITHER SIDE':'EXPLODED VIEW / GRAB INDIVIDUAL LOBES';
+    grabFeedback=unit==='lung'?'SEPARATED LUNGS / GRAB EITHER SIDE':'EXPLODED VIEW / GRAB INDIVIDUAL STRUCTURES';
   }
   const surfaceTarget=()=> (inspectMode?lobes.map(l=>l.mesh):getAnatomyMeshes()).filter(o=>o&&o.visible&&o.isObject3D);
   const trackedController=i=>currentControllerPose[i]?(controllerSources[i]?.gripSpace?grips[i]:hands[i]):null;
@@ -1291,6 +1292,7 @@ function install(ctx){
       paint();return;
     }
     if(action==='ct-sections'){
+      if(inspectMode&&lobes.some(l=>l.source)){setInspection(false);}
       if(ctSpatial)ctSpatial.setVisible(!ctSpatial.snapshot().visible);
       paint();return;
     }
@@ -1300,6 +1302,7 @@ function install(ctx){
     if(action==='scale'){
       const study=getCTStudy?.();
       if(study&&getMeshMode()==='patient'){
+        if(inspectMode)setInspection(false);
         try{
           if(!ctSpatial)ctSpatial=global.PulmoXRCTSpatial.create(THREE,mGrp,study);
           ctSpatial.setVisible(true);ctAxis='axial';menuPage='ct';
