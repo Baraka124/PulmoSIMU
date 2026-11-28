@@ -18,7 +18,7 @@ function eigen(a,b,c,d,e,f){
   }
  }
  const ids=[0,1,2].sort((i,j)=>Math.abs(A[j][j])-Math.abs(A[i][i]));
- return {values:ids.map(i=>A[i][i]),normal:V.map(row=>row[ids[0]])};
+ return {values:ids.map(i=>A[i][i]),normal:V.map(row=>row[ids[0]]),normal2:V.map(row=>row[ids[1]]),axis:V.map(row=>row[ids[2]])};
 }
 function smooth(src,shape,h,sigma){
  const [nx,ny,nz]=shape,steps=[1,nx,nx*ny];let input=src;
@@ -113,5 +113,5 @@ function evaluate(volume,shape,stride,labelMap,progress=()=>{}){
    'Coarse barrier region proposals are unnamed and are not native-resolution lobe masks',
    'No forced separation; original bilateral masks and surfaces are unchanged']}};
 }
-root.PulmoFissureEvidence=Object.freeze({evaluate,eigen});
+root.PulmoFissureEvidence=Object.freeze({evaluate,eigen,smooth});
 })(typeof self!=='undefined'?self:globalThis);
