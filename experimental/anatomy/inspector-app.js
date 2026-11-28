@@ -436,7 +436,11 @@ function renderSlice(plane){
     const p=position(x,y),value=state.volume.voxel(...p);
     const v=Math.max(0,Math.min(255,Math.round(255*(value-min)/(max-min))));
     const z=4*(x+y*w);px[z]=v;px[z+1]=v;px[z+2]=v;px[z+3]=255;
-    if(seg&&$('seg-overlay').checked&&seg.at(p)){px[z]=Math.round(v*.58+255*.42);px[z+1]=Math.round(v*.58+178*.42);px[z+2]=Math.round(v*.58+70*.42);}
+    if(seg&&$('seg-overlay').checked&&seg.at(p)){
+      const label=caseRecord?.labels?.[p[0]+volume.dims[0]*(p[1]+volume.dims[1]*p[2])];
+      const color=label===1?[118,166,220]:label===2?[220,143,137]:[255,178,70];
+      for(let h=0;h<3;h++)px[z+h]=Math.round(v*.58+color[h]*.42);
+    }
   }
   ctx.putImageData(img,0,0);
   ctx.lineWidth=Math.max(.7,w/512);ctx.strokeStyle='rgba(222,183,131,.85)';
@@ -564,7 +568,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C02');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C03');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -577,11 +581,14 @@ $('case-ct-file').addEventListener('change',e=>{
   caseAttaching=true;caseBusy(true,false);caseStatus('Opening generated case');
   try{
    const report=data.report,assets=report.assets;
-   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation]]){
+   for(const [name,bytes] of [['airspace-candidate.glb',data.glb],['mask.raw',data.mask],['reconstruction.json',data.manifest],['mask.json',data.segmentation],['airspace-labels.raw',data.labels],['airspace-labels.json',data.labelMeta]]){
     if(bytes.byteLength!==assets[name].bytes||await sha256(bytes)!==assets[name].sha256)throw Error('Generated asset integrity mismatch: '+name);
    }
    // Clear the prior case before committing a different source. Never bind a
    // previous model or mask to the newly selected CT.
+   const labelBytes=new Uint8Array(data.labels),maskBytes=new Uint8Array(data.mask),labelMeta=JSON.parse(new TextDecoder().decode(data.labelMeta));
+   if(labelBytes.length!==maskBytes.length||labelMeta.ct_sha256!==report.source_sha256||labelMeta.mask_sha256!==assets['mask.raw'].sha256||labelMeta.labelmap_sha256!==assets['airspace-labels.raw'].sha256)throw Error('Label-map identity mismatch');
+   for(let i=0;i<labelBytes.length;i++)if(Boolean(labelBytes[i])!==Boolean(maskBytes[i])||labelBytes[i]&&!Object.hasOwn(labelMeta.labels,labelBytes[i]))throw Error('Label-map support mismatch');
    caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();
    $('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';
    $('case-asset-summary').textContent='';
@@ -597,12 +604,14 @@ $('case-ct-file').addEventListener('change',e=>{
    $('ct-file-name').textContent=file.name;
    $('mesh-file-name').textContent='airspace-candidate.glb · generated';
    $('manifest-file-name').textContent='reconstruction.json · generated';
-   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask};
-   caseStatus('Case ready · refined airspace candidate');
+   caseRecord={report,source:file,glb:data.glb,manifest:data.manifest,segmentation:data.segmentation,mask:data.mask,labels:labelBytes,labelMeta:data.labelMeta};
+   renderSlices();
+   caseStatus('Case ready · '+(report.quality.bilateral_partition.status==='BILATERAL_CANDIDATES'?'bilateral airspace candidates':'laterality unresolved'));
    $('case-asset-summary').textContent='Case '+report.source_sha256.slice(0,12)+' · local session\n'+
       report.quality.triangles.toLocaleString()+' triangles · '+report.quality.candidate_volume_ml.toFixed(0)+' mL candidate\n'+
       'Native CT recheck · '+report.quality.removed_coarse_voxels.toLocaleString()+' voxels removed\n'+
       report.quality.component_metrics.length+' candidate components · surface grid '+report.quality.analysis_grid.join(' × ')+'\n'+
+      (report.quality.bilateral_partition.status==='BILATERAL_CANDIDATES'?'Bilateral candidate partition':'Laterality unresolved · '+report.quality.bilateral_partition.reason)+'\n'+
       'Anatomical review required; airway navigation not generated.';
    setMessage('Computational case created. Source, candidate mask, surface and manifest are linked locally.','ok');
   }catch(err){caseRecord=null;state.qa=null;state.qaSha=null;state.meshSha=null;clear3d();resetSegmentation();$('three-placeholder').hidden=false;$('mesh-file-name').textContent='No file';$('manifest-file-name').textContent='No file';applyQa();renderSlices();caseStatus('Case attachment failed: '+err.message);}
@@ -613,6 +622,8 @@ $('case-ct-file').addEventListener('change',e=>{
 window.PulmoLocalCaseStatus=()=>caseRecord?{...caseRecord.report}:null;
 window.PulmoCaseDisplay=Object.freeze({
  get surfaceVisible(){return Boolean(state.model?.visible);},
+ componentVisible(name){let result=false;state.model?.traverse(o=>{if(o.isMesh&&o.name===name)result=o.visible;});return result;},
+ setComponentVisible(name,value){if(!caseRecord||!state.model)return false;let result=false;state.model.traverse(o=>{if(o.isMesh&&o.name===name){o.visible=Boolean(value);result=o.visible;}});return result;},
  setSurfaceVisible(value){if(!caseRecord||!state.model)return false;state.model.visible=Boolean(value);return state.model.visible;}
 });
 for(const [id,accept] of [['ct-file','.nii'],['mesh-file','.glb'],['manifest-file','.json']]){
