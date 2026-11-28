@@ -37,6 +37,19 @@ try {
   assert.equal(result.viewer.sourceMatched,true);
   assert.ok(result.viewer.hasGLB&&result.viewer.hasCT&&result.viewer.hasQA);
   assert.match(await casePage.locator('#seg-status').textContent(),/Generated airspace candidate/);
+  const layout=await casePage.evaluate(()=>({stage:document.getElementById('three-stage').getBoundingClientRect().height,visual:document.querySelector('.work-visual').getBoundingClientRect().height,route:getComputedStyle(document.querySelector('.route-context')).display}));
+  assert.ok(layout.stage>layout.visual*.4,JSON.stringify(layout));
+  assert.equal(layout.route,'none');
+  await casePage.locator('[data-layout="anatomy"]').click();
+  assert.equal(await casePage.locator('.work-viewports').getAttribute('data-layout'),'anatomy');
+  const full=await casePage.locator('#three-stage').boundingBox();assert.ok(full.height>layout.stage);
+  await casePage.locator('#toggle-inspector').click();
+  assert.equal(await casePage.locator('#toggle-inspector').getAttribute('aria-pressed'),'false');
+  await casePage.locator('#toggle-inspector').click();
+  await casePage.locator('[data-layout="ct"]').click();
+  assert.equal(await casePage.locator('.work-viewports').getAttribute('data-layout'),'ct');
+  await casePage.locator('[data-layout="balanced"]').click();
+  await casePage.screenshot({path:'/tmp/pulmosimu-case-workstation.png',fullPage:true});
   console.log('PASS CASE01: one CT upload automatically generated and opened the source-linked mask, GLB and manifests');
  }finally{await casePage.close();}
  await page.goto(host+'/experimental/lab.html',{waitUntil:'domcontentloaded'});
