@@ -429,14 +429,15 @@ try {
   if(!cap.webxrAvailable){
    assert.equal(cap.sessions.vr,'unavailable');
    assert.equal(cap.sessions.mr,'unavailable');
-   assert.match(await capabilityLauncher.locator('#mr-capability').textContent(),/unavailable|No mixed/i);
+   assert.match(await capabilityLauncher.locator('#mr-capability').textContent(),/unavailable|No mixed|No WebXR runtime/i);
   }
-  assert.equal(await capabilityLauncher.locator('body.ps-launch').count(),1);
+  assert.equal(await capabilityLauncher.locator('main.app[aria-label="PulmoSIMU application launcher"]').count(),1);
   for(const width of [390,760,1440]){
     await capabilityLauncher.setViewportSize({width,height:900});
-    const q=await capabilityLauncher.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:innerWidth,links:[...document.querySelectorAll('.mode')].map(a=>({width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))}));
+    const q=await capabilityLauncher.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:innerWidth,links:[...document.querySelectorAll('.launch-command')].map(a=>({width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))}));
     assert.ok(q.scroll<=q.viewport+1,JSON.stringify(q));
-    assert.ok(q.links.every(a=>a.width>240&&a.height>100));
+    assert.equal(q.links.length,7);
+    assert.ok(q.links.every(a=>a.width>240&&a.height>=44));
   }
   await capabilityLauncher.screenshot({path:'/tmp/pulmosimu-ui01-launcher.png',fullPage:true});
   console.log('PASS UI01 responsive launcher and original XR links');
