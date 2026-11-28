@@ -46,3 +46,14 @@
 @media(min-width:851px) and (max-width:1120px){.scientific-shell{grid-template-columns:130px minmax(0,1fr) 245px}.scientific-shell.inspector-collapsed{grid-template-columns:130px minmax(0,1fr) 0}.scientific-shell.navigator-collapsed{grid-template-columns:0 minmax(0,1fr) 245px}.scientific-shell.navigator-collapsed.inspector-collapsed{grid-template-columns:0 minmax(0,1fr) 0}}
 @media(max-width:850px){.ps-workstation{height:auto;min-height:100dvh;grid-template-rows:auto 1fr auto;overflow:auto}.scientific-shell{grid-template-columns:1fr}.work-top{height:auto;min-height:44px}.work-nav{padding:6px}.work-nav-title,.work-study-name,.work-study-sub,.nav-foot{display:none}.ps-workstation .work-nav-item{width:auto;min-height:34px;padding:7px 9px}.work-viewports{grid-template-rows:340px auto 210px;overflow:visible}.work-viewports[data-layout=anatomy]{grid-template-rows:430px 0 0}.work-viewports[data-layout=ct]{grid-template-rows:0 auto 300px}.work-right{min-height:0}.work-task-scroll{overflow:visible}.work-visual{min-height:0}.work-view-controls .panel-toggle{display:none}}
 @media(max-width:500px){.work-viewports{grid-template-rows:280px auto auto}.work-viewports[data-layout=ct]{grid-template-rows:0 auto auto}.work-viewports[data-layout=anatomy]{grid-template-rows:380px 0 0}.work-viewports .mpr{grid-template-columns:1fr}.work-viewports .mpr-pane{height:235px}.work-viewports[data-layout=anatomy] .mpr-pane{height:0}.work-top-links{gap:8px}.work-view-controls{width:auto}.work-toolbar{gap:6px}}
+
+/* Keep the visual grid stable when contextual bars are absent. */
+.work-visual>.work-toolbar{grid-row:1}
+.work-visual>.scientific-layerbar{grid-row:2}
+.work-visual>.route-context{grid-row:3}
+.work-visual>.work-viewports{grid-row:4}
+.work-visual>.work-source-line{grid-row:5}
+.work-right .case-entry .fileinput label{background:#dce0e7;color:#17191d;border:0;padding:10px 12px;font-size:12px;font-weight:650}
+.work-right .case-entry .fileinput label:hover{background:#fff}
+.work-viewports[data-layout=ct]{row-gap:5px}
+.work-viewports[data-layout=anatomy]{row-gap:0}
