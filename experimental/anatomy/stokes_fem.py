@@ -7,12 +7,14 @@ from scipy.sparse import coo_matrix,bmat
 from scipy.sparse.linalg import spsolve
 from fluid_boundary_conditions import prepare
 from fluid_surface_fields import evaluate as surface_fields
+from mini_convection import assemble as convection
 
-def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
+def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3,nonlinear=False):
     if not np.isfinite([viscosity_Pa_s,density_kg_m3]).all() or not 1e-6<=viscosity_Pa_s<=1 or not .01<=density_kg_m3<=2000:
         raise ValueError("Explicit physical fluid parameters required")
     x=np.asarray(nodes_mm,dtype=float);t=np.asarray(tets,dtype=np.int64);f=np.asarray(boundary,dtype=np.int64)
     tags,wall,patch_info=prepare(nodes_mm,tets,boundary,patches)
+    if type(nonlinear) is not bool or (nonlinear and len(t)>2000):raise ValueError("Nonlinear prototype mesh budget exceeded or invalid mode")
     # Dimensionless system avoids mixed SI scales in the saddle matrix.
     L=float(np.max(np.ptp(x,axis=0)))*1e-3
     ps=max(1.,max(abs(p["pressure_Pa"]) for p in patches))
@@ -63,7 +65,32 @@ def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
     load=np.r_[rhs.ravel()[free],np.zeros(n)]
     solution=spsolve(matrix,load)
     if not np.isfinite(solution).all():raise ValueError("Singular or nonfinite Stokes solution")
-    error=matrix@solution-load
+    convective_work=0.;iterations=0;history=[]
+    if nonlinear:
+        coefficient=density_kg_m3*us*L/viscosity_Pa_s
+        def system(s):
+            w=np.zeros(3*nv);w[free]=s[:len(free)]
+            C=coefficient*convection(t,G,vol,n,w.reshape(nv,3))
+            Cf=C[free][:,free]
+            residual=matrix@s-load
+            residual[:len(free)]+=Cf@s[:len(free)]
+            return C,Cf,residual
+        target=1e-9*max(np.linalg.norm(load),1e-12)+1e-12
+        for iterations in range(41):
+            C,Cf,error=system(solution);err=float(np.linalg.norm(error));history.append(err)
+            if err<=target:break
+            if iterations==40:raise ValueError("Nonlinear Picard residual did not converge")
+            linearized=bmat([[Af+Cf,-Bf.T],[-Bf,None]],format="csc")
+            candidate=spsolve(linearized,load)
+            if not np.isfinite(candidate).all():raise ValueError("Nonfinite Picard iterate")
+            for k in range(10):
+                trial=solution+2.**(-k)*(candidate-solution)
+                _,_,rr=system(trial)
+                if np.linalg.norm(rr)<err:solution=trial;break
+            else:raise ValueError("Nonlinear Picard line search failed")
+        convective_work=float(solution[:len(free)]@(Cf@solution[:len(free)]))*ps*us*L**2
+    else:
+        error=matrix@solution-load
     if np.linalg.norm(error)>1e-8*max(np.linalg.norm(load),1e-12)+1e-11:
         raise ValueError("Mixed FEM algebraic residual too high")
     u=np.zeros(3*nv);u[free]=solution[:len(free)];p=solution[len(free):]
@@ -82,7 +109,7 @@ def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
     div_l2=float(np.sqrt(div_sq.sum()/vol.sum())*us/L)
     diss=float(u@(A@u))*ps*us*L**2
     work=float(u@rhs.ravel())*ps*us*L**2
-    if abs(diss-work)>1e-7*max(abs(diss),abs(work),1e-12)+1e-12:raise ValueError("Stokes power balance failed")
+    if abs(diss+convective_work-work)>1e-7*max(abs(diss),abs(work),abs(convective_work),1e-12)+1e-12:raise ValueError("Discrete fluid power balance failed")
     # Center value includes bubble=1; center gradient bubble=0.
     cell_velocity=(uv[t].mean(axis=1)+ub)*us
     grad_si=grad*us/L
@@ -93,10 +120,14 @@ def solve(nodes_mm,tets,boundary,patches,*,viscosity_Pa_s,density_kg_m3):
        "relative_algebraic_residual":float(np.linalg.norm(error)/max(np.linalg.norm(load),1e-12)),
        "global_outward_flux_residual_m3_s":total,"wall_flux_m3_s":float(flux[tags==0].sum()),
        "divergence_rms_per_s":div_l2,"viscous_dissipation_W":diss,"traction_power_W":work,
-       "power_residual_W":work-diss,"domain_length_Reynolds_screening":float(re),
-       "creeping_flow_assumption_review_required":bool(re>1),"patches":patches_out,
+       "power_residual_W":work-diss-convective_work,"discrete_advective_power_W":convective_work,
+       "flow_model":"steady_advective_navier_stokes" if nonlinear else "steady_stokes",
+       "nonlinear_iterations":iterations,"nonlinear_residual_history":history,"domain_length_Reynolds_screening":float(re),
+       "creeping_flow_assumption_review_required":bool(re>1) if not nonlinear else None,"patches":patches_out,
        "limitations":["Weak incompressibility, not pointwise divergence free","No convection, transient terms or wall motion",
          "Pressure traction does not enforce pointwise pressure values","Voxel-cell boundary is not surface fitted"]}
+    if nonlinear:
+        quality["limitations"]=["Steady laminar advective form; no turbulence, transient terms or wall motion","Weak incompressibility; discrete advective power is not certified boundary kinetic-energy flux","No backflow stabilization; high Reynolds flows may fail or be underresolved","Pressure traction does not enforce pointwise pressure","Voxel-cell boundary is not surface fitted"]
     arrays={"node_velocity_RAS_m_s":uv[:n]*us,"node_pressure_Pa":p*ps,
        "element_bubble_velocity_RAS_m_s":ub*us,"element_center_velocity_RAS_m_s":cell_velocity,
        "element_center_velocity_gradient_per_s":grad_si,"element_center_vorticity_per_s":curl,
