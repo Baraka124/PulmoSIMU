@@ -9,11 +9,12 @@ const CORNERS=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
 const sub=(a,b)=>a.map((v,i)=>v-b[i]);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-function refine(volume,base,progress=()=>{}){
+function refine(volume,base,progress=()=>{},bilateral=false){
  const d=volume.dims,[nx,ny,nz]=base.coarse.shape,stride=base.coarse.stride;
  const labels=base.coarse.labels,ids=base.coarse.selected,N=labels.length;
- const mask=base.mask,counts=new Uint32Array(ids.length),sums=ids.map(()=>[0,0,0]),huSums=ids.map(()=>0);
- const fractions=new Float32Array(N),groups=new Uint8Array(N);
+ const mask=base.mask;
+ let counts=new Uint32Array(ids.length),sums=ids.map(()=>[0,0,0]),huSums=ids.map(()=>0);
+ const fractions=new Float32Array(N);let groups=new Uint8Array(N);
  const map=new Map(ids.map((id,i)=>[id,i+1]));
  let removed=0,retained=0;
  progress('Refining airspace against original CT intensities');
@@ -30,6 +31,23 @@ function refine(volume,base,progress=()=>{}){
   fractions[p]=local/size;groups[p]=group;
  }
  if(!retained)throw Error('No native airspace remains inside candidate support');
+ let labelMap=null,partitionEvidence=null,groupNames=null;
+ if(bilateral){
+  progress('Evaluating bilateral anatomy and medial bottleneck');
+  const partition=root.PulmoBilateralAirspace.partition(volume,[nx,ny,nz],stride,fractions,groups);
+  groups=partition.groups;groupNames=partition.names;partitionEvidence=partition.evidence;
+  counts=new Uint32Array(4);sums=Array.from({length:4},()=>[0,0,0]);huSums=Array(4).fill(0);
+  labelMap=new Uint8Array(mask.length);
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+   const g=groups[i+nx*(j+ny*k)];if(!g)continue;
+   const lo=[i,j,k].map((v,h)=>v*stride[h]),hi=lo.map((v,h)=>Math.min(d[h],(v+1)*stride[h]));
+   for(let z=lo[2];z<hi[2];z++)for(let y=lo[1];y<hi[1];y++)for(let x=lo[0];x<hi[0];x++){
+    const id=x+d[0]*(y+d[1]*z);if(!mask[id])continue;
+    labelMap[id]=g;counts[g-1]++;sums[g-1][0]+=x;sums[g-1][1]+=y;sums[g-1][2]+=z;huSums[g-1]+=volume.voxel(x,y,z);
+   }
+  }
+  if(counts.reduce((a,b)=>a+b,0)!==retained)throw Error('Bilateral partition failed voxel conservation');
+ }
  const a=volume.affine,voxelVolume=Math.abs(dot(a[0].slice(0,3),cross(a[1].slice(0,3),a[2].slice(0,3))));
  const center=volume.ras(...d.map(v=>(v-1)/2));
  const toModel=q=>{const r=volume.ras(...q);return [(r[0]-center[0])*.001,(r[2]-center[2])*.001,-(r[1]-center[1])*.001];};
@@ -46,7 +64,7 @@ function refine(volume,base,progress=()=>{}){
  }
  const parts=[],metrics=[];let triangles=0;
  progress('Extracting interpolated component surfaces');
- for(let g=1;g<=ids.length;g++){
+ for(let g=1;g<=counts.length;g++){
   if(!counts[g-1])continue;
   const vertices=[],indices=[];
   const add=(a,b,c,out)=>{
@@ -73,20 +91,21 @@ function refine(volume,base,progress=()=>{}){
    }
   }
   const centroid=volume.ras(...sums[g-1].map(v=>v/counts[g-1]));
-  const name='airspace_component_'+g;
-  metrics.push({name,source_voxels:counts[g-1],volume_ml:counts[g-1]*voxelVolume/1000,
+  const name=groupNames?.[g]||'airspace_component_'+g;
+  metrics.push({name,label:g,source_voxels:counts[g-1],volume_ml:counts[g-1]*voxelVolume/1000,
     centroid_RAS_mm:centroid,mean_HU:huSums[g-1]/counts[g-1],triangles:indices.length/3});
   if(indices.length)parts.push({name,pos:new Float32Array(vertices),indices:new Uint32Array(indices)});
  }
  if(!parts.length)throw Error('No occupancy surface at 0.5 isovalue');
- return {mask,parts,transform:base.transform,quality:{...base.quality,
+ return {mask,parts,labelMap,transform:base.transform,quality:{...base.quality,
    method:'coarse connected support; native HU <= -450 refinement; occupancy isosurface via marching tetrahedra',
    source_voxels:retained,candidate_volume_ml:retained*voxelVolume/1000,triangles,
    removed_coarse_voxels:removed,coarse_source_voxels:base.quality.source_voxels,
    native_refinement:true,component_metrics:metrics,surface_isovalue:.5,
+   bilateral_partition:partitionEvidence,label_names:groupNames,
    limitations:['Native threshold refinement restricted to coarse support; no recovery outside selected blocks',
     'Interpolated display surfaces on analysis grid, not exact native mask boundary; small regions may be absent',
-    'Components are not validated right/left lungs, lobes, vessels or airway labels','No topology or manifold certification; boundary contact flag inherited conservatively from coarse support'] }};
+    'Laterality candidates use a tissue-envelope proxy and block assignment, not verified lung boundaries; unresolved regions are preserved','No topology or manifold certification; boundary contact flag inherited conservatively from coarse support'] }};
 }
 function glb(parts){
  const doc={asset:{version:'2.0',generator:'PulmoSIMU GEO-C02'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],materials:[],buffers:[{byteLength:0}],bufferViews:[],accessors:[]};
