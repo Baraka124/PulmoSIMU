@@ -11,8 +11,10 @@ def run(parent,output,config):
     root=Path(parent).resolve(strict=True);out=Path(output).resolve()
     if out.exists() or root==out or root in out.parents:raise ValueError("Separate new output required")
     required={"mesh_asset","mesh_sha256","patches","viscosity_Pa_s","density_kg_m3","operator_boundary_attested"}
-    if not isinstance(config,dict) or set(config)!=required or config["operator_boundary_attested"] is not True:
+    if not isinstance(config,dict) or not (set(config)==required or set(config)==required|{"flow_model"}) or config["operator_boundary_attested"] is not True:
         raise ValueError("Explicit mesh-specific boundary configuration required")
+    model=config.get("flow_model","stokes")
+    if model not in ("stokes","navier_stokes"):raise ValueError("Unsupported fluid model")
     index=checked_file(root,"domain.json")
     if index.stat().st_size>262144:raise ValueError("Domain manifest too large")
     ih=file_hash(index);meta=json.loads(index.read_text())
@@ -31,7 +33,7 @@ def run(parent,output,config):
         x=z["nodes_ras_mm"];t=z["tetrahedra"];f=z["boundary_triangles"]
     if len(x)!=q["nodes"] or len(t)!=q["tetrahedra"] or len(f)!=q["boundary_faces"]:
         raise ValueError("Mesh dimensions disagree with audit")
-    arrays,quality=solve(x,t,f,config["patches"],viscosity_Pa_s=config["viscosity_Pa_s"],density_kg_m3=config["density_kg_m3"])
+    arrays,quality=solve(x,t,f,config["patches"],viscosity_Pa_s=config["viscosity_Pa_s"],density_kg_m3=config["density_kg_m3"],nonlinear=model=="navier_stokes")
     if file_hash(index)!=ih or file_hash(p)!=info["sha256"]:raise ValueError("Domain changed during experiment")
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".stokes-",dir=out.parent) as tmp:
@@ -40,7 +42,7 @@ def run(parent,output,config):
         (stage/"experiment.json").write_text(json.dumps(config,indent=2,allow_nan=False))
         manifest={"schema":"pulmo.stokes-experiment/1","domain_manifest_sha256":ih,"mesh_sha256":info["sha256"],
           "ct_sha256":meta["ct_sha256"],"mask_sha256":meta["mask_sha256"],"structure":meta["structure"],
-          "source_files_rehashed":False,"model":"steady incompressible Stokes MINI mixed FEM",
+          "source_files_rehashed":False,"model":"steady incompressible Navier-Stokes MINI mixed FEM" if model=="navier_stokes" else "steady incompressible Stokes MINI mixed FEM",
           "boundary_model":"constant normal pressure traction per selected face patch, zero velocity elsewhere",
           "quality":quality,"assets":{p.name:{"sha256":file_hash(p),"bytes":p.stat().st_size} for p in stage.iterdir()},
           "review":"PENDING","clinical_navigation_allowed":False}
