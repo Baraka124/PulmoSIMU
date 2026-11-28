@@ -422,7 +422,7 @@ try {
   const cap=await capabilityLauncher.evaluate(()=>window.pulmoXRLauncherStatus());
   assert.equal(cap.desktop,'available');
   assert.equal(cap.worldAnchor,'NOT_IMPLEMENTED');
-  assert.equal(cap.physicalOcclusion,'NOT_IMPLEMENTED');
+  assert.equal(cap.physicalOcclusion,'OPTIONAL_RUNTIME_PLANE_MASK_NOT_DEPTH_SENSING');
   assert.equal(await capabilityLauncher.locator('#desktop-launch').count(),1);
   assert.ok((await capabilityLauncher.locator('#vr-capability').textContent()).length>7);
   assert.ok((await capabilityLauncher.locator('#mr-capability').textContent()).length>7);
