@@ -86,6 +86,18 @@ class Intake(unittest.IsolatedAsyncioTestCase):
                         c.authenticate("Bearer signed.token.value",cfg)
                     self.assertEqual(e.exception.status_code,403)
 
+    def test_explicit_single_user_configuration(self):
+        env={"PULMO_RESEARCH_INGESTION":"1","PULMO_AUTH_URL":"https://example.supabase.co",
+             "PULMO_AUTH_PUBLIC_KEY":"public","PULMO_RESEARCH_USER_IDS":self.owner}
+        with patch.dict("os.environ",env,clear=True), patch.object(c,"root_path",return_value=self.root):
+            cfg=c.config()
+            self.assertEqual(cfg[2],{self.owner})
+            with self.assertRaises(HTTPException) as e:
+                c.authenticate(None,cfg)
+            self.assertEqual(e.exception.status_code,401)
+        with patch.dict("os.environ",{**env,"PULMO_RESEARCH_USER_IDS":""},clear=True):
+            self.assertIsNone(c.config())
+
     def test_disabled_by_default(self):
         with patch.dict("os.environ",{},clear=True):
             self.assertIsNone(c.config())

@@ -9,6 +9,7 @@ function controls(){
  const signed=client.valid(),wf=record?.workflow;
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
  $("login").disabled=!client.configured||!caps?.ready||!caps?.research_intake_configured||busy;
+ $("login").title=$("login").disabled?"Waiting for research access and runtime readiness":"Sign in to your research account";
  $("upload").disabled=!signed||busy||!caps?.research_intake_configured||!$("source").files.length||!$("research").checked;
  $("anatomy").disabled=!signed||busy||!caps?.anatomy_configured||wf?.state!=="NORMALIZED_REVIEW_PENDING"||!$("anatomy-review").checked;
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
@@ -90,7 +91,7 @@ function draw(){
 $("graph").addEventListener("pointerdown",e=>{if(!graph)return;drag=[e.clientX,e.clientY];$("graph").setPointerCapture(e.pointerId);});
 $("graph").addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw();});
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").addEventListener(ev,()=>drag=null);
-$("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);status("Signed in. Select or create an approved research case.");await refresh();});});
+$("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
 $("refresh").addEventListener("click",refresh);
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
@@ -101,6 +102,15 @@ for(const id of ["source","research","hu","anatomy-review","experiment-review","
 setInterval(()=>{if(!client.valid()&&!$("signout").hidden){reset();status("Session expired. Sign in again.");}else if(client.valid()&&!busy&&!document.hidden)refresh();},6000);
 window.addEventListener("pagehide",reset);
 render();renderList();
-if(client.configured)client.capabilities().then(v=>{if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();}).catch(()=>status("Hosted service unavailable. Local anatomy remains available."));
+let checking=false;
+async function checkConnection(){
+ if(!client.configured||checking||busy)return;
+ checking=true;
+ try{const v=await client.capabilities();{if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();
+ }catch{if(!client.valid()){caps=null;status("Hosted service unavailable. Retrying automatically; local anatomy remains available.");controls();}}
+ finally{checking=false;}
+}
+$("retry-connection").addEventListener("click",checkConnection);
+if(client.configured){checkConnection();setInterval(()=>{if(!client.valid()&&!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
