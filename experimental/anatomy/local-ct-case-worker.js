@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07','./integrated-case.js?v=PHY-C01','./domain-preflight.js?v=PHY-C01');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07','./integrated-case.js?v=PHY-C01','./domain-preflight.js?v=PHY-C01','./local-airway-physiology.js?v=PHY-C03');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
@@ -13,6 +13,8 @@ self.onmessage=async e=>{
   const q=PulmoRefinedAirspace.refine(v,base,stage,true);
   const fissure=PulmoFissureEvidence.evaluate(v,base.coarse.shape,base.coarse.stride,q.labelMap,stage);
   const airway=PulmoAirwayCandidate.run(v,stage);
+  stage('Measuring candidate branch paths and orthogonal sections');
+  const branches=PulmoLocalAirwayPhysiology.build(v,airway);
   const vascular=PulmoVascularCandidate.run(v,base.coarse.shape,base.coarse.stride,fissure.support,airway.mask,stage);
   const quant=PulmoLocalQuantitativeCT.run(v,base.coarse.shape,base.coarse.stride,q.labelMap,airway.mask,stage);
   stage('Checking native numerical geometry budgets');
@@ -31,14 +33,14 @@ self.onmessage=async e=>{
   const fissureHash=await hash(fissure.score.buffer),regionHash=await hash(fissure.regions.buffer);
   const fissureMeta=json({...fissure.report,ct_sha256:ct,labelmap_sha256:labelHash,score_sha256:fissureHash,regions_sha256:regionHash});
   const airwayHash=await hash(airway.mask.buffer);
-  const airwayMeta=json({...airway.quality,ct_sha256:ct,mask_sha256:airwayHash,dimensions:v.dims,voxel_to_ras_mm:v.affine,encoding:'uint8-x-fast-binary',nodes:airway.nodes,edges:airway.edges});
+  const airwayMeta=json({...airway.quality,ct_sha256:ct,mask_sha256:airwayHash,dimensions:v.dims,voxel_to_ras_mm:v.affine,encoding:'uint8-x-fast-binary',nodes:airway.nodes,edges:airway.edges,local_branches:branches});
   const vascularScoreHash=await hash(vascular.score.buffer),vascularLabelsHash=await hash(vascular.labels.buffer),vascularScaleHash=await hash(vascular.scale.buffer);
   const vascularMeta=json({...vascular.quality,ct_sha256:ct,labelmap_sha256:labelHash,airway_mask_sha256:airwayHash,score_sha256:vascularScoreHash,labels_sha256:vascularLabelsHash,scale_sha256:vascularScaleHash});
   const quantHash=await hash(quant.fields.buffer);
   const quantMeta=json({...quant.quality,ct_sha256:ct,labelmap_sha256:labelHash,airway_mask_sha256:airwayHash,fields_sha256:quantHash});
   const manifestBytes=json(manifest),segBytes=json(segmentation);
   const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C08',
-    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality,quantitative_ct:quant.quality,domain_preflight:preflight},clinical_navigation_allowed:false,assets:{
+    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality,quantitative_ct:quant.quality,domain_preflight:preflight,local_airway_branches:{status:branches.status,branch_count:branches.branches.length,eligible_count:branches.branches.filter(b=>b.eligible).length,terminal_count:branches.terminal_ids.length}},clinical_navigation_allowed:false,assets:{
       'source.nii':{sha256:ct,bytes:file.size},
       'airspace-candidate.glb':{sha256:mesh,bytes:glb.byteLength},
       'mask.raw':{sha256:mask,bytes:q.mask.byteLength},
