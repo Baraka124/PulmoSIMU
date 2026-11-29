@@ -23,3 +23,14 @@ test('accept actual FEM surface and reject invalid boundary topology or scalar s
  f.view.fields.triangles=[[0,1,3]];assert.throws(()=>V.validate(f.view,f.manifest,f.report,f.hash,100),/connectivity/);
  f.view.fields.triangles=[[0,1,2]];f.view.fields.face_J=[];assert.throws(()=>V.validate(f.view,f.manifest,f.report,f.hash,100),/scalar/);
 });
+
+test('coupled interface summary is accepted only with finite positive fluid geometry and matched source mask',()=>{
+ const f=fixture('linear'),v=f.view,m=f.manifest;
+ v.mode=m.mode='fsi';v.candidate_asset='airway-candidate.raw';
+ f.report.assets['airway-candidate.raw']={sha256:v.candidate_sha256};
+ m.assets['coupled-fields.npz']=m.assets['elastic-fields.npz'];m.assets['fsi-experiment.json']=m.assets['elastic-experiment.json'];
+ Object.assign(v.fields.summary,{interface_residual_mm:1e-8,minimum_fluid_element_volume_ratio:.99,patch_fluxes_m3_s:{in:-1e-6,out:1e-6}});
+ assert.equal(V.validate(v,m,f.report,f.hash,100),v);
+ v.fields.summary.minimum_fluid_element_volume_ratio=.1;
+ assert.throws(()=>V.validate(v,m,f.report,f.hash,100),/coupled summary/);
+});
