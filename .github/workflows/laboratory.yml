@@ -1,33 +1,23 @@
-name: Laboratory spatial acceptance
+name: Laboratory scientific acceptance
 on:
   push:
     branches: [main]
     paths:
-      - 'experimental/xr/laboratory-*'
-      - 'experimental/xr/airway-appearance.js'
-      - 'experimental/xr/reference-motion.js'
-      - 'experimental/xr/physiological-fidelity.js'
-      - 'experimental/xr/device-lab.js'
-      - 'tests/xr/physiological-fidelity.test.cjs'
-      - 'tests/xr/reference-motion.test.cjs tests/xr/reference-graph-motion.test.cjs tests/xr/physiological-fidelity.test.cjs'
-      - 'experimental/xr/unified-lumen.js'
-      - 'tests/xr/airway-appearance.test.cjs'
-      - 'index.html'
-      - 'experimental/xr/live-endoscopy-video.js'
-      - 'experimental/xr/bronchoscopy-station.js'
-      - 'experimental/xr/procedural-immersive.js'
-      - 'tests/xr/live-endoscopy-video.test.cjs tests/xr/airway-appearance.test.cjs tests/xr/junction-navigation.test.cjs tests/xr/reference-motion.test.cjs'
+      - 'experimental/xr/**'
       - 'experimental/laboratory.html'
-      - 'tests/xr/laboratory-*.test.cjs'
+      - 'experimental/instrument-mechanics.html'
+      - 'tests/xr/**'
+      - 'index.html'
       - '.github/workflows/laboratory.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  layout:
+  research:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --check experimental/xr/laboratory-scene.js && node --test tests/xr/laboratory-framework.test.cjs tests/xr/laboratory-layout.test.cjs tests/xr/laboratory-science.test.cjs tests/xr/laboratory-bridge.test.cjs tests/xr/live-endoscopy-video.test.cjs
+      - run: node --check experimental/xr/instrument-mechanics-ui.js && node --check experimental/xr/laboratory-scene.js
+      - run: node --test tests/xr/laboratory-framework.test.cjs tests/xr/laboratory-layout.test.cjs tests/xr/laboratory-science.test.cjs tests/xr/laboratory-bridge.test.cjs tests/xr/live-endoscopy-video.test.cjs tests/xr/airway-appearance.test.cjs tests/xr/junction-navigation.test.cjs tests/xr/reference-motion.test.cjs tests/xr/reference-graph-motion.test.cjs tests/xr/physiological-fidelity.test.cjs tests/xr/instrument-mechanics.test.cjs
