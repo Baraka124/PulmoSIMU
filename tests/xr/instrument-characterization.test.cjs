@@ -1,0 +1,8 @@
+const test=require("node:test"),assert=require("node:assert/strict"),m=require("../../experimental/xr/instrument-characterization.js");
+test("recovers exact manufactured EI and GJ with separate trial residuals",()=>{const r=m.identify(m.fixture());assert.ok(Math.abs(r.bending.rigidityNm2-.02)<1e-12);assert.ok(Math.abs(r.torsion.rigidityNm2-.03)<1e-12);assert.equal(r.reviewStatus,"SUPPLIED_BENCH_THRESHOLDS_MET");assert.equal(r.calibrationVerified,false);});
+test("holdout disagreement does not refit parameters",()=>{const d=m.fixture();d.trials[1].samples.forEach(s=>s.response*=1.25);const r=m.identify(d);assert.ok(Math.abs(r.bending.rigidityNm2-.02)<1e-12);assert.equal(r.reviewStatus,"SUPPLIED_BENCH_THRESHOLDS_NOT_MET");});
+test("duplicate trial ID rejected",()=>{const d=m.fixture();d.trials[1].trialId=d.trials[0].trialId;assert.throws(()=>m.identify(d));});
+test("missing provenance and unsigned measurements rejected",()=>{const d=m.fixture();d.provenance.sensorId="";assert.throws(()=>m.identify(d));const e=m.fixture();e.trials[0].samples=e.trials[0].samples.filter(s=>s.load>=0);assert.throws(()=>m.identify(e));});
+test("large deformation rejected",()=>{const d=m.fixture();d.trials[0].samples[0].response=.1;assert.throws(()=>m.identify(d));});
+test("holdout extrapolation fails review even for exact data",()=>{const d=m.fixture();d.trials[1].samples.forEach(s=>{s.load*=1.2;s.response*=1.2;});const r=m.identify(d);assert.equal(r.bending.holdoutOutsideFitDomain,true);assert.equal(r.bending.thresholdsMet,false);});
+test("invalid threshold and missing holdout rejected",()=>{const d=m.fixture();d.reviewLimits.bendingRmseM=0;assert.throws(()=>m.identify(d));const e=m.fixture();e.trials[1].partition="fit";assert.throws(()=>m.identify(e));});
