@@ -133,7 +133,7 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
  </section></section><section class="work-task" id="task-physiology" aria-labelledby="nav-physiology" hidden><section class="review-panel">
 <h2>Physiology results</h2><p class="muted" id="physiology-status" role="status">No source-bound experiment loaded</p>
 <label>Import local Python result pair <input id="physiology-files" type="file" accept=".json" multiple disabled></label>
-<p class="muted">Select case-physiology.json and case-physiology-view.json. Full NPZ fields remain in the local experiment package.</p>
+<p class="muted">Select case-physiology.json and case-physiology-view.json (vascular, solid or coupled experiment). Full NPZ fields remain in the local experiment package.</p>
 <div id="physiology-summary"></div>
 <div id="physiology-waveform" hidden><label>Field <select id="physiology-wave-select"><option value="inlet_pressure_Pa">Inlet pressure (Pa)</option><option value="inlet_flow_m3_s">Inlet flow (m³/s)</option><option value="distal_total_flow_m3_s">Distal flow (m³/s)</option><option value="storage_volume_m3">Stored volume (m³)</option></select></label><svg id="physiology-chart" viewBox="0 0 260 140" role="img" aria-label="Imported numerical time series" style="width:100%;height:auto"></svg></div>
 <div id="physiology-solid" hidden><label><input id="physiology-surface" type="checkbox"> Show FEM boundary in 3D</label><label>Deformation display <input id="physiology-deformation" type="range" min="0" max="1" step="0.05" value="1"></label><p class="muted">0 = reference; 1 = computed deformation. Boundary face colour = von Mises stress.</p><p id="physiology-stress-range" class="muted"></p></div>
@@ -208,7 +208,7 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
 <script src="./anatomy/reference-package.js?v=inf06"></script>
 <script src="./anatomy/integrated-case.js?v=GEO-C08"></script>
 <script src="./anatomy/local-airway-physiology.js?v=PHY-C03"></script>
-<script src="./anatomy/physiology-view.js?v=PHY-C05"></script>
+<script src="./anatomy/physiology-view.js?v=PHY-C07"></script>
 <script src="./anatomy/inspector-app.js?v=PHY-C05"></script>
-<script src="./anatomy/workstation-shell.js?v=PHY-C05"></script>
+<script src="./anatomy/workstation-shell.js?v=PHY-C07"></script>
 </body></html>
