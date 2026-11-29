@@ -1,4 +1,5 @@
-# Hosted API only; worker dependencies installed separately.
+# AUT-C01 hosted CPU runtime (also supports source builds).
+-r requirements-registration.txt
 fastapi==0.165.0
 uvicorn==0.54.0
 python-multipart==0.0.34
