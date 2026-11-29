@@ -35,3 +35,6 @@
 !hosted_isolation.py
 !hosted_preview.py
 !test_hosted_preview.py
+
+!hosted_release.py
+!test_hosted_release.py

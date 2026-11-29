@@ -76,6 +76,8 @@ def job_status(job):
     return value
 
 def set_state(job,state,**extra):
+    previous=job_status(job) if (job/"state.json").is_file() else {}
+    extra.setdefault("manual_retries",previous.get("manual_retries",0))
     value={"schema":"pulmo.hosted-experiment-state/1","experiment_id":job.name,"state":state,
            "review":"PENDING","clinical_navigation_allowed":False,**extra}
     w().atomic(job/"state.json",value)

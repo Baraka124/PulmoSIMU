@@ -7,7 +7,10 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
 function controls(){
- const signed=client.valid(),wf=record?.workflow;
+ const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];
+ $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
+ $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
+ $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
  $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
  $("show-surface").disabled=!signed||busy||!assets.some(a=>a.name==="airway-surface/airway.glb");
  $("reconstruction-status").textContent=wf?.state==="ANATOMY_RUNNING"?(wf.progress_stage==="GEOMETRY"?"Reconstructing geometry":"CPU airway inference running"):wf?.state==="ANATOMY_FAILED"?"Reconstruction failed · "+(wf.reason||"Unknown reason"):wf?.state==="ANATOMY_WAITING_STORAGE"?"Waiting for workspace capacity":wf?.state==="ANATOMY_QUEUED"?"Reconstruction queued":wf?.state==="ANATOMY_REVIEW_PENDING"?"Derived anatomy ready for review":wf?.normalized?"Normalized volume ready · "+(caps?.anatomy_configured?"Reconstruction available":"Reconstruction unavailable"):"Awaiting normalized input";
@@ -30,7 +33,7 @@ async function action(fn){
 }
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
+ for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
 }
 function stages(state){
  const n=state==="ANATOMY_REVIEW_PENDING"?3:state?.startsWith("ANATOMY_")?2:state==="NORMALIZED_REVIEW_PENDING"?1:state==="NORMALIZING"?1:0;
@@ -54,7 +57,9 @@ function render(){
   if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);$("assets").append(r);
  }
- $("jobs").replaceChildren(...jobs.map(j=>el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job")));parentOptions();controls();
+ $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job");
+ if(j.reason)row.append(el("p",j.reason));
+ if(caps?.release_features?.includes("bounded_retry")&&caps?.physiology_configured&&j.state==="FAILED"&&["EXECUTION_TIMEOUT","ENGINE_REJECTED_CONFIGURATION_OR_RESOURCE_FAILURE"].includes(j.reason)&&(j.manual_retries||0)<2){const b=el("button","Retry same experiment");b.addEventListener("click",()=>{if(!window.confirm("Retry the same immutable experiment?"))return;action(async run=>{await client.retryExperiment(selected,j.experiment_id);if(run!==epoch)return;status("Experiment requeued.");await refresh();});});row.append(b);}return row;}));parentOptions();controls();
 }
 async function refresh(){
  if(!client.valid()||refreshing)return;refreshing=true;const run=epoch,id=selected;
@@ -69,8 +74,35 @@ async function refresh(){
  }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else status("Case refresh unavailable: "+e.message);}}
  finally{if(run===epoch)refreshing=false;}
 }
+function scientificSummary(host,title,rows){
+ host.append(el("h3",title));const dl=el("dl",undefined,"metric-grid");
+ for(const [name,value,unit] of rows){if(value===undefined||value===null)continue;let s=typeof value==="number"?Number.isInteger(value)?String(value):value.toPrecision(5):String(value);dl.append(el("dt",name),el("dd",s+(unit?" "+unit:"")));}
+ host.append(dl);
+}
 function inspect(asset,data){
  const host=$("result");host.replaceChildren();
+ if(data.schema==="pulmo.hosted-geometry/1"){
+  scientificSummary(host,"Source-derived geometry",[["Structure",data.structure],["Foreground voxels",data.foreground_voxels],["Source grid",data.source_shape?.join(" × ")],["Geometry crop",data.crop_shape?.join(" × ")],["Morphometry crop",data.branch_crop_shape?.join(" × ")],["Resampling",data.resampling],["Branch analysis",data.branches?.state],["Branch count",data.branches?.branch_count],["Estimated sections",data.branches?.estimated_section_count],["Numerical domain",data.domain?.state],["Domain limitation",data.domain?.reason],["Volume mesh",data.domain?.volume_mesh],["FEM budget exceeded",data.domain?.solver_budget_exceeded],["Review",data.review]]);
+  return;
+ }
+ if(data.schema==="pulmo.branch-analysis/1"){
+  scientificSummary(host,"Branch topology and morphometry",[["Branches",data.branch_count],["Connected graph components",data.graph_component_count],["Cycle rank",data.cycle_rank],["Sampled sections",data.section_count],["Estimated sections",data.estimated_section_count],["Structure",data.structure],["Review",data.review]]);return;
+ }
+ if(data.schema==="pulmo.branch-morphometry/1"){
+  const sections=data.sections;if(!Array.isArray(sections)||sections.length>1024)throw Error("Invalid morphometry package");
+  scientificSummary(host,"Cross-sectional measurements",[["Sampled sections",sections.length],["Estimated sections",data.estimated_sections],["Review",data.review]]);
+  const table=el("table"),head=el("tr");for(const v of ["Branch","Arc (mm)","Area (mm²)","Diameter (mm)","Status"])head.append(el("th",v));table.append(head);
+  for(const s of sections){const tr=el("tr");for(const v of [s.branch_id,s.arc_mm,s.area_mm2,s.hydraulic_diameter_mm,s.status])tr.append(el("td",v==null?"—":typeof v==="number"?Number(v.toPrecision(5)):v));table.append(tr);}host.append(table);return;
+ }
+ if(data.schema==="pulmo.numerical-domain/1"){
+  scientificSummary(host,"Numerical domain",[["Structure",data.structure],["Grid",data.shape?.join(" × ")],["Nodes",data.volume_quality?.nodes],["Tetrahedra",data.volume_quality?.tetrahedra],["Boundary faces",data.volume_quality?.boundary_faces],["Manifold candidate",data.volume_quality?.candidate_domain_topology_ok],["Connected components",data.volume_quality?.face_connected_components],["Boundary conditions assigned",data.boundary_conditions_assigned],["Review",data.review]]);
+  host.append(el("p",data.domain_difference||""));return;
+ }
+ if(["pulmo.anatomical-flow-experiment/1","pulmo.transient-flow-experiment/1","pulmo.stokes-experiment/1"].includes(data.schema)){
+  scientificSummary(host,"Experiment evidence",[["Model",data.model],["Review",data.review],["Selected branches",data.selected_branch_count],["Time samples",data.time_samples],["Node count",data.node_count],["Mesh identity",data.mesh_sha256]]);
+  if(data.quality&&typeof data.quality==="object")scientificSummary(host,"Numerical diagnostics",Object.entries(data.quality).filter(([k,v])=>typeof v==="number"||typeof v==="boolean"||typeof v==="string").map(([k,v])=>[k.replaceAll("_"," "),v]));
+  const pre=el("pre",JSON.stringify(data,null,2).slice(0,25000));host.append(pre);return;
+ }
  if(asset.name.endsWith("branch-graph.json")){
   if(data.schema!=="pulmo.anatomical-branch-graph/1"||!Array.isArray(data.nodes_ras_mm)||data.nodes_ras_mm.length>100000||!data.nodes_ras_mm.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Array.isArray(data.branches)||!Array.isArray(data.edges)||data.edges.length>300000||!data.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(i=>Number.isInteger(i)&&i>=0&&i<data.nodes_ras_mm.length)))throw Error("Invalid branch graph");
   $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;draw();host.append(el("p","Verified graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
@@ -112,6 +144,13 @@ for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").ad
 $("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
 $("refresh").addEventListener("click",()=>{checkConnection();refresh();});
+$("export-evidence").addEventListener("click",()=>action(async run=>{
+ const id=selected,data=await client.evidence(id);if(run!==epoch)return;
+ if(data.schema!=="pulmo.case-evidence/1"||data.case_id!==id)throw Error("Invalid case evidence");
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-evidence.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ status("Verified case evidence exported. Individual source and derived files remain separate.");
+}));
+$("retry-anatomy").addEventListener("click",()=>{if(!window.confirm("Retry the failed reconstruction using the same normalized input and model?"))return;action(async run=>{await client.retryAnatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;status("Reconstruction requeued.");await refresh();});});
 $("show-surface").addEventListener("click",()=>action(async run=>{
  const a=assets.find(a=>a.name==="airway-surface/airway.glb"&&a.group==="anatomy");if(!a)throw Error("Verified surface unavailable");
  status("Loading verified anatomical surface…");

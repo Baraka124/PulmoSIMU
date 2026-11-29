@@ -14,6 +14,7 @@ import hosted_anatomy_runner as anatomy
 import hosted_experiments as experiments
 import hosted_model
 import hosted_preview
+import hosted_release
 
 @asynccontextmanager
 async def lifespan(app):
@@ -42,8 +43,8 @@ async def lifespan(app):
         stop.set()
         await task
 
-app=FastAPI(title="PulmoSIMU Computational Service",version="2.4",
-    description="Research scientific runtime; dispatch disabled",
+app=FastAPI(title="PulmoSIMU Computational Service",version="2.5",
+    description="Owner-scoped computational respiratory research runtime",
     lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
 @app.middleware("http")
@@ -51,10 +52,11 @@ async def hosted_guard(request: Request,call_next):
     path=request.url.path
     read_only=path in ("/","/v1/capabilities") and request.method=="GET"
     case_route=(path=="/v1/cases" and request.method in ("GET","POST")) or (
-        request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}(?:/preview)?",path)) or (
-        request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy",path)) or (
+        request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}(?:/preview|/evidence)?",path)) or (
+        request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy(?:/retry)?",path)) or (
         request.method in ("GET","POST") and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments",path)) or (
         request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/assets(?:/[a-f0-9]{64})?",path))
+    case_route=case_route or (request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments/[a-f0-9]{64}/retry",path))
     if not read_only and not (case_route and cases.config() is not None):
         response=JSONResponse(status_code=503,content={"detail":"Processing disabled or route unavailable","code":"PROCESSING_NOT_ENABLED"})
     elif not getattr(request.app.state,"runtime",{}).get("ready"):
@@ -70,8 +72,8 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 
 @app.get("/")
 async def root(request: Request):
-    return {"service":"PulmoSIMU Computational Service","version":"2.4",
-        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-04",
+    return {"service":"PulmoSIMU Computational Service","version":"2.5",
+        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-13",
         "storage":request.app.state.storage,"model":request.app.state.model,
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
@@ -81,12 +83,12 @@ async def root(request: Request):
 
 @app.get("/v1/capabilities")
 async def capabilities(request: Request):
-    return {**request.app.state.runtime,"profile":"OPS-04","storage":request.app.state.storage,"model":request.app.state.model,
+    return {**request.app.state.runtime,"profile":"OPS-13","storage":request.app.state.storage,"model":request.app.state.model,
             "physiology_configured":experiments.enabled(),
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
-            "research_intake_max_bytes":cases.MAX_BYTES}
+            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector"]}
 
 @app.post("/v1/cases",status_code=201)
 async def create_case(request: Request):
@@ -137,6 +139,45 @@ async def owned_case(request,case_id):
     uid,root=await cases.authorized(request)
     await asyncio.to_thread(cases.read_receipt,root,uid,case_id)
     return root,root/uid/case_id
+
+@app.get("/v1/cases/{case_id}/evidence")
+async def case_evidence(case_id: str,request: Request):
+    _,case=await owned_case(request,case_id)
+    try:
+        return await asyncio.to_thread(hosted_release.evidence,case)
+    except (ValueError,KeyError,TypeError,OSError):
+        cases.fail(409,"EVIDENCE_INTEGRITY_FAILURE")
+
+@app.post("/v1/cases/{case_id}/anatomy/retry",status_code=202)
+async def retry_anatomy(case_id: str,request: Request):
+    root,case=await owned_case(request,case_id)
+    if request.headers.get("content-length","0")!="0" or request.headers.get("transfer-encoding"):
+        cases.fail(400,"NO_BODY_EXPECTED")
+    expected=request.headers.get("x-pulmo-normalized-sha256","")
+    def claim():
+        lock=cases.acquire(root)
+        try:
+            return hosted_release.retry_anatomy(case,expected)
+        except (ValueError,KeyError,TypeError,OSError):
+            cases.fail(409,"RETRY_INTEGRITY_FAILURE")
+        finally:
+            os.close(lock)
+    return await asyncio.to_thread(claim)
+
+@app.post("/v1/cases/{case_id}/experiments/{job_id}/retry",status_code=202)
+async def retry_experiment(case_id: str,job_id: str,request: Request):
+    root,case=await owned_case(request,case_id)
+    if request.headers.get("content-length","0")!="0" or request.headers.get("transfer-encoding"):
+        cases.fail(400,"NO_BODY_EXPECTED")
+    def claim():
+        lock=cases.acquire(root)
+        try:
+            return hosted_release.retry_experiment(case,job_id)
+        except (ValueError,KeyError,TypeError,OSError):
+            cases.fail(409,"RETRY_INTEGRITY_FAILURE")
+        finally:
+            os.close(lock)
+    return await asyncio.to_thread(claim)
 
 @app.post("/v1/cases/{case_id}/experiments",status_code=202)
 async def create_experiment(case_id: str,request: Request):

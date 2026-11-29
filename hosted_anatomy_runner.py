@@ -117,7 +117,7 @@ def run_case(case):
         return
     work=case/".anatomy-work"
     out=case/"anatomy"
-    keep={"source_sha256":state["source_sha256"],"normalized":state["normalized"],"anatomy_request":state["anatomy_request"]}
+    keep={"source_sha256":state["source_sha256"],"normalized":state["normalized"],"anatomy_request":state["anatomy_request"],"manual_retries":state.get("manual_retries",0)}
     request=keep["anatomy_request"]
     try:
         receipt=w.read(case/"receipt.json")

@@ -67,6 +67,9 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
  return Object.freeze({configured,valid,clear,signIn,signOut,capabilities:()=>json(backend,"/v1/capabilities"),list:()=>api("/v1/cases"),case:id=>api(path(id)),upload,
   preview:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/preview",{headers:{"X-Pulmo-Normalized-Sha256":digest},limit:60000});},
   anatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
+  evidence:id=>api(path(id)+"/evidence",{limit:120000}),
+  retryAnatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy/retry",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
+  retryExperiment:(id,job)=>{if(!hash.test(job))throw Error("Invalid experiment ID");return api(path(id)+"/experiments/"+job+"/retry",{method:"POST"});},
   jobs:id=>api(path(id)+"/experiments"),assets:id=>api(path(id)+"/assets"),asset,
   experiment:(id,request)=>api(path(id)+"/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)})});
 }
