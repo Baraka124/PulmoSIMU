@@ -1,0 +1,5 @@
+const test=require("node:test"),assert=require("node:assert/strict"),f=require("../../experimental/xr/physiological-fidelity.js");
+test("straight cylinder: known clearance, length and zero curvature",()=>{const r=f.audit({points:[[0,0,0],[10,0,0]],field:()=>-3,radiusMm:2});assert.equal(r.minMarginMm,1);assert.equal(r.lengthMm,10);assert.equal(r.maxCurvaturePerMm,0);assert.equal(r.forceN,null);assert.equal(r.injury,null);});
+test("interior obstruction detected between endpoints",()=>{const r=f.audit({points:[[0,0,0],[10,0,0]],field:([x])=>x>4&&x<6?-1:-3,radiusMm:2});assert.equal(r.state,"GEOMETRIC_INTERFERENCE");assert.equal(r.minMarginMm,-1);});
+test("right-angle bend reports geometric curvature without clinical limit",()=>{const r=f.audit({points:[[0,0,0],[10,0,0],[10,10,0]],field:()=>-4,radiusMm:2});assert.ok(Math.abs(r.maxCurvaturePerMm-Math.PI/20)<1e-12);assert.equal(r.physiologyValidated,false);});
+test("invalid field or missing inputs withholds results",()=>{assert.equal(f.audit({points:[[0,0,0],[2,0,0]],field:()=>NaN,radiusMm:2}).state,"UNAVAILABLE");assert.equal(f.audit().minMarginMm,null);assert.equal(f.capabilities().patientMotion,"UNAVAILABLE");});

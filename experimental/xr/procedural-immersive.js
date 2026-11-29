@@ -86,7 +86,7 @@ function install(ctx){
   const regionalEvidence=upgrade.createRegionalEvidence();
   let section=null,sectionAxis='x',sectionFraction=.5,sectionSaved=[],sectionClipWas=false,panelOffset=0,accessoryLast=-Infinity,mrAnchorFault=false;
   const respiratoryMotion=global.PulmoXRRespiratoryMotion.create();
-  let motionEnabled=true,motionEvidence=respiratoryMotion.reset(),motionReport=null;
+  let motionEnabled=false,motionEvidence=respiratoryMotion.reset(),motionReport=null;
   const ebusProbe=global.PulmoXREBUS.createProbe(),ebusVisual=global.PulmoXREBUS.createVisual(THREE,scene),probeGrip=global.PulmoXREmbodiment.createGrip();
   let radialEnabled=false,radialCoupling='air',radialLast=-Infinity,radialEvidence=null,radialRange=20;
   const registrationObserver=global.PulmoXRRegistration.createObserver();
@@ -1143,7 +1143,7 @@ function install(ctx){
     if(action==='ebus-roll'){ebusProbe.rotate(Math.PI/12);radialLast=-Infinity;paint();return;}
     if(action==='radial-coupling'){radialCoupling=radialCoupling==='air'?'ideal-fluid':'air';radialLast=-Infinity;paint();return;}
     if(action==='radial-range'){radialRange=radialRange===20?10:radialRange===10?30:20;radialLast=-Infinity;paint();return;}
-    if(action==='motion-toggle'){motionEnabled=!motionEnabled;if(!motionEnabled)ctx.setReferenceMotion?.(1);paint();return;}
+    if(action==='motion-toggle'){motionEnabled=false;ctx.setReferenceMotion?.(1);grabFeedback='REGIONAL RESPIRATORY DEFORMATION NOT AVAILABLE';paint();return;}
     if(action==='channel-open'){menuPage='channel';actionHitbox=panelLayouts.channel;paint();return;}
     if(action==='channel-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
     if(action==='optics-toggle'){if(depthOpticsAvailable){opticsEnabled=!opticsEnabled;lastFeed=0;}else grabFeedback='DEPTH OPTICS UNAVAILABLE / RAW SOURCE';paint();return;}
@@ -1655,7 +1655,7 @@ function install(ctx){
       {id:'radial-toggle',label:'RADIAL VIEW',u:.05,v:.54,w:.43,h:.095},
       {id:'radial-coupling',label:'COUPLING',u:.52,v:.54,w:.43,h:.095},
       {id:'radial-range',label:'RANGE',u:.05,v:.65,w:.43,h:.095},
-      {id:'motion-toggle',label:'RESPIRATORY MOTION',u:.52,v:.65,w:.43,h:.095},
+      {id:'motion-toggle',label:'MOTION UNAVAILABLE',u:.52,v:.65,w:.43,h:.095},
       {id:'regional-toggle',label:'REGIONAL MOTION MAP',u:.05,v:.76,w:.43,h:.095},{id:'ebus-open',label:'EBUS INSTRUMENT',u:.52,v:.76,w:.43,h:.095},
       {id:'imaging-back',label:'BACK',u:.05,v:.87,w:.43,h:.095},
       {id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
@@ -1795,7 +1795,7 @@ function install(ctx){
         a.id==='ebus-mode'?'TYPE '+ebusProbe.snapshot().mode.toUpperCase():a.id==='radial-toggle'?(radialEnabled?'EBUS ON':'EBUS OFF'):
         a.id==='radial-coupling'?(radialCoupling==='air'?'AIR':'IDEAL FLUID'):
         a.id==='radial-range'?'RANGE '+radialRange+' MM':
-        a.id==='motion-toggle'?(motionEnabled?'MOTION ON':'MOTION OFF'):
+        a.id==='motion-toggle'?'MOTION UNAVAILABLE':
         a.id==='optics-toggle'?(!depthOpticsAvailable?'RAW SOURCE ONLY':opticsEnabled?'OPTICS ON':'OPTICS OFF'):
         a.id==='channel-action'?(channel.snapshot().tool==='suction'?(channel.snapshot().suction?'STOP INDICATOR':'SUCTION INDICATOR'):channel.snapshot().jawsOpen?'CLOSE JAWS':'ACTUATE'):
         a.id==='device-visible'?(deviceVisible?'HIDE VIRTUAL SCOPE':'SHOW VIRTUAL SCOPE'):
@@ -1931,7 +1931,7 @@ function install(ctx){
       strip.texture.needsUpdate=true;
     }
     const live=liveVideo.snapshot(videoClock);const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
-    draw(topStrip,'SIMULATED ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
+    draw(topStrip,'REFERENCE ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
       'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
       scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
@@ -2475,7 +2475,7 @@ function install(ctx){
     guideVisible=true;guideStep=0;guideActions=0;
     station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=true;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
-    motionEnabled=true;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
+    motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
     ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();
     toolProxy.reset();toolProxyOverlay.visible=false;
     physicalBench?.reset();
@@ -2621,7 +2621,7 @@ function install(ctx){
         if(distance>0)advance(distance);else retract(-distance);
         scope.velocity*=Math.pow(scope.velocityDecay,step);
       }
-      motionEvidence=respiratoryMotion.step(physicsSnapshot,motionEnabled&&mode==='procedure'&&getMeshMode()==='reference'&&viewerValid,dt);
+      motionEvidence=respiratoryMotion.step(null,false,dt);
       if(mode==='procedure'&&getMeshMode()==='reference'&&viewerValid)couplingEvidence.step(physicsSnapshot,motionEvidence,dt);
       ctx.setReferenceMotion?.(motionEvidence.scale,[routeOverlay,insertedShaft.mesh]);
       updateScope();updateRouteOverlay();updateEBUSAssembly();updateRadial(time);updateProcedureTowers();updateSection();
@@ -2751,7 +2751,7 @@ function install(ctx){
     quantitativeProcedure:procedureMetrics.snapshot(),
     originalSegments:SEGS.length,scopeBranch:scope.segId,clinicalMode:getClinMode(),
     scopeSteeringActive:Boolean(scopeSteering),
-    referenceMotion:scope.motionEvidence||null,junctionOrientationTransport:Boolean(scope.junctionPose),
+    physiologicalFidelity:global.PulmoXRFidelity.capabilities(),referenceMotion:scope.motionEvidence||null,junctionOrientationTransport:Boolean(scope.junctionPose),
     monitorSource:'same-renderer-offscreen',monitorStatus,monitorFrames,monitorError,sourceVideo:liveVideo.snapshot(videoClock),
     opticalDisplay:depthOpticsAvailable&&opticsEnabled?'PROCESSED_MESH':'RAW_SOURCE',
     monitorRetryFailures:monitorFailures,monitorRecoveries,

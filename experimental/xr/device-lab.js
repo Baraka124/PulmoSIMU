@@ -107,7 +107,16 @@ function createShaft(THREE,parent){
    mesh.geometry.dispose();mesh.geometry=g;
   }
   const {points:discardedPoints,...rodEvidence}=solved||{};
-  evidence={...assessShaft(display,{field:args.field,radius,mmPerUnit:args.mmPerUnit}),insertedLengthMm:s.lengthMm,elasticRod:{...rodEvidence,displayed:display!==s.points,model:'DISCRETE_ELASTIC_CENTERLINE',hardwareCommand:false}};
+  // Audit the actual rendered spline densely rather than trusting sparse nodes.
+  let sampled=display;
+  if(display.length>=2){
+   const curve=new THREE.CatmullRomCurve3(display,false,'centripetal');
+   const count=Math.min(4095,Math.max(1,Math.ceil(curve.getLength()*args.mmPerUnit/.4)));
+   sampled=curve.getPoints(count);
+  }
+  const audited=root.PulmoXRFidelity.audit({points:sampled.map(p=>p.toArray().map(v=>v*args.mmPerUnit)),field:p=>args.field?.(p.map(v=>v/args.mmPerUnit))*args.mmPerUnit,radiusMm:args.diameterMm/2});
+  if(audited.state!=="NO_SAMPLED_INTERFERENCE")mesh.visible=false;
+  evidence={...audited,maxCurvature:audited.maxCurvaturePerMm,insertedLengthMm:s.lengthMm,elasticRod:{...rodEvidence,displayed:mesh.visible&&display!==s.points,model:'UNCALIBRATED_GEOMETRIC_RELAXATION',hardwareCommand:false},forceValidated:false};
   return evidence;
  }
  return {mesh,update,hide(){mesh.visible=false;key=null;lastUpdate=-Infinity},snapshot(){return evidence}};
