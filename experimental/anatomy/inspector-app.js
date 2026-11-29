@@ -129,7 +129,7 @@ function validate(){
   updateMarker();applyClipping();updateResearchGates();renderReviewStatus();renderStudy();renderFidelity();
 }
 let scene=null,renderer=null,camera=null,orbit=null,modelGroup=null,marker=null,
-  sourceSection=null,sourceSectionKey=null,workLight=null,originalMaterials=[];
+  sourceSection=null,sourceSectionKey=null,workLight=null,originalMaterials=[],localBranchPaths=null;
 function disposeSourceSection(){
   if(sourceSection){sourceSection.dispose();sourceSection=null;}
   sourceSectionKey=null;
@@ -170,7 +170,8 @@ function resize(){if(!renderer||!camera)return;
   if(w<2||h<2)return;
   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
 }
-function clear3d(){if(!modelGroup)return;
+function clearLocalBranchPaths(){if(!localBranchPaths)return;scene?.remove(localBranchPaths);for(const l of localBranchPaths.children){l.geometry.dispose();l.material.dispose();}localBranchPaths=null;}
+function clear3d(){clearLocalBranchPaths();if(!modelGroup)return;
   disposeSourceSection();
   for(const child of [...modelGroup.children])modelGroup.remove(child);
   state.model=null;state.meshNames=[];originalMaterials=[];
@@ -561,7 +562,7 @@ async function processFile(file){
   if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
-    caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
+    clearLocalBranchPaths();caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -663,6 +664,17 @@ $('case-ct-file').addEventListener('change',e=>{
  };
  worker.postMessage({file});
 });
+window.PulmoShowLocalBranchPaths=(source,ids)=>{
+ clearLocalBranchPaths();
+ if(!scene||!caseRecord||source!==caseRecord.report.source_sha256||state.ctSha!==source||!Array.isArray(ids)||!ids.length)return 0;
+ const matrix=caseRecord.registry.frames.model.model_from_ras_mm,graph=caseRecord.airway.meta.local_branches;
+ localBranchPaths=new THREE.Group();
+ for(const b of graph.branches)if(ids.includes(b.id)){
+  const points=b.points_RAS_mm.map(p=>new THREE.Vector3(...matrix.slice(0,3).map(row=>row[0]*p[0]+row[1]*p[1]+row[2]*p[2]+row[3])));
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0xe1bb78,depthTest:false,transparent:true,opacity:.95}));line.renderOrder=12;localBranchPaths.add(line);
+ }
+ scene.add(localBranchPaths);return localBranchPaths.children.length;
+};
 window.PulmoLocalAirwayData=()=>caseRecord?structuredClone({source_sha256:caseRecord.report.source_sha256,airway_sha256:caseRecord.report.assets['airway-candidate.json'].sha256,graph:caseRecord.airway.meta.local_branches}):null;
 window.PulmoLocalCaseStatus=()=>caseRecord?structuredClone({...caseRecord.report,registry:caseRecord.registry}):null;
 $('case-export-integrated').addEventListener('click',async()=>{
