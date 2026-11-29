@@ -1,0 +1,47 @@
+name: PulmoSIMU hosted runtime
+on:
+  push:
+    branches: [main]
+    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build scientific runtime
+        run: docker build -t pulmosimu-runtime .
+      - name: HTTP acceptance
+        run: |
+          docker run -d --name pulmo-runtime -p 127.0.0.1:8001:8001 pulmosimu-runtime
+          trap 'docker logs pulmo-runtime; docker rm -f pulmo-runtime' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8001/ >/tmp/pulmo-health.json; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error
+          base="http://127.0.0.1:8001"
+          def get(path):
+              with urllib.request.urlopen(base+path,timeout=10) as r:
+                  return json.load(r)
+          root=get("/")
+          assert root["runtime_ready"] and root["processing_enabled"] is False
+          caps=get("/v1/capabilities")
+          assert caps["ready"] and caps["benchmark"]["status"]=="PASSED"
+          assert all(x=="IMPORT_READY" for x in caps["workflows"].values())
+          assert caps["medical_ingestion_enabled"] is False and caps["job_dispatch_enabled"] is False
+          for path,method in [("/process","POST"),("/synthetic","POST"),("/jobs","GET"),("/docs","GET"),("/status/test","GET"),("/v1/capabilities","POST")]:
+              try:
+                  urllib.request.urlopen(urllib.request.Request(base+path,method=method),timeout=5)
+              except urllib.error.HTTPError as e:
+                  assert e.code==503 and json.load(e)["code"]=="PROCESSING_NOT_ENABLED"
+              else:
+                  raise AssertionError("Unexpected enabled endpoint")
+          print("PASS AUT-C01: scientific container readiness and fail-closed ingestion")
+          PY
