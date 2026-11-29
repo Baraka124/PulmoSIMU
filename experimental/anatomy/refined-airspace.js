@@ -35,7 +35,13 @@ function refine(volume,base,progress=()=>{},bilateral=false){
  if(bilateral){
   progress('Evaluating bilateral anatomy and medial bottleneck');
   const partition=root.PulmoBilateralAirspace.partition(volume,[nx,ny,nz],stride,fractions,groups);
-  groups=partition.groups;groupNames=partition.names;partitionEvidence=partition.evidence;
+  // Preserve every native-supported cell, even if the laterality proposal is incomplete.
+  const proposal=partition.groups;
+  if(proposal.length!==groups.length||groups.some((g,i)=>fractions[i]>0&&(!g||proposal[i]<1||proposal[i]>4))){
+   groups=Uint8Array.from(groups,(g,i)=>fractions[i]>0?g+2:0);
+   groupNames={3:'unresolved_airspace_component_1',4:'unresolved_airspace_component_2'};
+   partitionEvidence={status:'UNRESOLVED',reason:'Incomplete laterality proposal; original component support preserved'};
+  }else{groups=proposal;groupNames=partition.names;partitionEvidence=partition.evidence;}
   counts=new Uint32Array(4);sums=Array.from({length:4},()=>[0,0,0]);huSums=Array(4).fill(0);
   labelMap=new Uint8Array(mask.length);
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
@@ -46,7 +52,8 @@ function refine(volume,base,progress=()=>{},bilateral=false){
     labelMap[id]=g;counts[g-1]++;sums[g-1][0]+=x;sums[g-1][1]+=y;sums[g-1][2]+=z;huSums[g-1]+=volume.voxel(x,y,z);
    }
   }
-  if(counts.reduce((a,b)=>a+b,0)!==retained)throw Error('Bilateral partition failed voxel conservation');
+  const assigned=counts.reduce((a,b)=>a+b,0);
+  if(assigned!==retained)throw Error('Bilateral partition failed voxel conservation: retained '+retained+', assigned '+assigned);
  }
  const a=volume.affine,voxelVolume=Math.abs(dot(a[0].slice(0,3),cross(a[1].slice(0,3),a[2].slice(0,3))));
  const center=volume.ras(...d.map(v=>(v-1)/2));
