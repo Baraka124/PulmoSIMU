@@ -150,7 +150,7 @@ $('physiology-files').addEventListener('change',async()=>{
    add('Volume residual',view.quality.max_step_global_volume_residual_m3.toExponential(2)+' m³');
    $('physiology-waveform').hidden=false;drawPhysiology();
   }else{
-   const f=view.fields.summary;add('Peak displacement',f.peak_displacement_mm.toPrecision(4)+' mm');add('Peak von Mises',f.peak_von_mises_Pa.toPrecision(4)+' Pa');add('Minimum determinant J',f.minimum_J.toPrecision(4));add('Maximum determinant J',f.maximum_J.toPrecision(4));
+   const f=view.fields.summary;add('Peak displacement',f.peak_displacement_mm.toPrecision(4)+' mm');add('Peak von Mises',f.peak_von_mises_Pa.toPrecision(4)+' Pa');add('Minimum determinant J',f.minimum_J.toPrecision(4));add('Maximum determinant J',f.maximum_J.toPrecision(4));if(view.mode==='fsi'){add('Interface residual',f.interface_residual_mm.toExponential(2)+' mm');add('Minimum fluid volume ratio',f.minimum_fluid_element_volume_ratio.toPrecision(4));for(const [name,flux] of Object.entries(f.patch_fluxes_m3_s))add(name+' outward flux',(flux*60000).toPrecision(4)+' L/min');}
    if(view.fields.kind==='solid_surface'){$('physiology-solid').hidden=false;$('physiology-stress-range').textContent='Boundary stress: 0 – '+Math.max(...view.fields.face_von_mises_Pa).toPrecision(4)+' Pa (blue → red)';}
   }
  }catch(e){if(token===physiologyLoad){clearPhysiology();$('physiology-status').textContent='Result rejected: '+e.message;}}
