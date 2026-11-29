@@ -94,6 +94,28 @@ try {
   assert.equal(await casePage.locator('#physiology-chart polyline').count(),1);
   await casePage.locator('#physiology-clear').click();
   assert.ok(await casePage.locator('#physiology-waveform').isHidden());
+  // Directory transport fixture: genuine session execution tested in Python.
+  const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+  const sessionDir=await fs.mkdtemp(path.join(os.tmpdir(),'pulmo-session-'));
+  try{
+   const sha=b=>(awaitCrypto.createHash('sha256').update(b).digest('hex'));
+   const awaitCrypto=await import('node:crypto');
+   const meta=Buffer.from(JSON.stringify({schema:'pulmo.case-execution-session/1',source_sha256:source,registry_sha256:registry}));
+   const sessionHash=sha(meta),base=path.join(sessionDir,'experiments','vascular-one'),pkg=path.join(base,'package');
+   await fs.mkdir(pkg,{recursive:true});await fs.writeFile(path.join(sessionDir,'session.json'),meta);
+   const mf=Buffer.from(JSON.stringify(manifest));
+   await fs.writeFile(path.join(pkg,'case-physiology.json'),mf);await fs.writeFile(path.join(pkg,'case-physiology-view.json'),payload);
+   const receipt=Buffer.from(JSON.stringify({schema:'pulmo.case-session-experiment/1',session_sha256:sessionHash,execution_key:h,mode:'haemodynamics',assets:{'case-physiology.json':{bytes:mf.length,sha256:sha(mf)},'case-physiology-view.json':{bytes:payload.length,sha256:digest}}}));
+   await fs.writeFile(path.join(base,'receipt.json'),receipt);
+   await fs.writeFile(path.join(sessionDir,'session-report.json'),JSON.stringify({schema:'pulmo.case-session-report/1',source_sha256:source,registry_sha256:registry,session_sha256:sessionHash,protocol:'vascular',state:'GEOMETRY_READY_FOR_REVIEW',solver_ready:false,clinical_navigation_allowed:false,experiments:[{id:'vascular-one',mode:'haemodynamics',state:'COMPLETED',execution_key:h,receipt_sha256:sha(receipt),view_available:true}]}));
+   await casePage.locator('#session-folder').setInputFiles(sessionDir);
+   await casePage.waitForFunction(()=>/verified receipts|Session rejected/.test(document.getElementById('session-status').textContent));
+   assert.match(await casePage.locator('#session-status').textContent(),/1 verified receipts/);
+   await casePage.locator('#session-open-result').click();
+   await casePage.waitForFunction(()=>document.getElementById('physiology-status').textContent.startsWith('Imported'));
+   assert.ok(await casePage.locator('#physiology-waveform').isVisible());
+   await casePage.locator('#physiology-clear').click();
+  }finally{await fs.rm(sessionDir,{recursive:true,force:true});}
   await casePage.locator('#nav-study').click();
 
   const downloading=casePage.waitForEvent('download');
