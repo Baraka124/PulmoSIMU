@@ -1073,6 +1073,7 @@ function install(ctx){
     if(action==='console-reading'){readingMode=!readingMode;panelPinned.delete(worldMenu);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
     if(action==='dock-guide'||action==='monitor-guide'){if(mode!=='procedure')return;guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();contextActions++;paint();return;}
+    if(action==='monitor-quality'){activate('station-video');return;}
     if(action==='monitor-focus'){if(mode!=='procedure')return;monitorFocus=!monitorFocus;panelPinned.delete(scopeScreen);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
     if(action==='dock-open'){worldMenu.visible=true;compactDock.visible=false;positionPanels();paint();return;}
     if(action==='dock-mode'){setMode(mode==='anatomy'?'procedure':'anatomy');paint();return;}
@@ -1256,7 +1257,7 @@ function install(ctx){
         scopeTarget.setSize(settings.capture.width,settings.capture.height);
         // Explicit video changes also re-arm a failed renderer and reset the
         // previous setting's CPU-cost samples.
-        monitorStatus='not-started';monitorRetryAt=0;lastFeed=0;
+        monitorStatus='not-started';monitorRetryAt=0;lastFeed=0;liveVideo.reset();monitorImage.visible=false;
         monitorBudget=instrument.videoCostGovernor();
       }
       if(key==='optics'){
@@ -1846,6 +1847,7 @@ function install(ctx){
   let monitorStatus='not-started',monitorError=null,monitorFrames=0;
   let monitorFailures=0,monitorRecoveries=0,monitorRetryAt=0;
   let monitorBudget=instrument.videoCostGovernor();
+  const liveVideo=global.PulmoXRLiveVideo.create();let videoClock=0,videoChromeAt=-Infinity;
   const monitorRoot=new THREE.Group();
   const endoscopyTower=global.PulmoXRProcedureTower.create(THREE,scene),ultrasoundTower=global.PulmoXRProcedureTower.create(THREE,scene,{secondary:true});
   monitorRoot.name='xr16-independent-endoscopy-display';
@@ -1855,9 +1857,9 @@ function install(ctx){
   const monitorHousing=spatialGeometry.monitorHousing(THREE,monitorRoot);
   const monitorControlsCanvas=document.createElement('canvas');monitorControlsCanvas.width=1024;monitorControlsCanvas.height=128;const monitorControlsCtx=monitorControlsCanvas.getContext('2d'),monitorControlsTex=new THREE.CanvasTexture(monitorControlsCanvas);monitorControlsTex.encoding=THREE.sRGBEncoding;
   const monitorToolbar=new THREE.Mesh(new THREE.PlaneGeometry(.70,.078),new THREE.MeshBasicMaterial({map:monitorControlsTex}));monitorToolbar.name='endoscope-independent-control-shelf';monitorToolbar.position.set(0,-.395,.005);monitorRoot.add(monitorToolbar);
-  const monitorActions=[{id:'monitor-focus',label:'Focus image',u:.02,v:.10,w:.34,h:.80},{id:'monitor-guide',label:'Guide',u:.38,v:.10,w:.28,h:.80},{id:'monitor-station',label:'Settings',u:.68,v:.10,w:.30,h:.80}];
+  const monitorActions=[{id:'monitor-focus',label:'Focus image',u:.02,v:.10,w:.27,h:.80},{id:'monitor-quality',label:'Quality',u:.30,v:.10,w:.25,h:.80},{id:'monitor-guide',label:'Guide',u:.56,v:.10,w:.20,h:.80},{id:'monitor-station',label:'Settings',u:.77,v:.10,w:.21,h:.80}];
   const monitorControlSurface=spatialGeometry.create(THREE,monitorToolbar,{width:.70,height:.078,radius:2.5,deckStart:0,depth:.017,texture:monitorControlsTex});
-  function paintMonitorControls(){monitorControlsCtx.clearRect(0,0,1024,128);for(const a of monitorActions){const title=a.id==='monitor-focus'?(monitorFocus?'Restore layout':'Focus image'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Show guide'):a.label;spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title,hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true});}monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);monitorControlsTex.needsUpdate=true;}
+  function paintMonitorControls(){monitorControlsCtx.clearRect(0,0,1024,128);for(const a of monitorActions){const title=a.id==='monitor-focus'?(monitorFocus?'Restore layout':'Focus image'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Show guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.label;spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title,hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true});}monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);monitorControlsTex.needsUpdate=true;}
   // Keep anatomical source pixels clear: identification and instrument data
   // are physically above/below the image, never drawn across the lumen.
   const rawMonitorMaterial=new THREE.MeshBasicMaterial({map:scopeTexture,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
@@ -1928,10 +1930,11 @@ function install(ctx){
       spatialUI.text(c,spatialUI.label(rightText),w-18,48,w*.36,{size:24,min:20,align:'right',color:spatialUI.C.accent});
       strip.texture.needsUpdate=true;
     }
-    draw(topStrip,'Endoscopy  /  '+(seg?.name||'Reference airway'),'GEN '+(seg?.gen??'—')+' · '+monitorStatus.toUpperCase());
+    const live=liveVideo.snapshot(videoClock);const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
+    draw(topStrip,'SIMULATED ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
       'SEG '+scope.segId+' · '+(seg?.name||'—')+' · DEPTH '+Math.round(scope.depth)+' MM',
-      settings.capture.label+' · '+settings.fovDegrees+'°',true);
+      scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
   }
   scopeScreen=monitorRoot;scopeScreen.visible=false;scene.add(scopeScreen);
   // A dedicated, world-space, interactive procedure window. Its content
@@ -2004,8 +2007,10 @@ function install(ctx){
     paintMonitorChrome();
   }
   function captureFeed(now){
-    if(mode!=='procedure'||now-lastFeed<station.snapshot().capture.intervalMs)return;
+    if(mode!=='procedure')return;
+    videoClock=now;
     if(monitorStatus==='unavailable'&&now<monitorRetryAt)return;
+    if(!liveVideo.shouldRender(now,station.snapshot().capture.intervalMs))return;
     lastFeed=now;
     const previousTarget=rBro.getRenderTarget();
     const previousXR=rBro.xr.enabled;
@@ -2032,7 +2037,7 @@ function install(ctx){
       accessory.update(camScope,channel.snapshot(),(ctx.getReferenceMotionFrame?.()||mGrp).getWorldScale(new THREE.Vector3()).x/getMmPerSceneUnit());
       if(ctx.renderEndoscope)ctx.renderEndoscope();else rBro.render(scene,camScope);
       opticalResponse?.update({near:camScope.near,far:camScope.far,scale:mGrp.getWorldScale(new THREE.Vector3()).x,mmPerUnit:getMmPerSceneUnit(),enabled:opticsEnabled});
-      monitorStatus='live';monitorError=null;monitorFrames++;
+      monitorStatus='live';monitorError=null;monitorFrames++;liveVideo.record(now);
       monitorImage.visible=true;
     }catch(error){
       monitorStatus='unavailable';
@@ -2493,7 +2498,7 @@ function install(ctx){
     grabFeedback='AIM AT LUNG / HOLD TRIGGER OR GRIP';
     scaleClamps=0;workspaceClamps=0;limitsApplied=0;
     contactMarkers.forEach(m=>m.visible=false);
-    monitorStatus='not-started';monitorError=null;monitorFrames=0;
+    monitorStatus='not-started';monitorError=null;monitorFrames=0;liveVideo.reset();videoChromeAt=-Infinity;
     monitorFailures=0;monitorRecoveries=0;monitorRetryAt=0;
     monitorBudget=instrument.videoCostGovernor();
     monitorImage.visible=false;
@@ -2524,6 +2529,7 @@ function install(ctx){
       if(!active||!rBro.xr.isPresenting)return;
       health.startFrame(time);
       if(!headPose(frame)){
+        liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;
         localRecording.suspend();resetControllerRecovery();handNeutral.fill(false);
         // Tracking loss: never continue the last object or instrument command.
         registrationEvidence=registrationObserver.step({tracked:false});contactEvidence=global.PulmoXRContactInterface.evaluate();hapticDryRun.stop('TRACKING_LOST');hapticEvidence=hapticLab.estimate();lastShaftAt=-Infinity;lastShaftSample=null;
@@ -2631,6 +2637,7 @@ function install(ctx){
       procedureMetrics.observe({timeMs:time,procedure:mode==='procedure',reference:getMeshMode()==='reference',tracking:viewerValid,segmentId:scope.segId,t:scope.t,positionMm:scope.pos.toArray().map(v=>v*getMmPerSceneUnit()),shaftState:shaftEvidence.state});
       if(time-lastPanelUpdate>440){lastPanelUpdate=time;paint()}
       let monitorCpuMs=0;
+      const beforeVideoState=monitorStatus;
       if(mode==='procedure'){
         const monitorStarted=performance.now(),beforeStatus=monitorStatus,
           beforeFrames=monitorFrames;
@@ -2645,7 +2652,7 @@ function install(ctx){
             station.set('video',recommended); // deterministic quality step
             const video=station.snapshot().capture;
             scopeTarget.setSize(video.width,video.height);
-            lastFeed=0;
+            liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;lastFeed=0;
             grabFeedback='VIDEO QUALITY ADAPTED / HIGH MEASURED CPU COST';
             paint();
           }
@@ -2654,15 +2661,17 @@ function install(ctx){
       // Native compositor gets only the original source render target.
       // The mesh remains visible until a real XR subimage copy succeeds.
       // Native copies raw source pixels; retain the processed mesh when optical response is selected.
+      const videoFresh=liveVideo.snapshot(time).fresh;
+      if(mode==='procedure'&&(time-videoChromeAt>=250||beforeVideoState!==monitorStatus)){videoChromeAt=time;paintMonitorChrome();}
       const useProcessedOptics=Boolean(opticalResponse&&opticsEnabled);
       monitorImage.material=useProcessedOptics?opticalResponse.material:rawMonitorMaterial;
-      const nativeVisible=mode==='procedure'&&monitorStatus==='live'&&xrPresentation==='vr'&&deviceLab.allowNativeDisplay({opticsActive:useProcessedOptics,radialEnabled,nativeOptIn:nativeLayersOptIn});
+      const nativeVisible=mode==='procedure'&&videoFresh&&monitorStatus==='live'&&xrPresentation==='vr'&&deviceLab.allowNativeDisplay({opticsActive:useProcessedOptics,radialEnabled,nativeOptIn:nativeLayersOptIn});
       const p=monitorImage.getWorldPosition(new THREE.Vector3());
       const q=monitorImage.getWorldQuaternion(new THREE.Quaternion());
       const nativeActive=nativeQuad?.update({renderer:rBro,frame,target:scopeTarget,
         space:rBro.xr.getReferenceSpace(),position:{x:p.x,y:p.y,z:p.z},
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
-      monitorImage.visible=mode==='procedure'&&monitorStatus==='live'&&!nativeActive;
+      monitorImage.visible=mode==='procedure'&&videoFresh&&monitorStatus==='live'&&!nativeActive;
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
       try{rBro.render(scene,vrCam)}
@@ -2742,7 +2751,7 @@ function install(ctx){
     quantitativeProcedure:procedureMetrics.snapshot(),
     originalSegments:SEGS.length,scopeBranch:scope.segId,clinicalMode:getClinMode(),
     scopeSteeringActive:Boolean(scopeSteering),
-    monitorSource:'same-renderer-offscreen',monitorStatus,monitorFrames,monitorError,
+    monitorSource:'same-renderer-offscreen',monitorStatus,monitorFrames,monitorError,sourceVideo:liveVideo.snapshot(videoClock),
     opticalDisplay:depthOpticsAvailable&&opticsEnabled?'PROCESSED_MESH':'RAW_SOURCE',
     monitorRetryFailures:monitorFailures,monitorRecoveries,
     videoBudget:monitorBudget.snapshot(),

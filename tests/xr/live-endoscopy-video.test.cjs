@@ -1,0 +1,4 @@
+const test=require("node:test"),assert=require("node:assert/strict"),v=require("../../experimental/xr/live-endoscopy-video.js");
+test("cadence follows source render deadline at 72 Hz",()=>{const x=v.create();let count=0;for(let i=0;i<72;i++){const t=i*1000/72;if(x.shouldRender(t,1000/30)){x.record(t);count++;}}assert.ok(count>=29&&count<=31);assert.ok(x.snapshot(990).sourceFps>28);});
+test("stale source is not live",()=>{const x=v.create();x.record(0);x.record(33);assert.equal(x.snapshot(50).fresh,true);assert.equal(x.snapshot(300).fresh,false);assert.equal(x.snapshot(300).sourceFps,null);x.reset();assert.equal(x.snapshot(301).fresh,false);});
+test("reset and long interruption do not burst render",()=>{const x=v.create();assert.equal(x.shouldRender(0,33),true);assert.equal(x.shouldRender(1000,33),true);assert.equal(x.shouldRender(1001,33),false);x.reset();assert.equal(x.shouldRender(1001,33),true);});

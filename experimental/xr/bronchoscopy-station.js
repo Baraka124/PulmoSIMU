@@ -22,9 +22,9 @@ const LAYOUTS=Object.freeze({
   label:'ENDOSCOPY FOCUS'})
 });
 const VIDEO=Object.freeze({
- balanced:Object.freeze({width:800,height:450,intervalMs:55,label:'BALANCED'}),
- detail:Object.freeze({width:1024,height:576,intervalMs:42,label:'DETAIL'}),
- economy:Object.freeze({width:640,height:360,intervalMs:90,label:'ECONOMY'})
+ balanced:Object.freeze({width:1280,height:720,intervalMs:1000/30,label:'HD'}),
+ detail:Object.freeze({width:1920,height:1080,intervalMs:1000/30,label:'FULL HD'}),
+ economy:Object.freeze({width:800,height:450,intervalMs:1000/24,label:'COMFORT'})
 });
 const OPTICS=Object.freeze({standard:100,wide:110,detail:88});
 const keys=Object.freeze({layout:['stacked','side','focus'],
