@@ -1,0 +1,7 @@
+const test=require("node:test"),assert=require("node:assert/strict"),m=require("../../experimental/xr/reference-motion.js");
+const curve={getLengths:()=>Array.from({length:129},(_,i)=>(i/128)**2),getPoint:t=>({x:t*t,y:0,z:0})};
+test("nonuniform curve parameter advances by physical length",()=>{const r=m.advance({curve,t:.5,deltaMm:10,mmPerUnit:100,radiusMm:2,field:()=>-.05,clearance:()=>true});assert.ok(Math.abs(r.t-Math.sqrt(.35))<.001);assert.ok(Math.abs(r.movedMm-10)<1e-8);});
+test("swept envelope catches an intervening restriction before the destination",()=>{const r=m.advance({curve,t:0,deltaMm:30,mmPerUnit:100,radiusMm:2,field:([x])=>x>.11&&x<.15?-.01:-.05,clearance:()=>true});assert.equal(r.blocked,true);assert.equal(r.reason,"REFERENCE_ENVELOPE_LIMIT");assert.ok(r.movedMm<=11.1);});
+test("withdrawal preserves remainder and shared endpoint",()=>{const r=m.withdraw({curve,t:.2,deltaMm:10,mmPerUnit:100});assert.equal(r.t,0);assert.ok(Math.abs(r.remainingMm-6)<.01);});
+test("orientation transition continuous and distance driven",()=>{assert.equal(m.blend(0,12),1);assert.equal(m.blend(6,12),.5);assert.equal(m.blend(12,12),0);assert.equal(m.blend(18,12),0);});
+test("diameter gate cannot be bypassed by clear union field",()=>{const r=m.advance({curve,t:.1,deltaMm:8,mmPerUnit:100,radiusMm:2,field:()=>-.1,clearance:()=>false});assert.equal(r.blocked,true);assert.equal(r.movedMm,0);});

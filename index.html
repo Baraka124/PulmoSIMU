@@ -26,7 +26,7 @@
 <script src="./experimental/anatomy/a4-source-gate.js?v=A4-CT-PROCEDURE-GATE"></script>
 <script src="./experimental/xr/spatial-target.js?v=XR12-ROUTER"></script>
 <script src="./experimental/xr/stage-presence.js?v=XR13-ARCHITECTURE"></script>
-<script src="./experimental/xr/junction-navigation.js?v=R2-JUNCTION"></script><script src="./experimental/xr/procedure-guide.js?v=XR14-SOURCE-GUIDE-XR21"></script>
+<script src="./experimental/xr/reference-motion.js?v=R2-MOTION"></script><script src="./experimental/xr/junction-navigation.js?v=R2-JUNCTION"></script><script src="./experimental/xr/procedure-guide.js?v=XR14-SOURCE-GUIDE-XR21"></script>
 <script src="./experimental/xr/airway-appearance.js?v=R2-SURFACE"></script><script src="./experimental/xr/unified-lumen.js?v=R2-SURFACE"></script>
 <script src="./experimental/xr/video-scope.js?v=Q03-CONNECTED"></script>
 <script src="./experimental/xr/elastic-rod.js?v=XR28"></script>
@@ -63,7 +63,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-SURFACE"></script>
+<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-MOTION"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -2593,7 +2593,7 @@ function renderOriginalEndoscopy(){
 // ==================== SCOPE STATE ====================
 const scope={segId:0,t:0.01,depth:0,roll:0,deflH:0,deflV:0,velocity:0,velocityDecay:0.96,
   pos:new THREE.Vector3(),dir:new THREE.Vector3(0,-1,0),
-  history:[{segId:0,t:0.01}],measuring:false,measurePt1:null,atBranch:false,_branchHold:null,
+  history:[{segId:0,t:0.01}],junctionPose:null,motionEvidence:null,measuring:false,measurePt1:null,atBranch:false,_branchHold:null,
   lastBiopsyPos:null,currentPathologyPos:null};
 const clinAnn=[];
 
@@ -2764,13 +2764,31 @@ function onResize(){
 }
 window.addEventListener('resize',onResize);
 
+// Distance-driven orientation transport, not a simulated distal bending force.
+function rawScopeBasis(){const curve=pathCurves[scope.segId];return window.PulmoXRVideoScope.poseBasis(THREE,curve.getTangent(Math.max(0,Math.min(1,scope.t))).normalize(),scope.roll,scope.deflH,scope.deflV,Math.min(80,Math.max(0,CFG.deflMax)));}
+function basisQuaternion(b){return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(),b.direction,b.up));}
+function referenceOpticalBasis(){
+ const b=rawScopeBasis(),j=scope.junctionPose;
+ if(!j||j.id!==scope.segId){scope.junctionPose=null;return b;}
+ const m=window.PulmoXRReferenceMotion,a=m.table(pathCurves[scope.segId],mmPerUnit),distance=Math.abs(m.arc(a,scope.t)-m.arc(a,j.start));
+ const weight=m.blend(distance,j.lengthMm);
+ if(weight<=0){scope.junctionPose=null;return b;}
+ const q=new THREE.Quaternion().slerp(j.offset,weight);
+ return {direction:b.direction.clone().applyQuaternion(q).normalize(),up:b.up.clone().applyQuaternion(q).normalize(),right:b.right.clone().applyQuaternion(q).normalize()};
+}
+function transportTo(id,t,before){
+ scope.segId=id;scope.t=t;scope.junctionPose=null;
+ const offset=basisQuaternion(before).multiply(basisQuaternion(rawScopeBasis()).invert()).normalize();
+ scope.junctionPose={id,start:t,offset,lengthMm:Math.min(12,pathCurves[id].getLength()*mmPerUnit*.7)};
+}
+function referenceEnvelope(){if(!lumenPieces)lumenPieces=window.PulmoXRUnifiedLumen.sourcePieces(SEGS,pathCurves);return p=>window.PulmoXRUnifiedLumen.fieldAt(lumenPieces,p);}
 function updateScope(){
   const seg=SEG_MAP[scope.segId];if(!seg)return;
   const curve=pathCurves[scope.segId];if(!curve)return;
-  const t=Math.max(0.001,Math.min(0.999,scope.t));
+  const t=Math.max(0,Math.min(1,scope.t));
   const pos=curve.getPoint(t),tang=curve.getTangent(t).normalize();
   // Optical forward axis and up-vector share the rolled distal steering frame.
-  const basis=window.PulmoXRVideoScope.poseBasis(THREE,tang,scope.roll,scope.deflH,scope.deflV,CFG.deflMax);
+  const basis=referenceOpticalBasis();
   const rolledUp=basis.up,deflDir=basis.direction;
   scope.pos.copy(pos);scope.dir.copy(tang);
   const frame=motionFactor!==1&&meshMode==='reference'?motionGrp:mGrp;
@@ -2829,12 +2847,34 @@ function checkProx(pos){
   }
 }
 
-function junctionChoices(){const basis=window.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return window.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:scopeDiamMm,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}
-function advance(dt){const seg=SEG_MAP[scope.segId];if(!seg||!Number.isFinite(dt)||dt<=0)return;if(scope.atBranch){scope.velocity=0;return;}const next=window.PulmoXRJunction.step(scope.t,dt*(1-getScopeResistance()*.65),!!seg.children?.length);if(window.PulmoXR08&&meshMode==='reference'){try{if(!window.PulmoXR08.assessLumenClearance({segment:seg,t:next.t,scopeDiameterMm:scopeDiamMm,mmPerSceneUnit:mmPerUnit}).canAdvance){scope.velocity=0;return;}}catch{scope.velocity=0;return;}}scope.t=next.t;updateScope();if(next.atBranch)showBranchSel();}
-function retract(dt){if(!Number.isFinite(dt)||dt<=0)return;scope.t-=dt;if(scope.t<=.005&&scope.history.length>1){const prev=scope.history.pop();scope.segId=prev.segId;scope.t=Math.max(.01,prev.t-.05);hideBranchSel();}scope.t=Math.max(.005,scope.t);if(scope.t<.999)hideBranchSel();updateScope();}
+function junctionChoices(){const basis=referenceOpticalBasis();return window.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:scopeDiamMm,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}
+function advance(dt){
+ const seg=SEG_MAP[scope.segId],curve=pathCurves[scope.segId];if(!seg||!curve||!Number.isFinite(dt)||dt<=0||scope.atBranch||meshMode!=="reference"){scope.velocity=0;return;}
+ try{
+  const r=window.PulmoXRReferenceMotion.advance({curve,t:scope.t,deltaMm:dt*curve.getLength()*mmPerUnit*(1-getScopeResistance()*.65),mmPerUnit,radiusMm:scopeDiamMm/2,field:referenceEnvelope(),clearance:t=>window.PulmoXR08.assessLumenClearance({segment:seg,t,scopeDiameterMm:scopeDiamMm,mmPerSceneUnit:mmPerUnit}).canAdvance});
+  scope.motionEvidence=r;scope.t=r.t;if(r.blocked)scope.velocity=0;updateScope();if(r.atEnd&&seg.children?.length)showBranchSel();
+ }catch(e){scope.velocity=0;scope.motionEvidence={blocked:true,reason:"REFERENCE_MOTION_UNAVAILABLE"};}
+}
+function retract(dt){
+ if(!Number.isFinite(dt)||dt<=0||meshMode!=="reference")return;
+ try{
+  const m=window.PulmoXRReferenceMotion,curve=pathCurves[scope.segId],mm=dt*curve.getLength()*mmPerUnit;
+  let r=m.withdraw({curve,t:scope.t,deltaMm:mm,mmPerUnit});scope.t=r.t;scope.motionEvidence=null;
+  if(scope.t<1)hideBranchSel(false);
+  // Consume the remaining withdrawal distance along the actual parent.
+  if(r.remainingMm>1e-8&&scope.t===0){
+   const parent=Object.values(SEG_MAP).find(s=>s.children?.includes(scope.segId));
+   if(parent){const before=referenceOpticalBasis();transportTo(parent.id,1,before);scope.history=scope.history.filter(h=>h.segId!==parent.id);hideBranchSel(false);
+    r=m.withdraw({curve:pathCurves[parent.id],t:1,deltaMm:r.remainingMm,mmPerUnit});scope.t=r.t;}
+  }
+  updateScope();
+ }catch(e){scope.velocity=0;scope.motionEvidence={blocked:true,reason:"REFERENCE_WITHDRAWAL_UNAVAILABLE"};}
+}
 function showBranchSel(){if(scope.atBranch)return;scope.atBranch=true;scope.velocity=0;const rows=junctionChoices();for(const [i,id] of ["bsl-l","bsl-r","bsl-third"].entries()){const e=document.getElementById(id),r=rows[i];if(!e)continue;e.hidden=!r;e.disabled=!r?.available;e.textContent=r?.label||"";e.title=r?.reason||"No source";}const e=document.getElementById("bsel-reason");if(e)e.textContent=rows.some(r=>r.available)?"Choose branch or retract":"Selected instrument exceeds branch clearance";document.getElementById("bsel")?.classList.add("show");showToast("Junction reached · select a source branch");}
-function hideBranchSel(){scope.atBranch=false;scope._branchHold=null;document.getElementById("bsel")?.classList.remove("show");}
-function enterBranch(i){if(!scope.atBranch||meshMode!=="reference")return false;const r=junctionChoices()[i];if(!r?.available){scope.velocity=0;showToast("Reference branch blocked · "+(r?.reason||"Unavailable"),"warn");return false;}scope.history.push({segId:scope.segId,t:1});scope.segId=r.id;scope.t=.001;scope.velocity=0;scope.deflH=0;scope.deflV=0;hideBranchSel();updateScope();showToast("Reference branch · "+r.label);return true;}
+function hideBranchSel(clearPose=true){scope.atBranch=false;scope._branchHold=null;if(clearPose)scope.junctionPose=null;document.getElementById("bsel")?.classList.remove("show");}
+function enterBranch(i){if(!scope.atBranch||meshMode!=="reference")return false;const r=junctionChoices()[i];if(!r?.available){scope.velocity=0;showToast("Reference branch blocked · "+(r?.reason||"Unavailable"),"warn");return false;}const child=pathCurves[r.id],parent=pathCurves[scope.segId];if(!child||parent.getPoint(1).distanceTo(child.getPoint(0))*mmPerUnit>.05){scope.velocity=0;showToast("Source endpoints do not match","warn");return false;}
+ const opticalBefore=referenceOpticalBasis();
+ scope.history.push({segId:scope.segId,t:1});scope.velocity=0;hideBranchSel();transportTo(r.id,0,opticalBefore);scope.motionEvidence=null;updateScope();showToast("Reference branch · "+r.label);return true;}
 for(const [i,id] of ["bsl-l","bsl-r","bsl-third"].entries())document.getElementById(id)?.addEventListener("click",()=>enterBranch(i));
 const raycaster=new THREE.Raycaster();
 document.getElementById('c-ext')?.addEventListener('click',e=>{
@@ -4121,7 +4161,8 @@ const xrProcedural=window.PulmoImmersiveXR?.install({
   setReferenceMotion,
   getReferenceMotionFactor:()=>motionFactor,
   getReferenceMotionFrame:()=>motionFactor!==1&&meshMode==='reference'?motionGrp:mGrp,
-  getLumenField:()=>{ensureUnifiedLumen();return lumenPieces?(point=>window.PulmoXRUnifiedLumen.fieldAt(lumenPieces,point)):null;},
+  getLumenField:()=>referenceEnvelope(),
+  getOpticalBasis:()=>referenceOpticalBasis(),
   getReferenceLobes:()=>[
     {id:'RUL',name:'Right upper lobe',mesh:rUpperL,offset:[.32,.38,0]},
     {id:'RML',name:'Right middle lobe',mesh:rMidL,offset:[.45,.02,.22]},
