@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements-reconstruction.txt
+!requirements-registration.txt
+!server.py
+!pipeline.py
+!synthetic.py
+!hosted_runtime.py
+!experimental/
+!experimental/anatomy/
+!experimental/anatomy/*.py
