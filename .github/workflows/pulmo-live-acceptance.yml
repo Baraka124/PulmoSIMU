@@ -1,0 +1,20 @@
+name: PulmoSIMU live deployment acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/hosted/live_acceptance.py'
+      - '.github/workflows/pulmo-live-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  public-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check canonical frontend, backend, CORS and access gates
+        run: python3 tests/hosted/live_acceptance.py
