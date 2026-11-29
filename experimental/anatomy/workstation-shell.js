@@ -130,8 +130,8 @@ $('physiology-clear').addEventListener('click',clearPhysiology);
 $('physiology-wave-select').addEventListener('change',drawPhysiology);
 $('physiology-surface').addEventListener('change',showPhysiology);
 $('physiology-deformation').addEventListener('input',showPhysiology);
-$('physiology-files').addEventListener('change',async()=>{
- const files=[...$('physiology-files').files],record=window.PulmoLocalCaseStatus?.();
+async function importPhysiology(files){
+ const record=window.PulmoLocalCaseStatus?.();
  clearPhysiology();const token=physiologyLoad;
  try{
   if(!record||files.length!==2)throw Error('Select the two result JSON files for the active case');
@@ -154,13 +154,53 @@ $('physiology-files').addEventListener('change',async()=>{
    if(view.fields.kind==='solid_surface'){$('physiology-solid').hidden=false;$('physiology-stress-range').textContent='Boundary stress: 0 – '+Math.max(...view.fields.face_von_mises_Pa).toPrecision(4)+' Pa (blue → red)';}
   }
  }catch(e){if(token===physiologyLoad){clearPhysiology();$('physiology-status').textContent='Result rejected: '+e.message;}}
+ }
+$('physiology-files').addEventListener('change',()=>importPhysiology([...$('physiology-files').files]));
+let executionSession=null,sessionToken=0;
+const hashFile=async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+function clearExecutionSession(){
+ sessionToken++;executionSession=null;$('session-folder').value='';$('session-experiment').replaceChildren();$('session-experiment').disabled=true;$('session-open-result').disabled=true;
+ $('session-status').textContent='No execution session connected';
+}
+$('session-folder').addEventListener('change',async()=>{
+ const files=[...$('session-folder').files];clearExecutionSession();clearPhysiology();const token=sessionToken;
+ try{
+  if(!files.length||files.length>20000)throw Error('Select one bounded case session directory');
+  const map=new Map(),prefix=files[0].webkitRelativePath.split('/')[0]+'/';
+  for(const f of files){if(!f.webkitRelativePath.startsWith(prefix))throw Error('Mixed directories');const path=f.webkitRelativePath.slice(prefix.length);if(map.has(path))throw Error('Duplicate session path');map.set(path,f);}
+  const get=(path,max)=>{const f=map.get(path);if(!f||f.size>max)throw Error('Missing or oversized '+path);return f;};
+  const rf=get('session-report.json',1048576),sf=get('session.json',8*1048576),report=JSON.parse(await rf.text()),meta=JSON.parse(await sf.text()),record=window.PulmoLocalCaseStatus();
+  if(!record||report.schema!=='pulmo.case-session-report/1'||meta.schema!=='pulmo.case-execution-session/1'||report.source_sha256!==record.source_sha256||report.registry_sha256!==record.assets['integrated-case.json'].sha256||meta.source_sha256!==report.source_sha256||meta.registry_sha256!==report.registry_sha256||report.session_sha256!==await hashFile(sf)||report.clinical_navigation_allowed!==false||report.solver_ready!==false)throw Error('Session source or identity mismatch');
+  if(!Array.isArray(report.experiments)||report.experiments.length>256)throw Error('Invalid experiment registry');
+  const entries=[];
+  for(const job of report.experiments){
+   if(!/^[a-z][a-z0-9_-]{0,63}$/.test(job.id)||entries.some(e=>e.id===job.id)||job.state!=='COMPLETED')throw Error('Invalid experiment record');
+   const base='experiments/'+job.id+'/',receipt=get(base+'receipt.json',4*1048576);
+   if(await hashFile(receipt)!==job.receipt_sha256)throw Error('Experiment receipt mismatch');
+   const r=JSON.parse(await receipt.text());
+   if(r.schema!=='pulmo.case-session-experiment/1'||r.session_sha256!==report.session_sha256||r.execution_key!==job.execution_key||r.mode!==job.mode)throw Error('Experiment identity mismatch');
+   let pair=null;
+   if(job.view_available){
+    pair=['case-physiology.json','case-physiology-view.json'].map(n=>get(base+'package/'+n,20*1048576));
+    for(const f of pair)if(r.assets[f.name]?.bytes!==f.size||r.assets[f.name]?.sha256!==await hashFile(f))throw Error('Experiment view asset mismatch');
+   }
+   entries.push({...job,pair});
+  }
+  if(token!==sessionToken)return;
+  executionSession={report,entries};$('session-status').textContent=report.protocol+' · '+report.state.toLowerCase().replaceAll('_',' ')+' · '+entries.length+' verified receipts';
+  for(const e of entries){const o=document.createElement('option');o.value=e.id;o.textContent=e.id+' · '+e.mode+(e.pair?'':' (numerical package only)');$('session-experiment').append(o);}
+  $('session-experiment').disabled=!entries.length;updateSessionOpen();
+ }catch(e){if(token===sessionToken)$('session-status').textContent='Session rejected: '+e.message;}
 });
+function updateSessionOpen(){$('session-open-result').disabled=!executionSession?.entries.find(e=>e.id===$('session-experiment').value)?.pair;}
+$('session-experiment').addEventListener('change',updateSessionOpen);
+$('session-open-result').addEventListener('click',()=>{const entry=executionSession?.entries.find(e=>e.id===$('session-experiment').value);if(entry?.pair)importPhysiology(entry.pair);});
 function refreshObjects(){
  const record=window.PulmoLocalCaseStatus?.();
  const assets=record?.assets||null;
  const key=assets?JSON.stringify(assets):null;
  if(key===displayedAssets){syncObjectVisibility();return;}
- displayedAssets=key;clearPhysiology();$('physiology-files').disabled=!assets;refreshFlow();maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
+ displayedAssets=key;clearPhysiology();clearExecutionSession();$('session-folder').disabled=!assets;$('physiology-files').disabled=!assets;refreshFlow();maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  const q=record?.quality?.quantitative_ct,section=$('case-quantitative'),metrics=$('case-quantitative-metrics');section.hidden=!q;metrics.replaceChildren();
  if(q){const fmt=(v,unit='')=>v===null||!Number.isFinite(v)?'—':v.toFixed(1)+unit;const add=(name,value)=>{const row=document.createElement('div');row.className='case-object-row';const spacer=document.createElement('i'),label=document.createElement('span'),val=document.createElement('small');label.textContent=name;val.textContent=value;row.append(spacer,label,val);metrics.append(row);};
