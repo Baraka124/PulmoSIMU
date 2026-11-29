@@ -107,12 +107,60 @@ $('local-flow-run').addEventListener('click',()=>{
  }catch(e){resetFlowResult();$('local-flow-result').textContent='Experiment rejected: '+e.message;}
 });
 $('local-flow-export').addEventListener('click',()=>{if(!flowResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(flowResult,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_airflow_'+flowResult.source_sha256.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+let physiologyView=null,physiologyLoad=0;
+function clearPhysiology(){
+ physiologyLoad++;physiologyView=null;$('physiology-files').value='';
+ $('physiology-waveform').hidden=true;$('physiology-solid').hidden=true;$('physiology-surface').checked=false;$('physiology-clear').disabled=true;
+ $('physiology-summary').replaceChildren();$('physiology-status').textContent='No source-bound experiment loaded';window.PulmoShowPhysiologySurface?.(null,0);
+}
+function drawPhysiology(){
+ const v=physiologyView;if(!v||v.fields.kind!=='waveform')return;
+ const f=v.fields,t=f.times_s,y=f[$('physiology-wave-select').value],svg=$('physiology-chart'),ns='http://www.w3.org/2000/svg';
+ svg.replaceChildren();const lo=Math.min(...y),hi=Math.max(...y),range=hi-lo||1,dt=t.at(-1)-t[0];
+ const add=(tag,attrs,txt)=>{const el=document.createElementNS(ns,tag);for(const [k,x] of Object.entries(attrs))el.setAttribute(k,String(x));if(txt!==undefined)el.textContent=txt;svg.append(el);};
+ for(const yy of [20,65,110])add('line',{x1:49,x2:253,y1:yy,y2:yy,stroke:'#3c414a','stroke-width':.7});
+ add('polyline',{points:t.map((x,i)=>(49+204*(x-t[0])/dt)+','+(110-90*(hi===lo?.5:(y[i]-lo)/range))).join(' '),fill:'none',stroke:'#96b8cf','stroke-width':1.6});
+ add('text',{x:2,y:22,fill:'currentColor','font-size':9},hi.toExponential(2));add('text',{x:2,y:112,fill:'currentColor','font-size':9},lo.toExponential(2));
+ add('text',{x:49,y:128,fill:'currentColor','font-size':10},'0 s');add('text',{x:253,y:128,fill:'currentColor','font-size':10,'text-anchor':'end'},t.at(-1).toPrecision(3)+' s');
+}
+function showPhysiology(){
+ const v=physiologyView;window.PulmoShowPhysiologySurface?.(v&&$('physiology-surface').checked?v:null,Number($('physiology-deformation').value));
+}
+$('physiology-clear').addEventListener('click',clearPhysiology);
+$('physiology-wave-select').addEventListener('change',drawPhysiology);
+$('physiology-surface').addEventListener('change',showPhysiology);
+$('physiology-deformation').addEventListener('input',showPhysiology);
+$('physiology-files').addEventListener('change',async()=>{
+ const files=[...$('physiology-files').files],record=window.PulmoLocalCaseStatus?.();
+ clearPhysiology();const token=physiologyLoad;
+ try{
+  if(!record||files.length!==2)throw Error('Select the two result JSON files for the active case');
+  const mf=files.find(f=>f.name==='case-physiology.json'),vf=files.find(f=>f.name==='case-physiology-view.json');
+  if(!mf||!vf||mf.size>262144||vf.size>20*1024*1024)throw Error('Unexpected file names or size');
+  const bytes=await vf.arrayBuffer(),manifest=JSON.parse(await mf.text()),view=JSON.parse(new TextDecoder().decode(bytes));
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(token!==physiologyLoad)return;
+  physiologyView=window.PulmoPhysiologyView.validate(view,manifest,window.PulmoLocalCaseStatus(),hash,bytes.byteLength);
+  $('physiology-status').textContent='Imported '+view.mode+' · matching source and view digest';
+  $('physiology-clear').disabled=false;
+  const list=$('physiology-summary'),add=(name,value)=>{const row=document.createElement('div');row.className='case-object-row';const label=document.createElement('span'),val=document.createElement('small');label.textContent=name;val.textContent=value;row.append(document.createElement('i'),label,val);list.append(row);};
+  if(view.mode==='haemodynamics'){
+   add('Mean inlet pressure',view.quality.mean_inlet_pressure_Pa.toPrecision(4)+' Pa');
+   add('Mean inlet flow',(view.quality.mean_inlet_flow_m3_s*60000).toPrecision(4)+' L/min');
+   add('Volume residual',view.quality.max_step_global_volume_residual_m3.toExponential(2)+' m³');
+   $('physiology-waveform').hidden=false;drawPhysiology();
+  }else{
+   const f=view.fields.summary;add('Peak displacement',f.peak_displacement_mm.toPrecision(4)+' mm');add('Peak von Mises',f.peak_von_mises_Pa.toPrecision(4)+' Pa');add('Minimum determinant J',f.minimum_J.toPrecision(4));add('Maximum determinant J',f.maximum_J.toPrecision(4));
+   if(view.fields.kind==='solid_surface'){$('physiology-solid').hidden=false;$('physiology-stress-range').textContent='Boundary stress: 0 – '+Math.max(...view.fields.face_von_mises_Pa).toPrecision(4)+' Pa (blue → red)';}
+  }
+ }catch(e){if(token===physiologyLoad){clearPhysiology();$('physiology-status').textContent='Result rejected: '+e.message;}}
+});
 function refreshObjects(){
  const record=window.PulmoLocalCaseStatus?.();
  const assets=record?.assets||null;
  const key=assets?JSON.stringify(assets):null;
  if(key===displayedAssets){syncObjectVisibility();return;}
- displayedAssets=key;refreshFlow();maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
+ displayedAssets=key;clearPhysiology();$('physiology-files').disabled=!assets;refreshFlow();maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  const q=record?.quality?.quantitative_ct,section=$('case-quantitative'),metrics=$('case-quantitative-metrics');section.hidden=!q;metrics.replaceChildren();
  if(q){const fmt=(v,unit='')=>v===null||!Number.isFinite(v)?'—':v.toFixed(1)+unit;const add=(name,value)=>{const row=document.createElement('div');row.className='case-object-row';const spacer=document.createElement('i'),label=document.createElement('span'),val=document.createElement('small');label.textContent=name;val.textContent=value;row.append(spacer,label,val);metrics.append(row);};
