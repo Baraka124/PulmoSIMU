@@ -12,6 +12,7 @@ import hosted_cases as cases
 import hosted_workflow as workflow
 import hosted_anatomy_runner as anatomy
 import hosted_experiments as experiments
+import hosted_model
 
 @asynccontextmanager
 async def lifespan(app):
@@ -24,6 +25,9 @@ async def lifespan(app):
         raise RuntimeError("Dedicated case storage readiness failed")
     app.state.runtime=runtime
     app.state.storage=storage
+    model=await asyncio.to_thread(hosted_model.readiness)
+    app.state.model=model
+    print("PulmoSIMU model: "+model["state"],flush=True)
     print("PulmoSIMU storage: "+storage["state"],flush=True)
     stop=asyncio.Event()
     task=asyncio.create_task(workflow.loop(stop))
@@ -63,7 +67,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 async def root(request: Request):
     return {"service":"PulmoSIMU Computational Service","version":"2.4",
         "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-02",
-        "storage":request.app.state.storage,
+        "storage":request.app.state.storage,"model":request.app.state.model,
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
         "anatomy_configured":anatomy.enabled(),

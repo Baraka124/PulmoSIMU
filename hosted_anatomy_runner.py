@@ -10,6 +10,7 @@ import subprocess
 import sys
 from fastapi import HTTPException
 import hosted_cases as cases
+import hosted_model
 
 VERSION="2.13.0"
 TASK="lung_vessels"
@@ -31,6 +32,8 @@ def provider():
         home=Path(os.environ["PULMO_MODEL_HOME"])
         cli=python.parent/"TotalSegmentator"
         if not python.is_absolute() or not home.is_absolute() or not python.is_file() or not os.access(python,os.X_OK) or not cli.is_file() or not os.access(cli,os.X_OK) or not home.is_dir():
+            return None
+        if python!=hosted_model.PYTHON or home!=hosted_model.WEIGHTS or not hosted_model.readiness()["ready"]:
             return None
         if os.getenv("PULMO_MODEL_OFFLINE_ATTESTED")!="1":
             return None
@@ -64,7 +67,7 @@ def approval(case,expected):
         return current
     return w.transition(case,"ANATOMY_QUEUED",source_sha256=receipt["source"]["sha256"],
         normalized=info,anatomy_request={"normalized_sha256":expected,"provider":"TotalSegmentator",
-        "version":VERSION,"task":TASK,"scope":"airway_lumen","review":"RESEARCH_PROCESSING_AUTHORIZED"})
+        "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lumen","review":"RESEARCH_PROCESSING_AUTHORIZED"})
 
 def run_group(args,env,cwd,timeout):
     with subprocess.Popen(args,cwd=cwd,env=env,start_new_session=True,stdin=subprocess.DEVNULL,
@@ -136,14 +139,18 @@ def run_case(case):
         work.mkdir(mode=0o700)
         w.transition(case,"ANATOMY_RUNNING",**keep)
         python,cli,home=p
+        if request.get("model_manifest_sha256")!=hosted_model.readiness()["manifest_sha256"]:
+            raise ValueError("Model identity changed")
+        job_home=work/"model-config"
+        job_home.mkdir(mode=0o700)
+        (job_home/"nnunet").symlink_to(home/"nnunet",target_is_directory=True)
+        (job_home/"config.json").write_text(json.dumps({"send_usage_stats":False,"statistics_disclaimer_shown":True,"prediction_counter":0,"totalseg_id":"local-research"}))
         env={"PATH":str(python.parent)+":"+os.defpath,"HOME":str(work),"TMPDIR":str(work),
-             "TOTALSEG_HOME_DIR":str(home),"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
+             "TOTALSEG_HOME_DIR":str(job_home),"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
              "MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1","PYTHONUNBUFFERED":"1"}
         ct=case/"normalized"/"source.nii"
         # Verify provider version in its own environment. No model installation during requests.
-        code="import importlib.metadata as m,os,sys; assert m.version('TotalSegmentator')=='2.13.0'; os.execv(sys.argv[1],sys.argv[1:])"
-        run_group([str(python),"-c",code,str(cli),"-i",str(ct),"-o",str(work/"inference"),
-                   "-ta",TASK,"--device","cpu"],env,work,INFERENCE_TIMEOUT)
+        run_group([str(python),"/app/model_infer.py",str(ct),str(work/"inference")],env,work,INFERENCE_TIMEOUT)
         mask=work/"inference"/"lung_airways.nii.gz"
         if not mask.is_file() or mask.is_symlink() or not 0<mask.stat().st_size<=512*1024**2:
             raise ValueError("Airway prediction unavailable")

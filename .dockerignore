@@ -27,3 +27,7 @@
 !test_hosted_experiments.py
 
 !hosted_storage.py
+
+!model_provision.py
+!hosted_model.py
+!model_infer.py
