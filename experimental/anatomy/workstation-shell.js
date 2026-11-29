@@ -67,6 +67,8 @@ let flowSource=null,flowResult=null;
 const flowFields=['local-flow-inlet','local-flow-outlet','local-flow-mu','local-flow-rho'];
 function resetFlowResult(){flowResult=null;$('local-flow-export').disabled=true;$('local-flow-result').textContent='';$('local-flow-results').replaceChildren();}
 function selectedFlowBranches(){return [...$('local-flow-branches').querySelectorAll('input:checked')].map(e=>Number(e.value));}
+function showFlowPaths(){window.PulmoShowLocalBranchPaths?.(flowSource?.source_sha256,$('local-flow-paths').checked?selectedFlowBranches():[]);}
+$('local-flow-paths').addEventListener('change',showFlowPaths);
 function updateFlowSelection(){
  resetFlowResult();$('local-flow-attest').checked=false;
  const root=$('local-flow-root'),old=root.value,degree=new Map(),ids=selectedFlowBranches();
@@ -74,7 +76,7 @@ function updateFlowSelection(){
  root.replaceChildren();const none=document.createElement('option');none.value='';none.textContent='Choose terminal';root.append(none);
  for(const [id,n] of degree)if(n===1){const o=document.createElement('option');o.value=String(id);o.textContent='Node '+id;root.append(o);}
  root.value=[...root.options].some(o=>o.value===old)?old:'';root.disabled=!ids.length;
- updateFlowRun();
+ showFlowPaths();updateFlowRun();
 }
 function updateFlowRun(){resetFlowResult();$('local-flow-run').disabled=!flowSource||!selectedFlowBranches().length||!$('local-flow-root').value||!$('local-flow-attest').checked||flowFields.some(id=>$(id).value.trim()===''||!Number.isFinite(Number($(id).value)));}
 function refreshFlow(){
