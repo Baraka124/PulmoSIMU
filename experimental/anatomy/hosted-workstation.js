@@ -1,6 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
+const surface=PulmoHostedSurface.create($("surface"),$("surface-caption"));
 let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,yaw=.55,pitch=.2,drag=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const status=t=>{$("notice").textContent=t;};
@@ -8,6 +9,8 @@ const uuid=/^[0-9a-f-]{36}$/;
 function controls(){
  const signed=client.valid(),wf=record?.workflow;
  $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
+ $("show-surface").disabled=!signed||busy||!assets.some(a=>a.name==="airway-surface/airway.glb");
+ $("reconstruction-status").textContent=wf?.state==="ANATOMY_RUNNING"?(wf.progress_stage==="GEOMETRY"?"Reconstructing geometry":"CPU airway inference running"):wf?.state==="ANATOMY_FAILED"?"Reconstruction failed · "+(wf.reason||"Unknown reason"):wf?.state==="ANATOMY_WAITING_STORAGE"?"Waiting for workspace capacity":wf?.state==="ANATOMY_QUEUED"?"Reconstruction queued":wf?.state==="ANATOMY_REVIEW_PENDING"?"Derived anatomy ready for review":wf?.normalized?"Normalized volume ready · "+(caps?.anatomy_configured?"Reconstruction available":"Reconstruction unavailable"):"Awaiting normalized input";
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
  $("login").disabled=!client.configured||!caps?.ready||!caps?.research_intake_configured||busy;
  $("login").title=$("login").disabled?"Waiting for research access and runtime readiness":"Sign in to your research account";
@@ -16,7 +19,7 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;$("result").replaceChildren();draw();}
+function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;$("result").replaceChildren();draw();}
 function clearCase(){selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
@@ -27,7 +30,7 @@ async function action(fn){
 }
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
+ for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
 }
 function stages(state){
  const n=state==="ANATOMY_REVIEW_PENDING"?3:state?.startsWith("ANATOMY_")?2:state==="NORMALIZED_REVIEW_PENDING"?1:state==="NORMALIZING"?1:0;
@@ -70,7 +73,7 @@ function inspect(asset,data){
  const host=$("result");host.replaceChildren();
  if(asset.name.endsWith("branch-graph.json")){
   if(data.schema!=="pulmo.anatomical-branch-graph/1"||!Array.isArray(data.nodes_ras_mm)||data.nodes_ras_mm.length>100000||!data.nodes_ras_mm.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Array.isArray(data.branches)||!Array.isArray(data.edges)||data.edges.length>300000||!data.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(i=>Number.isInteger(i)&&i>=0&&i<data.nodes_ras_mm.length)))throw Error("Invalid branch graph");
-  graph=data;draw();host.append(el("p","Verified graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
+  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;draw();host.append(el("p","Verified graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
  }
  if(asset.name==="steady-flow.json"){
   if(data.schema!=="pulmo.steady-network/1"||!Array.isArray(data.edges)||data.edges.length>100000)throw Error("Invalid flow result");
@@ -94,7 +97,18 @@ $("graph").addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-dr
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").addEventListener(ev,()=>drag=null);
 $("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
-$("refresh").addEventListener("click",refresh);
+$("refresh").addEventListener("click",()=>{checkConnection();refresh();});
+$("show-surface").addEventListener("click",()=>action(async run=>{
+ const a=assets.find(a=>a.name==="airway-surface/airway.glb"&&a.group==="anatomy");if(!a)throw Error("Verified surface unavailable");
+ status("Loading verified anatomical surface…");
+ const bytes=await client.asset(selected,a);if(run!==epoch)return;
+ $("surface-pane").hidden=false;$("graph-pane").hidden=true;
+ try{const m=surface.load(bytes);$("result").replaceChildren(el("p","Source-derived airway surface · "+m.vertices.toLocaleString()+" vertices · "+m.triangles.toLocaleString()+" triangles"));status("Drag to orbit; scroll or use zoom controls.");}
+ catch(e){$("surface-pane").hidden=true;$("graph-pane").hidden=false;throw e;}
+}));
+$("surface-home").addEventListener("click",surface.home);
+$("surface-in").addEventListener("click",()=>surface.scale(1.2));
+$("surface-out").addEventListener("click",()=>surface.scale(1/1.2));
 $("inspect-ct").addEventListener("click",()=>action(async run=>{
  const digest=record?.workflow?.normalized?.sha256;
  const data=await client.preview(selected,digest);
@@ -124,11 +138,11 @@ let checking=false;
 async function checkConnection(){
  if(!client.configured||checking||busy)return;
  checking=true;
- try{const v=await client.capabilities();if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();
+ try{const v=await client.capabilities();if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");if(!client.valid())status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();
  }catch{if(!client.valid()){caps=null;status("Hosted service unavailable. Retrying automatically; local anatomy remains available.");controls();}}
  finally{checking=false;}
 }
 $("retry-connection").addEventListener("click",checkConnection);
-if(client.configured){checkConnection();setInterval(()=>{if(!client.valid()&&!document.hidden)checkConnection();},10000);}
+if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
