@@ -19,12 +19,12 @@ function section(volume,mask,center,tangent,radius,step){
  }
  const base={center_RAS_mm:center,normal_RAS:n,step_mm:step,radius_mm:radius};
  if(!hit[k+w*k])return {...base,status:'CENTER_NOT_FOREGROUND',area_mm2:null};
- const queue=[k+w*k];hit[queue[0]]=0;let perimeter=0,truncated=false;
+ const queue=[k+w*k];hit[queue[0]]=2;let perimeter=0,truncated=false;
  for(let head=0;head<queue.length;head++){
   const p=queue[head],x=p%w,y=Math.floor(p/w);
   for(const q of [x? p-1:-1,x<w-1?p+1:-1,y?p-w:-1,y<w-1?p+w:-1]){
    if(q<0||!disk[q]||!valid[q]){truncated=true;continue;}
-   if(hit[q]===1){hit[q]=2;queue.push(q);}else if(hit[q]===0&&q!==queue[0])perimeter+=step;
+   if(hit[q]===1){hit[q]=2;queue.push(q);}else if(hit[q]===0)perimeter+=step;
   }
  }
  if(truncated||queue.length<4)return {...base,status:truncated?'TRUNCATED':'UNDERRESOLVED',area_mm2:null};
@@ -39,7 +39,7 @@ function build(volume,airway){
  assert(nodes.length<=20024&&edges.length===nodes.length-1,'Expected bounded connected axial overlap tree');
  const children=nodes.map(()=>[]),parent=new Int32Array(nodes.length).fill(-1);
  nodes.forEach((n,i)=>assert(n.id===i&&n.centroid_RAS_mm.length===3&&n.centroid_RAS_mm.every(Number.isFinite),'Invalid airway node'));
- for(const e of edges){assert(e.source>=0&&e.target<nodes.length&&e.source<e.target&&parent[e.target]===-1,'Invalid overlap edge');children[e.source].push(e.target);parent[e.target]=e.source;}
+ for(const e of edges){assert(Number.isInteger(e.source)&&Number.isInteger(e.target)&&e.source>=0&&e.target<nodes.length&&e.source<e.target&&parent[e.target]===-1,'Invalid overlap edge');children[e.source].push(e.target);parent[e.target]=e.source;}
  assert(parent[0]===-1&&parent.slice(1).every(x=>x>=0),'Disconnected overlap graph');
  const h=[0,1,2].map(i=>Math.hypot(...volume.affine.slice(0,3).map(r=>r[i]))),step=Math.max(.25,Math.min(.75,Math.min(...h)/2));
  const endpoints=nodes.filter((n,i)=>i===0||children[i].length!==1);
