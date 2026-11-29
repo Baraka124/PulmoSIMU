@@ -40,3 +40,6 @@
 !test_hosted_release.py
 
 !hosted_regions.py
+
+!hosted_coupled.py
+!test_hosted_coupled.py

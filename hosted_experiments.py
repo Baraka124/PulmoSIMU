@@ -19,6 +19,11 @@ MODES={"steady_airway":("branches","branch-analysis.json","flow-experiment.json"
 MODES.update({"transient_fem":("domain","domain.json","transient-fem-experiment.json","pulmo.transient-fem-experiment/1","domain_manifest_sha256"),
     "arterial_haemodynamics":("regions/artery/branches","branch-analysis.json","haemodynamic-experiment.json","pulmo.haemodynamic-experiment/1","branch_manifest_sha256"),
     "venous_haemodynamics":("regions/vein/branches","branch-analysis.json","haemodynamic-experiment.json","pulmo.haemodynamic-experiment/1","branch_manifest_sha256")})
+MODES.update({"prepare_wall_domains":("","anatomy-receipt.json","coupled-preparation.json","pulmo.hosted-coupled-preparation/1","anatomy_receipt_sha256"),
+    "linear_solid":("","coupled-preparation.json","elastic-experiment.json","pulmo.linear-solid-experiment/1","preparation_sha256"),
+    "hyperelastic_solid":("","coupled-preparation.json","hyperelastic-experiment.json","pulmo.hyperelastic-solid-experiment/1","preparation_sha256"),
+    "coupled_fsi":("","coupled-preparation.json","fsi-experiment.json","pulmo.quasistatic-fsi/1","preparation_sha256")})
+MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi"}
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
 MAX_EXPERIMENTS=12
@@ -94,12 +99,17 @@ def check_file(root,rel,meta):
 
 def result_inventory(folder):
     result={}
-    for p in sorted(folder.iterdir()):
-        if p.is_symlink() or not p.is_file():
+    for p in sorted(folder.rglob("*")):
+        rel=p.relative_to(folder).as_posix()
+        if p.is_symlink() or len(p.relative_to(folder).parts)>2:
             raise ValueError("Unexpected result entry")
-        if p.name!="publication.json":
-            result[p.name]={"bytes":p.stat().st_size,"sha256":w().sha(p)}
-    if not result or len(result)>16 or sum(v["bytes"] for v in result.values())>RESERVE:
+        if p.is_dir():
+            if rel not in ("fluid","solid","source"): raise ValueError("Unexpected result directory")
+            continue
+        if not p.is_file(): raise ValueError("Unexpected result entry")
+        if rel!="publication.json":
+            result[rel]={"bytes":p.stat().st_size,"sha256":w().sha(p)}
+    if not result or len(result)>32 or sum(v["bytes"] for v in result.values())>RESERVE:
         raise ValueError("Result budget exceeded")
     return result
 
@@ -122,6 +132,19 @@ def verify_result(job,folder=None):
 
 def parent_for(case,mode,parent_id,summary):
     sub,index,_,_,_=MODES[mode]
+    if mode=="prepare_wall_domains":
+        if parent_id is not None: cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
+        if "regions/airway-wall/mask.nii.gz" not in summary["assets"]: cases.fail(409,"WALL_CANDIDATE_UNAVAILABLE")
+        parent=case/"anatomy"
+        return parent,w().sha(parent/"anatomy-receipt.json")
+    if mode in MECHANICS:
+        parent=job_dir(case,parent_id)
+        if request_of(parent)["mode"]!="prepare_wall_domains" or job_status(parent)["state"]!="RESULT_REVIEW_PENDING":
+            cases.fail(409,"REVIEWED_PREPARATION_REQUIRED")
+        pub=verify_result(parent)
+        if request_of(parent)["anatomy_receipt_sha256"]!=w().sha(case/"anatomy"/"anatomy-receipt.json"):
+            cases.fail(409,"ANATOMY_CHANGED")
+        return parent/"result",pub["assets"][index]["sha256"]
     if mode=="transient_airway":
         parent=job_dir(case,parent_id)
         if request_of(parent)["mode"]!="steady_airway" or job_status(parent)["state"]!="RESULT_REVIEW_PENDING":
@@ -225,8 +248,11 @@ def run_job(case,job):
         flow.atomic(package/"publication.json",{"schema":"pulmo.hosted-publication/1",
             "experiment_id":job.name,"request":req,"assets":result_inventory(package)})
         verify_result(job,package)
+        for p in package.rglob("*"):
+            if p.is_file():
+                with p.open("rb") as stream: os.fsync(stream.fileno())
         for p in package.iterdir():
-            with p.open("rb") as stream: os.fsync(stream.fileno())
+            if p.is_dir(): cases.syncdir(p)
         cases.syncdir(package)
         package.rename(dest)
         cases.syncdir(job)
@@ -247,6 +273,8 @@ def catalogue(case):
     def add(group,root,rel,meta):
         asset_id=digest({"group":group,"path":rel,"sha256":meta["sha256"]})
         assets[asset_id]=({"asset_id":asset_id,"group":group,"name":rel,**meta},root,rel)
+    receipt=case/"anatomy"/"anatomy-receipt.json"
+    add("anatomy",case/"anatomy","anatomy-receipt.json",{"bytes":receipt.stat().st_size,"sha256":w().sha(receipt)})
     for rel,meta in summary["assets"].items():
         if rel in ANATOMY_ASSETS or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
             add("anatomy",case/"anatomy",rel,meta)

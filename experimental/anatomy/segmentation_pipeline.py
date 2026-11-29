@@ -13,7 +13,7 @@ from scipy import ndimage
 from skimage.morphology import skeletonize
 
 KINDS = ("airway_lumen", "RUL", "RML", "RLL", "LUL", "LLL",
-         "pulmonary_artery", "pulmonary_vein", "lung")
+         "pulmonary_artery", "pulmonary_vein", "lung", "airway_wall_candidate")
 
 def sha(path):
     with Path(path).open("rb") as stream:

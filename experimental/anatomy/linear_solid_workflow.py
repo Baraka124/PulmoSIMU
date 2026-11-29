@@ -18,7 +18,7 @@ def run(parent,output,config):
     index=checked_file(root,"domain.json")
     if index.stat().st_size>262144:raise ValueError("Domain manifest too large")
     ih=file_hash(index);meta=json.loads(index.read_text())
-    if meta.get("schema")!="pulmo.numerical-domain/1" or meta.get("structure") not in ("lung","RUL","RML","RLL","LUL","LLL") or meta.get("coordinate_units")!="mm":
+    if meta.get("schema")!="pulmo.numerical-domain/1" or meta.get("structure") not in ("lung","RUL","RML","RLL","LUL","LLL","airway_wall_candidate") or meta.get("coordinate_units")!="mm":
         raise ValueError("Explicit lung tissue-region domain required")
     name=config["mesh_asset"]
     if name not in ("volume-mesh.npz","volume-mesh-refinement-2.npz","volume-mesh-refinement-4.npz"):
@@ -44,7 +44,7 @@ def run(parent,output,config):
         manifest={"schema":"pulmo.linear-solid-experiment/1","domain_manifest_sha256":ih,"mesh_sha256":info["sha256"],
           "ct_sha256":meta["ct_sha256"],"mask_sha256":meta["mask_sha256"],"structure":meta["structure"],
           "source_files_rehashed":False,"model":quality["model"],
-          "region_interpretation":"homogenized solid lung region; no resolved alveolar microstructure, lumen-wall distinction or inferred material properties",
+          "region_interpretation":"operator-reviewed candidate solid region; no inferred constitutive properties or verified tissue microstructure",
           "quality":quality,"assets":{p.name:{"sha256":file_hash(p),"bytes":p.stat().st_size} for p in stage.iterdir()},
           "review":"PENDING","clinical_navigation_allowed":False}
         (stage/"elastic-experiment.json").write_text(json.dumps(manifest,indent=2,allow_nan=False))

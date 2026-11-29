@@ -23,7 +23,7 @@ def run(fluid_package,solid_package,output,config):
         p=checked_file(root,"domain.json")
         if p.stat().st_size>262144:raise ValueError("Oversized domain manifest")
         hashes[p]=file_hash(p);meta=json.loads(p.read_text())
-        allowed=("airway_lumen","pulmonary_artery","pulmonary_vein") if role=="fluid" else ("lung","RUL","RML","RLL","LUL","LLL")
+        allowed=("airway_lumen","pulmonary_artery","pulmonary_vein") if role=="fluid" else ("lung","RUL","RML","RLL","LUL","LLL","airway_wall_candidate")
         if meta.get("schema")!="pulmo.numerical-domain/1" or meta.get("structure") not in allowed or meta.get("coordinate_units")!="mm":
             raise ValueError("Explicit compatible fluid and solid domain types required")
         q=meta["volume_quality"]

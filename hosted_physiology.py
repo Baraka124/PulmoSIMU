@@ -13,6 +13,12 @@ def main():
     os.umask(0o077)
     sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
     mode,parent,config,output=sys.argv[1:]
+    if mode=="prepare_wall_domains":
+        from hosted_coupled import prepare
+        prepare(Path(parent),Path(output),json.loads(Path(config).read_text()));return
+    if mode in ("linear_solid","hyperelastic_solid","coupled_fsi"):
+        from hosted_coupled import execute
+        execute(mode,Path(parent),Path(output),json.loads(Path(config).read_text()));return
     if mode=="steady_airway":
         from anatomical_flow_workflow import run
     elif mode=="transient_airway":
