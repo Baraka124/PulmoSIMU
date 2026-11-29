@@ -63,12 +63,54 @@ function syncObjectVisibility(){if(maskObjectControl)maskObjectControl.checked=$
 $('ui-layer-mask').addEventListener('change',syncObjectVisibility);
 $('seg-overlay').addEventListener('change',syncObjectVisibility);
 $('structure-select').addEventListener('change',()=>queueMicrotask(syncObjectVisibility));
+let flowSource=null,flowResult=null;
+const flowFields=['local-flow-inlet','local-flow-outlet','local-flow-mu','local-flow-rho'];
+function resetFlowResult(){flowResult=null;$('local-flow-export').disabled=true;$('local-flow-result').textContent='';$('local-flow-results').replaceChildren();}
+function selectedFlowBranches(){return [...$('local-flow-branches').querySelectorAll('input:checked')].map(e=>Number(e.value));}
+function updateFlowSelection(){
+ resetFlowResult();$('local-flow-attest').checked=false;
+ const root=$('local-flow-root'),old=root.value,degree=new Map(),ids=selectedFlowBranches();
+ for(const b of flowSource?.graph?.branches||[])if(ids.includes(b.id)){degree.set(b.start,(degree.get(b.start)||0)+1);degree.set(b.end,(degree.get(b.end)||0)+1);}
+ root.replaceChildren();const none=document.createElement('option');none.value='';none.textContent='Choose terminal';root.append(none);
+ for(const [id,n] of degree)if(n===1){const o=document.createElement('option');o.value=String(id);o.textContent='Node '+id;root.append(o);}
+ root.value=[...root.options].some(o=>o.value===old)?old:'';root.disabled=!ids.length;
+ updateFlowRun();
+}
+function updateFlowRun(){resetFlowResult();$('local-flow-run').disabled=!flowSource||!selectedFlowBranches().length||!$('local-flow-root').value||!$('local-flow-attest').checked||flowFields.some(id=>$(id).value.trim()===''||!Number.isFinite(Number($(id).value)));}
+function refreshFlow(){
+ flowSource=window.PulmoLocalAirwayData?.()||null;resetFlowResult();
+ $('local-flow-attest').checked=false;for(const id of flowFields)$(id).value='';
+ const list=$('local-flow-branches');list.replaceChildren();const g=flowSource?.graph;
+ $('local-flow-status').textContent=!g?'Load a computational case':g.status!=='CANDIDATE'?'No measurable candidate branches':g.branches.filter(b=>b.eligible).length+' / '+g.branches.length+' branches eligible';
+ for(const b of g?.branches||[]){
+  const row=document.createElement('label');row.className='case-object-row';const check=document.createElement('input');check.type='checkbox';check.value=String(b.id);check.disabled=!b.eligible;check.setAttribute('aria-label','Select branch '+b.id);check.addEventListener('change',updateFlowSelection);
+  const label=document.createElement('span');label.textContent='B'+b.id+' · '+b.start+' → '+b.end;label.title=b.eligible?'Measured sections cover branch':'Insufficient valid section coverage';
+  const val=document.createElement('small');val.textContent=b.length_mm.toFixed(1)+' mm';row.append(check,label,val);list.append(row);
+ }
+ updateFlowSelection();
+}
+for(const id of flowFields)$(id).addEventListener('input',()=>{$('local-flow-attest').checked=false;updateFlowRun();});
+$('local-flow-root').addEventListener('change',()=>{$('local-flow-attest').checked=false;updateFlowRun();});
+$('local-flow-attest').addEventListener('change',updateFlowRun);
+$('local-flow-run').addEventListener('click',()=>{
+ try{
+  if(!flowSource||window.PulmoLocalAirwayData()?.airway_sha256!==flowSource.airway_sha256)throw Error('Source case changed');
+  const config={branch_ids:selectedFlowBranches(),root_id:Number($('local-flow-root').value),inlet_Pa:Number($('local-flow-inlet').value),outlet_Pa:Number($('local-flow-outlet').value),viscosity_Pa_s:Number($('local-flow-mu').value),density_kg_m3:Number($('local-flow-rho').value),attested:$('local-flow-attest').checked};
+  const result=window.PulmoLocalAirwayPhysiology.solve(flowSource.graph,config);
+  flowResult={...result,source_sha256:flowSource.source_sha256,airway_evidence_sha256:flowSource.airway_sha256};
+  $('local-flow-result').textContent='Inlet flow: '+(result.quality.inlet_flow_m3_s*60000).toPrecision(4)+' L/min\nMass residual: '+result.quality.max_internal_mass_balance_m3_s.toExponential(2)+' m³/s\nPower residual: '+result.quality.power_residual_W.toExponential(2)+' W';
+  const list=$('local-flow-results');list.replaceChildren();
+  for(const b of result.branches){const row=document.createElement('div');row.className='case-object-row';const title=document.createElement('span'),detail=document.createElement('small');title.textContent='B'+b.id+' · '+(b.flow_m3_s*60000).toPrecision(3)+' L/min';title.title='Resistance '+b.resistance_Pa_s_m3.toExponential(3)+' Pa·s/m³; Reynolds proxy '+b.Reynolds_proxy.toFixed(0);detail.textContent=b.pressure_drop_Pa.toPrecision(3)+' Pa'+(b.laminar_review_required?' · Re!':'');row.append(document.createElement('i'),title,detail);list.append(row);}
+  $('local-flow-export').disabled=false;
+ }catch(e){resetFlowResult();$('local-flow-result').textContent='Experiment rejected: '+e.message;}
+});
+$('local-flow-export').addEventListener('click',()=>{if(!flowResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(flowResult,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_airflow_'+flowResult.source_sha256.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 function refreshObjects(){
  const record=window.PulmoLocalCaseStatus?.();
  const assets=record?.assets||null;
  const key=assets?JSON.stringify(assets):null;
  if(key===displayedAssets){syncObjectVisibility();return;}
- displayedAssets=key;maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
+ displayedAssets=key;refreshFlow();maskObjectControl=null;surfaceObjectControl=null;componentControls=[];
  const tree=$('case-object-tree'),list=$('case-object-list');list.replaceChildren();tree.hidden=!assets;
  const q=record?.quality?.quantitative_ct,section=$('case-quantitative'),metrics=$('case-quantitative-metrics');section.hidden=!q;metrics.replaceChildren();
  if(q){const fmt=(v,unit='')=>v===null||!Number.isFinite(v)?'—':v.toFixed(1)+unit;const add=(name,value)=>{const row=document.createElement('div');row.className='case-object-row';const spacer=document.createElement('i'),label=document.createElement('span'),val=document.createElement('small');label.textContent=name;val.textContent=value;row.append(spacer,label,val);metrics.append(row);};
