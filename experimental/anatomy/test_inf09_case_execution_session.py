@@ -20,13 +20,14 @@ class SessionTests(unittest.TestCase):
             meta=json.loads((geo/"domain.json").read_text())
             with np.load(geo/"volume-mesh.npz",allow_pickle=False) as z:x=z["nodes_ras_mm"]
             c=[{"node_id":i,"component":k,"displacement_mm":float(.01*(p[k]-x[:,k].min()))} for i,p in enumerate(x) for k in range(3)]
-            p={"mesh_asset":"volume-mesh.npz","mesh_sha256":meta["assets"]["volume-mesh.npz"]["sha256"],"young_modulus_Pa":10000.,"poisson_ratio":.25,"constraints":c,"tractions":[],"body_force_N_m3":[0,0,0],"operator_material_and_boundary_attested":True}
+            p={"mesh_asset":"volume-mesh.npz","young_modulus_Pa":10000.,"poisson_ratio":.25,"constraints":c,"tractions":[],"body_force_N_m3":[0,0,0],"operator_material_and_boundary_attested":True}
             req={"mode":"linear","parameters":p};pending=experiment(work,"elastic-one",req)
             self.assertEqual(pending["state"],"WAITING_APPROVAL")
             self.assertFalse((work/"experiments/elastic-one").exists())
             k=pending["execution_key"]
             done=experiment(work,"elastic-one",req,k);self.assertEqual(len(done["experiments"]),1)
             self.assertTrue(done["experiments"][0]["view_available"])
+            self.assertEqual(json.loads((work/"session-report.json").read_text()),done)
             pkg=work/"experiments/elastic-one/package";view=json.loads((pkg/"case-physiology-view.json").read_text())
             self.assertEqual(view["source_sha256"],r["source_sha256"])
             self.assertAlmostEqual(view["fields"]["summary"]["minimum_J"],1.01**3)
