@@ -79,6 +79,23 @@ try {
   assert.equal(result.case.registry.provenance.length,18);
   assert.ok(result.case.registry.objects.some(o=>o.id==='left_airspace_candidate'&&o.quantitative?.mean_HU===-800));
   assert.ok(await casePage.locator('#case-integrated').isVisible());
+  // Exercise the source-bound import UI using a numerical transport fixture.
+  // Actual solver output is verified separately in Python tests.
+  await casePage.locator('#nav-physiology').click();
+  const source=result.case.source_sha256,registry=result.case.assets['integrated-case.json'].sha256,h='a'.repeat(64);
+  const common={mode:'haemodynamics',source_sha256:source,registry_sha256:registry,geometry_manifest_sha256:h,review:'PENDING',clinical_navigation_allowed:false};
+  const view={schema:'pulmo.case-physiology-view/1',...common,candidate_asset:'vascular-labels.raw',candidate_sha256:result.case.assets['vascular-labels.raw'].sha256,fields_sha256:h,result_manifest_sha256:h,quality:{mean_inlet_pressure_Pa:1,mean_inlet_flow_m3_s:1e-6,max_step_global_volume_residual_m3:0},fields:{kind:'waveform',times_s:[0,.1],inlet_pressure_Pa:[1,2],inlet_flow_m3_s:[1e-6,1e-6],distal_total_flow_m3_s:[1e-6,1e-6],storage_volume_m3:[0,0]}};
+  const payload=Buffer.from(JSON.stringify(view)),digest=(await import('node:crypto')).createHash('sha256').update(payload).digest('hex');
+  const manifest={schema:'pulmo.case-physiology-experiment/1',...common,assets:{'haemodynamic-fields.npz':{sha256:h},'haemodynamic-experiment.json':{sha256:h},'case-physiology-view.json':{sha256:digest,bytes:payload.length}}};
+  await casePage.locator('#physiology-files').setInputFiles([{name:'case-physiology.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))},{name:'case-physiology-view.json',mimeType:'application/json',buffer:payload}]);
+  await casePage.waitForFunction(()=>document.getElementById('physiology-status').textContent.startsWith('Imported'));
+  assert.ok(await casePage.locator('#physiology-waveform').isVisible());
+  await casePage.locator('#physiology-wave-select').selectOption('inlet_flow_m3_s');
+  assert.equal(await casePage.locator('#physiology-chart polyline').count(),1);
+  await casePage.locator('#physiology-clear').click();
+  assert.ok(await casePage.locator('#physiology-waveform').isHidden());
+  await casePage.locator('#nav-study').click();
+
   const downloading=casePage.waitForEvent('download');
   await casePage.locator('#case-export-integrated').click();
   const exported=await downloading;
@@ -161,7 +178,8 @@ try {
   }
   const second=casePage.waitForEvent('filechooser');await casePage.locator('#new-case-action').click();
   await (await second).setFiles({name:'airway-fixture.nii',mimeType:'application/octet-stream',buffer:bb});
-  await casePage.waitForFunction(old=>{const r=window.PulmoLocalCaseStatus();return r&&r.source_sha256!==old&&document.getElementById('case-processing-status').textContent.includes('Case ready');},result.case.source_sha256,{timeout:60000});
+  await casePage.waitForFunction(old=>{const r=window.PulmoLocalCaseStatus(),status=document.getElementById('case-processing-status').textContent;return /failed|rejected|unavailable/.test(status)||(r&&r.source_sha256!==old&&status.includes('Case ready'));},result.case.source_sha256,{timeout:60000});
+  assert.match(await casePage.locator('#case-processing-status').textContent(),/Case ready/);
   await casePage.locator('#nav-airflow').click();
   const graph=await casePage.evaluate(()=>window.PulmoLocalAirwayData().graph);
   assert.equal(graph.status,'CANDIDATE');assert.ok(graph.branches[0].eligible);
