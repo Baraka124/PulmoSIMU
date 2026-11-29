@@ -586,7 +586,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=PHY-C01');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=PHY-C03');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
@@ -663,6 +663,7 @@ $('case-ct-file').addEventListener('change',e=>{
  };
  worker.postMessage({file});
 });
+window.PulmoLocalAirwayData=()=>caseRecord?structuredClone({source_sha256:caseRecord.report.source_sha256,airway_sha256:caseRecord.report.assets['airway-candidate.json'].sha256,graph:caseRecord.airway.meta.local_branches}):null;
 window.PulmoLocalCaseStatus=()=>caseRecord?structuredClone({...caseRecord.report,registry:caseRecord.registry}):null;
 $('case-export-integrated').addEventListener('click',async()=>{
  const record=caseRecord;if(!record||caseWorker||caseAttaching)return;
