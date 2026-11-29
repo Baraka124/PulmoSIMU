@@ -106,7 +106,7 @@ let checking=false;
 async function checkConnection(){
  if(!client.configured||checking||busy)return;
  checking=true;
- try{const v=await client.capabilities();{if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();
+ try{const v=await client.capabilities();if(!v||typeof v.ready!=="boolean")throw Error("Invalid capabilities response");caps=v;$("footer-state").textContent=(v.profile||"Service reachable")+" · "+(v.storage?.ready?"STORAGE READY":"STORAGE UNAVAILABLE")+" · "+(v.model?.ready?"MODEL VERIFIED":"MODEL NOT READY");status(!v.ready?"Scientific runtime not ready. Local anatomy remains available.":v.research_intake_configured?"Sign in with an approved research account.":"Scientific runtime reachable; research access is not enabled. Local anatomy remains available.");controls();
  }catch{if(!client.valid()){caps=null;status("Hosted service unavailable. Retrying automatically; local anatomy remains available.");controls();}}
  finally{checking=false;}
 }
