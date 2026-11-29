@@ -1,0 +1,178 @@
+"""Gated single-case hosted airway inference. Model provider is separately provisioned."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from fastapi import HTTPException
+import hosted_cases as cases
+
+VERSION="2.13.0"
+TASK="lung_vessels"
+ENGINE=Path(__file__).resolve().with_name("hosted_anatomy.py")
+WORK_RESERVE=1536*1024**2
+INFERENCE_TIMEOUT=3600
+GEOMETRY_TIMEOUT=300
+
+def workflow():
+    import hosted_workflow
+    return hosted_workflow
+
+def provider():
+    if os.getenv("PULMO_RESEARCH_ANATOMY")!="1":
+        return None
+    # Paths refer to a trusted pre-provisioned environment, never user input.
+    try:
+        python=Path(os.environ["PULMO_MODEL_PYTHON"])
+        home=Path(os.environ["PULMO_MODEL_HOME"])
+        cli=python.parent/"TotalSegmentator"
+        if not python.is_absolute() or not home.is_absolute() or not python.is_file() or not os.access(python,os.X_OK) or not cli.is_file() or not os.access(cli,os.X_OK) or not home.is_dir():
+            return None
+        if os.getenv("PULMO_MODEL_OFFLINE_ATTESTED")!="1":
+            return None
+        return python,cli,home
+    except (KeyError,OSError):
+        return None
+
+def enabled():
+    return workflow().enabled() and provider() is not None
+
+def view(case):
+    return workflow().status(case)
+
+def approval(case,expected):
+    w=workflow()
+    if not enabled():
+        cases.fail(503,"ANATOMY_PROVIDER_NOT_CONFIGURED")
+    if not expected or not re.fullmatch(r"[0-9a-f]{64}",expected):
+        cases.fail(400,"NORMALIZED_HASH_REQUIRED")
+    current=w.status(case)
+    if current["state"] not in ("NORMALIZED_REVIEW_PENDING","ANATOMY_QUEUED"):
+        cases.fail(409,"NORMALIZED_REVIEW_REQUIRED")
+    receipt=w.read(case/"receipt.json")
+    w.verify_source(case,receipt)
+    info=w.verify_output(case,case/"normalized",receipt)
+    if info["sha256"]!=expected:
+        cases.fail(409,"NORMALIZED_HASH_MISMATCH")
+    if current["state"]=="ANATOMY_QUEUED":
+        if current.get("normalized",{}).get("sha256")!=expected:
+            cases.fail(409,"NORMALIZED_HASH_MISMATCH")
+        return current
+    return w.transition(case,"ANATOMY_QUEUED",source_sha256=receipt["source"]["sha256"],
+        normalized=info,anatomy_request={"normalized_sha256":expected,"provider":"TotalSegmentator",
+        "version":VERSION,"task":TASK,"scope":"airway_lumen","review":"RESEARCH_PROCESSING_AUTHORIZED"})
+
+def run_group(args,env,cwd,timeout):
+    with subprocess.Popen(args,cwd=cwd,env=env,start_new_session=True,stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as p:
+        try:
+            rc=p.wait(timeout=timeout)
+        except BaseException:
+            try:
+                os.killpg(p.pid,signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+            raise
+        if rc:
+            raise subprocess.CalledProcessError(rc,args)
+
+def inventory(folder):
+    w=workflow()
+    result={}
+    for p in sorted(folder.rglob("*")):
+        if p.is_symlink():
+            raise ValueError("Unexpected symlink")
+        if p.is_file() and p.name!="anatomy-receipt.json":
+            result[p.relative_to(folder).as_posix()]={"bytes":p.stat().st_size,"sha256":w.sha(p)}
+    if not result or len(result)>128 or sum(v["bytes"] for v in result.values())>WORK_RESERVE:
+        raise ValueError("Anatomy package budget")
+    return result
+
+def verify_package(folder,expected):
+    w=workflow()
+    r=w.read(folder/"anatomy-receipt.json")
+    if r["schema"]!="pulmo.hosted-anatomy/1" or r["request"]!=expected or r["assets"]!=inventory(folder):
+        raise ValueError("Anatomy package mismatch")
+    g=w.read(folder/"geometry.json")
+    if g["ct_sha256"]!=expected["normalized_sha256"] or g["mask_sha256"]!=r["assets"]["airway.nii.gz"]["sha256"]:
+        raise ValueError("Geometry identity mismatch")
+    return {"structure":"airway_lumen","assets":r["assets"],"branches":g["branches"],"domain":g["domain"],
+            "review":"PENDING","solver_ready":False}
+
+def run_case(case):
+    w=workflow()
+    state=w.status(case)
+    if state["state"] not in ("ANATOMY_QUEUED","ANATOMY_RUNNING","ANATOMY_WAITING_STORAGE"):
+        return
+    p=provider()
+    if p is None:
+        return
+    work=case/".anatomy-work"
+    out=case/"anatomy"
+    keep={"source_sha256":state["source_sha256"],"normalized":state["normalized"],"anatomy_request":state["anatomy_request"]}
+    request=keep["anatomy_request"]
+    try:
+        receipt=w.read(case/"receipt.json")
+        w.verify_source(case,receipt)
+        info=w.verify_output(case,case/"normalized",receipt)
+        if info["sha256"]!=request["normalized_sha256"]:
+            raise ValueError("Normalized input changed")
+        if out.exists():
+            w.transition(case,"ANATOMY_REVIEW_PENDING",**keep,anatomy=verify_package(out,request))
+            return
+        if work.exists():
+            if work.is_symlink(): raise ValueError("Unsafe work directory")
+            shutil.rmtree(work)
+        root=case.parent.parent
+        used=sum(x.stat().st_size for x in root.rglob("*") if x.is_file() and not x.is_symlink())
+        if used+WORK_RESERVE>cases.TOTAL_BYTES or shutil.disk_usage(root).free<WORK_RESERVE+cases.RESERVE:
+            w.transition(case,"ANATOMY_WAITING_STORAGE",**keep)
+            return
+        work.mkdir(mode=0o700)
+        w.transition(case,"ANATOMY_RUNNING",**keep)
+        python,cli,home=p
+        env={"PATH":str(python.parent)+":"+os.defpath,"HOME":str(work),"TMPDIR":str(work),
+             "TOTALSEG_HOME_DIR":str(home),"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
+             "MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1","PYTHONUNBUFFERED":"1"}
+        ct=case/"normalized"/"source.nii"
+        # Verify provider version in its own environment. No model installation during requests.
+        code="import importlib.metadata as m,os,sys; assert m.version('TotalSegmentator')=='2.13.0'; os.execv(sys.argv[1],sys.argv[1:])"
+        run_group([str(python),"-c",code,str(cli),"-i",str(ct),"-o",str(work/"inference"),
+                   "-ta",TASK,"--device","cpu"],env,work,INFERENCE_TIMEOUT)
+        mask=work/"inference"/"lung_airways.nii.gz"
+        if not mask.is_file() or mask.is_symlink() or not 0<mask.stat().st_size<=512*1024**2:
+            raise ValueError("Airway prediction unavailable")
+        mask_hash=w.sha(mask)
+        # The CPU geometry environment is independent of the optional inference environment.
+        run_group([sys.executable,str(ENGINE),str(ct),str(mask),str(work/"package")],env,work,GEOMETRY_TIMEOUT)
+        w.verify_source(case,receipt)
+        if w.verify_output(case,case/"normalized",receipt)["sha256"]!=request["normalized_sha256"] or w.sha(mask)!=mask_hash:
+            raise ValueError("Input changed during anatomy")
+        package=work/"package"
+        if w.sha(package/"airway.nii.gz")!=mask_hash:
+            raise ValueError("Published mask differs from provider output")
+        w.atomic(package/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":request,"assets":inventory(package)})
+        summary=verify_package(package,request)
+        for x in package.rglob("*"):
+            if x.is_file():
+                with x.open("rb") as stream: os.fsync(stream.fileno())
+        for directory in sorted((x for x in package.rglob("*") if x.is_dir()),key=lambda x:len(x.parts),reverse=True):
+            cases.syncdir(directory)
+        cases.syncdir(package)
+        package.rename(out)
+        cases.syncdir(case)
+        w.transition(case,"ANATOMY_REVIEW_PENDING",**keep,anatomy=summary)
+    except subprocess.TimeoutExpired:
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="EXECUTION_TIMEOUT")
+    except subprocess.CalledProcessError:
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="PROVIDER_OR_GEOMETRY_FAILURE")
+    except (ValueError,KeyError,TypeError,OSError):
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="INTEGRITY_OR_STORAGE_FAILURE")
+    finally:
+        if work.is_dir() and not work.is_symlink():
+            shutil.rmtree(work,ignore_errors=True)

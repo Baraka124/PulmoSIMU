@@ -12,6 +12,7 @@ import tempfile
 from uuid import UUID
 from fastapi import HTTPException
 import hosted_cases as cases
+import hosted_anatomy_runner as anatomy
 
 WORK_RESERVE=1024**3
 DEADLINE=120
@@ -158,10 +159,15 @@ def tick():
                     continue
                 if case.is_dir() and not case.is_symlink() and (case/"receipt.json").is_file() and status(case)["state"] in ("RECEIVED_UNVALIDATED","NORMALIZING","WAITING_STORAGE"):
                     pending.append(case)
+                elif case.is_dir() and not case.is_symlink() and (case/"receipt.json").is_file() and anatomy.enabled() and status(case)["state"] in ("ANATOMY_QUEUED","ANATOMY_RUNNING","ANATOMY_WAITING_STORAGE"):
+                    pending.append(case)
         # Do not let a storage-blocked case prevent all other cases being inspected.
         for case in sorted(pending,key=lambda p:(p.stat().st_mtime,p.name)):
-            run_case(case)
-            if status(case)["state"]!="WAITING_STORAGE": break
+            if status(case)["state"].startswith("ANATOMY_"):
+                anatomy.run_case(case)
+            else:
+                run_case(case)
+            if status(case)["state"] not in ("WAITING_STORAGE","ANATOMY_WAITING_STORAGE"): break
     finally:
         os.close(lock)
 

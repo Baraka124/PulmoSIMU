@@ -2,7 +2,7 @@ name: PulmoSIMU hosted runtime
 on:
   push:
     branches: [main]
-    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_cases.py','test_hosted_cases.py','hosted_workflow.py','hosted_normalize.py','test_hosted_workflow.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
+    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_cases.py','test_hosted_cases.py','hosted_workflow.py','hosted_normalize.py','test_hosted_workflow.py','hosted_anatomy.py','hosted_anatomy_runner.py','test_hosted_anatomy.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,12 +31,12 @@ jobs:
               with urllib.request.urlopen(base+path,timeout=10) as r:
                   return json.load(r)
           root=get("/")
-          assert root["runtime_ready"] and root["processing_enabled"] is False and root["normalization_configured"] is False
+          assert root["runtime_ready"] and root["processing_enabled"] is False and root["normalization_configured"] is False and root["anatomy_configured"] is False
           caps=get("/v1/capabilities")
           assert caps["ready"] and caps["benchmark"]["status"]=="PASSED"
           assert all(x=="IMPORT_READY" for x in caps["workflows"].values())
           assert caps["medical_ingestion_enabled"] is False and caps["job_dispatch_enabled"] is False
-          for path,method in [("/v1/cases","POST"),("/v1/cases","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000","GET"),("/process","POST"),("/synthetic","POST"),("/jobs","GET"),("/docs","GET"),("/status/test","GET"),("/v1/capabilities","POST")]:
+          for path,method in [("/v1/cases","POST"),("/v1/cases","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000/anatomy","POST"),("/process","POST"),("/synthetic","POST"),("/jobs","GET"),("/docs","GET"),("/status/test","GET"),("/v1/capabilities","POST")]:
               try:
                   urllib.request.urlopen(urllib.request.Request(base+path,method=method),timeout=5)
               except urllib.error.HTTPError as e:
