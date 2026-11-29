@@ -38,7 +38,7 @@ function stages(state){
 }
 function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
- const list=assets.filter(a=>mode==="steady_airway"?a.name==="branches/branch-analysis.json":mode==="fluid_fem"?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true:a.name==="flow-experiment.json"&&a.group!=="anatomy");
+ const list=assets.filter(a=>mode==="steady_airway"?a.name==="branches/branch-analysis.json":mode==="fluid_fem"?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:a.name==="flow-experiment.json"&&a.group!=="anatomy");
  $("parent").replaceChildren(el("option","Select verified parent"));$("parent").firstChild.value="";
  for(const a of list){const op=el("option",a.name+(a.group==="anatomy"?"":" · "+a.group.slice(0,8)));op.value=a.asset_id;$("parent").append(op);}
  if(list.some(a=>a.asset_id===previous))$("parent").value=previous;
@@ -51,7 +51,7 @@ function render(){
  if(wf?.normalized)for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
  $("assets").replaceChildren();
  for(const a of assets){const r=el("div",undefined,"asset-row"),label=el("span",a.name);label.title=a.sha256;r.append(label);
-  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("experiment.json")||a.name==="geometry.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
+  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);$("assets").append(r);
  }
  $("jobs").replaceChildren(...jobs.map(j=>el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job")));parentOptions();controls();
@@ -80,6 +80,20 @@ function inspect(asset,data){
   flow=data;draw();
   const t=el("table"),head=el("tr");for(const s of ["Branch","Flow (L/min)","ΔP (Pa)","Resistance (Pa·s/m³)"])head.append(el("th",s));t.append(head);
   for(const e of data.edges.slice(0,500)){const tr=el("tr");for(const v of [e.id,Number(e.flow_m3_s*60000).toPrecision(4),Number(e.pressure_drop_Pa).toPrecision(4),Number(e.resistance_Pa_s_m3).toPrecision(4)])tr.append(el("td",v));t.append(tr);}host.append(el("p","Steady network · "+data.edges.length+" branches · research review pending"),t);return;
+ }
+ if(data.schema==="pulmo.transient-trace/1"){
+  const t=data.times_s;if(!Array.isArray(t)||t.length<2||t.length>402||!t.every(Number.isFinite))throw Error("Invalid time trace");
+  const group=(name,rows,key,units)=>{if(!Array.isArray(rows)||rows.length>8)throw Error("Invalid series");const title=el("h3",name),cv=el("canvas");cv.width=720;cv.height=190;cv.className="trace-chart";host.append(title,cv);const c=cv.getContext("2d"),series=rows.map(r=>{if(!Array.isArray(r[key])||r[key].length!==t.length||!r[key].every(Number.isFinite))throw Error("Invalid trace");return r;});if(!series.length)return;
+   const values=series.flatMap(r=>r[key]),lo=Math.min(...values),hi=Math.max(...values),span=Math.max(1e-20,hi-lo),colors=["#9ec7d4","#dbb0a0","#b9bc85","#afaad7","#71bba5","#db8a91","#d9c879","#8da6d0"];c.fillStyle="#a0a7b1";c.font="12px monospace";c.fillText(hi.toPrecision(4)+" "+units,5,14);c.fillText(lo.toPrecision(4),5,166);c.fillText(t.at(-1)+" s",660,185);for(const [i,r] of series.entries()){c.strokeStyle=colors[i];c.beginPath();r[key].forEach((v,j)=>{const x=80+620*(t[j]-t[0])/Math.max(1e-12,t.at(-1)-t[0]),y=20+140*(hi-v)/span;j?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}host.append(el("p",series.map(r=>"ID "+r.id).join(" · ")+" · "+units+" · display subsample"));};
+  group("Pressure waveform",data.nodes,"pressure_Pa","Pa");group("Flow waveform",data.edges,"flow_m3_s","m³/s");return;
+ }
+ if(data.schema==="pulmo.boundary-face-index/1"){
+  if(!Array.isArray(data.centroid_ras_mm)||data.face_count!==data.centroid_ras_mm.length||data.face_count>48000)throw Error("Invalid face index");
+  host.append(el("p",data.face_count+" exterior face IDs · mesh "+data.mesh_sha256+" · no assigned boundary conditions."));
+  const sel=el("select");for(const [i,name] of ["R","A","S"].entries()){const o=el("option",name+" axis");o.value=String(i);sel.append(o);}
+  const lo=el("input"),hi=el("input");lo.type=hi.type="number";lo.placeholder="Minimum mm";hi.placeholder="Maximum mm";lo.step=hi.step="any";
+  const b=el("button","Find face IDs"),out=el("pre");b.addEventListener("click",()=>{if(!lo.value||!hi.value||!Number.isFinite(Number(lo.value))||!Number.isFinite(Number(hi.value))||Number(lo.value)>Number(hi.value)){out.textContent="Enter a valid coordinate interval.";return;}const ids=[];data.centroid_ras_mm.forEach((v,i)=>{if(v[Number(sel.value)]>=Number(lo.value)&&v[Number(sel.value)]<=Number(hi.value))ids.push(i);});out.textContent=ids.length+" candidate faces; inspect selection before assigning role.\n"+JSON.stringify(ids);});
+  host.append(sel,lo,hi,b,out);return;
  }
  const pre=el("pre",JSON.stringify(data,null,2).slice(0,25000));host.append(pre);
 }
@@ -129,6 +143,14 @@ $("inspect-ct").addEventListener("click",()=>action(async run=>{
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
 $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;$("anatomy-review").checked=false;status("Reconstruction request queued.");await refresh();}));
 $("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);await client.experiment(selected,{mode,parent_experiment_id:mode==="transient_airway"?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;status("Experiment queued.");await refresh();}));
+$("parameter-template").addEventListener("click",()=>{
+ const mode=$("mode").value,a=assets.find(x=>x.asset_id===$("parent").value),mesh=assets.find(x=>x.name==="domain/volume-mesh.npz");
+ const templates={steady_airway:{selected_branch_ids:[],viscosity_Pa_s:null,density_kg_m3:null,max_gap_mm:null,pressures_Pa:{},injections_m3_s:{},operator_selection_attested:false},
+ transient_airway:{times_s:[],pressure_waveforms_Pa:{},compliances_m3_Pa:{},initial_pressures_Pa:{},quadratic_losses_Pa_s2_m6:{},injection_waveforms_m3_s:{},operator_parameters_attested:false},
+ fluid_fem:{mesh_asset:"volume-mesh.npz",mesh_sha256:mesh?.sha256||null,patches:[{name:"",role:"inlet",face_ids:[],pressure_Pa:null},{name:"",role:"outlet",face_ids:[],pressure_Pa:null}],viscosity_Pa_s:null,density_kg_m3:null,operator_boundary_attested:false}};
+ if($("parameters").value.trim()&&!window.confirm("Replace current parameter text?"))return;
+ $("parameters").value=JSON.stringify(templates[mode],null,2);$("experiment-review").checked=false;controls();
+});
 $("mode").addEventListener("change",()=>{parentOptions();$("parameters").value="";$("experiment-review").checked=false;controls();});
 for(const id of ["source","research","hu","anatomy-review","experiment-review","parameters","parent"])$(id).addEventListener("input",controls);
 setInterval(()=>{if(!client.valid()&&!$("signout").hidden){reset();status("Session expired. Sign in again.");}else if(client.valid()&&!busy&&!document.hidden)refresh();},6000);

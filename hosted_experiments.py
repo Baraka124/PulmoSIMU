@@ -21,10 +21,10 @@ MAX_REQUEST=65536
 MAX_EXPERIMENTS=12
 RESERVE=256*1024**2
 TIMEOUT=300
-ANATOMY_ASSETS={"geometry.json","airway-surface/airway.glb","airway-surface/reconstruction.json","airway-surface/fidelity.json",
+ANATOMY_ASSETS={"geometry.json","airway.nii.gz","airway-surface/airway.glb","airway-surface/reconstruction.json","airway-surface/fidelity.json",
                 "airway-mask/topology.json","airway-mask/airway-skeleton.json","branches/branch-analysis.json",
                 "branches/branch-graph.json","branches/branch-morphometry.json","domain/domain.json","domain/surface.npz",
-                "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json"}
+                "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json","domain/boundary-face-index.json"}
 
 def w():
     import hosted_workflow
@@ -129,7 +129,7 @@ def parent_for(case,mode,parent_id,summary):
     rel=sub+"/"+index
     if rel not in summary["assets"]:
         cases.fail(409,"GEOMETRY_ASSET_UNAVAILABLE")
-    if mode=="fluid_fem" and summary["domain"].get("volume_mesh") is not True:
+    if mode=="fluid_fem" and (summary["domain"].get("volume_mesh") is not True or summary["domain"].get("solver_budget_exceeded") is True):
         cases.fail(409,"VOLUME_DOMAIN_REQUIRED")
     return case/"anatomy"/sub,summary["assets"][rel]["sha256"]
 

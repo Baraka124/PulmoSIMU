@@ -35,6 +35,29 @@ class Geometry(unittest.TestCase):
         self.assertTrue((out/"airway.nii.gz").is_file())
         self.assertEqual(report["domain"]["state"],"REVIEW_PENDING")
         self.assertTrue((out/"domain/volume-mesh.npz").is_file())
+    def test_boundary_face_index_and_fem_handoff(self):
+        from hosted_experiments import queue,job_dir,run_job,job_status,verify_result
+        import hosted_experiments as ex
+        case=self.root/"owner"/"case";case.mkdir(parents=True)
+        out=case/"anatomy";report=g.geometry(self.ct,self.mask,out)
+        index=w.read(out/"domain"/"boundary-face-index.json")
+        self.assertEqual(index["mesh_sha256"],w.sha(out/"domain"/"volume-mesh.npz"))
+        z=np.asarray(index["centroid_ras_mm"])[:,2]
+        lo=np.flatnonzero(np.isclose(z,z.min())).tolist();hi=np.flatnonzero(np.isclose(z,z.max())).tolist()
+        self.assertTrue(lo and hi)
+        req={"normalized_sha256":w.sha(self.ct)}
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        summary=r.verify_package(out,req)
+        data={"mode":"fluid_fem","parent_experiment_id":None,"parent_sha256":w.sha(out/"domain"/"domain.json"),
+            "review_attested":True,"parameters":{"mesh_asset":"volume-mesh.npz","mesh_sha256":index["mesh_sha256"],
+            "patches":[{"name":"fixture inlet","role":"inlet","face_ids":lo,"pressure_Pa":.001},
+                       {"name":"fixture outlet","role":"outlet","face_ids":hi,"pressure_Pa":0.}],
+            "viscosity_Pa_s":1.8e-5,"density_kg_m3":1.2,"operator_boundary_attested":True}}
+        with patch.object(ex,"enabled",return_value=True),patch.object(ex,"verified_anatomy",return_value=summary):
+            q=queue(case,data);job=job_dir(case,q["experiment_id"]);run_job(case,job)
+            self.assertEqual(job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            self.assertIn("stokes-fields.npz",verify_result(job)["assets"])
+
     def test_grid_budget(self):
         with patch.object(g,"MAX_GRID",1):
             report=g.geometry(self.ct,self.mask,self.root/"package")

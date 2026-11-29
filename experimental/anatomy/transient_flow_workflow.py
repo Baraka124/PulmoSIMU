@@ -41,6 +41,15 @@ def run(parent,output,config):
         stage=Path(tmp)/"package";stage.mkdir()
         (stage/"experiment.json").write_text(json.dumps(config,indent=2,allow_nan=False))
         np.savez_compressed(stage/"transient-fields.npz",**result)
+        # Bounded display trace with explicit IDs, no extrapolation.
+        stride=max(1,int(np.ceil(len(result["times_s"])/400)))
+        indices=np.unique(np.r_[np.arange(0,len(result["times_s"]),stride),len(result["times_s"])-1])
+        node_count=min(8,len(result["node_ids"]));edge_count=min(8,len(result["edge_ids"]))
+        trace={"schema":"pulmo.transient-trace/1","times_s":result["times_s"][indices].tolist(),
+               "nodes":[{"id":int(result["node_ids"][i]),"pressure_Pa":result["pressure_Pa"][indices,i].tolist()} for i in range(node_count)],
+               "edges":[{"id":int(result["edge_ids"][i]),"flow_m3_s":result["flow_m3_s"][indices,i].tolist()} for i in range(edge_count)],
+               "sample_stride":stride,"total_nodes":len(result["node_ids"]),"total_edges":len(result["edge_ids"])}
+        (stage/"transient-trace.json").write_text(json.dumps(trace,allow_nan=False))
         manifest={"schema":"pulmo.transient-flow-experiment/1","parent_manifest_sha256":ih,"network_sha256":info["sha256"],
             "ct_sha256":meta["ct_sha256"],"mask_sha256":meta["mask_sha256"],"source_files_rehashed":False,
             "model":"implicit lumped RC with optional passive quadratic pressure loss",

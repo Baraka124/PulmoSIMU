@@ -45,6 +45,24 @@ class Experiments(unittest.TestCase):
             path.write_text("{}")
             with self.assertRaises(ValueError):
                 e.asset(self.case,item)
+    def test_transient_execution_and_lineage(self):
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
+            first=e.queue(self.case,self.config)
+            parent=e.job_dir(self.case,first["experiment_id"]);e.run_job(self.case,parent)
+            self.assertEqual(e.job_status(parent)["state"],"RESULT_REVIEW_PENDING")
+            data={"mode":"transient_airway","parent_experiment_id":first["experiment_id"],
+                "parent_sha256":w.sha(parent/"result"/"flow-experiment.json"),"review_attested":True,
+                "parameters":{"times_s":[0.,.1,.2],"pressure_waveforms_Pa":{"0":[1.,2.,1.],"1":[0.,0.,0.]},
+                "compliances_m3_Pa":{},"initial_pressures_Pa":{},"quadratic_losses_Pa_s2_m6":{},
+                "injection_waveforms_m3_s":{},"operator_parameters_attested":True}}
+            queued=e.queue(self.case,data);job=e.job_dir(self.case,queued["experiment_id"])
+            e.run_job(self.case,job)
+            self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            pub=e.verify_result(job);self.assertIn("transient-trace.json",pub["assets"])
+            trace=w.read(job/"result"/"transient-trace.json")
+            self.assertEqual(trace["times_s"],[0.,.1,.2])
+            self.assertGreater(trace["edges"][0]["flow_m3_s"][1],trace["edges"][0]["flow_m3_s"][0])
+
     def test_missing_review_and_hash(self):
         from fastapi import HTTPException
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
