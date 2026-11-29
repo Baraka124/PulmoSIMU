@@ -26,6 +26,8 @@ async def lifespan(app):
     app.state.runtime=runtime
     app.state.storage=storage
     model=await asyncio.to_thread(hosted_model.readiness)
+    if os.getenv("PULMO_BUILD_MODEL")=="1" and not model["ready"]:
+        raise RuntimeError("Requested CPU model failed integrity verification")
     app.state.model=model
     print("PulmoSIMU model: "+model["state"],flush=True)
     print("PulmoSIMU storage: "+storage["state"],flush=True)
@@ -66,7 +68,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 @app.get("/")
 async def root(request: Request):
     return {"service":"PulmoSIMU Computational Service","version":"2.4",
-        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-02",
+        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-04",
         "storage":request.app.state.storage,"model":request.app.state.model,
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
@@ -76,7 +78,7 @@ async def root(request: Request):
 
 @app.get("/v1/capabilities")
 async def capabilities(request: Request):
-    return {**request.app.state.runtime,"profile":"OPS-02","storage":request.app.state.storage,
+    return {**request.app.state.runtime,"profile":"OPS-04","storage":request.app.state.storage,"model":request.app.state.model,
             "physiology_configured":experiments.enabled(),
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),

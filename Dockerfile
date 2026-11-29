@@ -9,8 +9,8 @@ RUN groupadd --gid 10001 pulmo && useradd --create-home --uid 10001 --gid 10001 
 ARG PULMO_BUILD_MODEL=0
 RUN if [ "$PULMO_BUILD_MODEL" = "1" ]; then \
       python -m venv /opt/pulmo-model/venv && \
-      /opt/pulmo-model/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu && \
-      /opt/pulmo-model/venv/bin/pip install --no-cache-dir TotalSegmentator==2.13.0 nnunetv2==2.6.2 numpy==2.2.6 nibabel==5.3.2 SimpleITK==2.5.0 && \
+      /opt/pulmo-model/venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu torchvision==0.22.1+cpu && \
+      /opt/pulmo-model/venv/bin/pip install --no-cache-dir torch==2.7.1+cpu torchvision==0.22.1+cpu TotalSegmentator==2.13.0 nnunetv2==2.6.2 numpy==2.2.6 nibabel==5.3.2 SimpleITK==2.5.0 && \
       /opt/pulmo-model/venv/bin/pip check && \
       TOTALSEG_HOME_DIR=/opt/pulmo-model/weights /opt/pulmo-model/venv/bin/python /app/model_provision.py && \
       chmod -R a-w /opt/pulmo-model/weights /opt/pulmo-model/manifest.json; \

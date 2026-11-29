@@ -22,6 +22,7 @@ def readiness():
         m=json.loads(MANIFEST.read_text())
         if m["schema"]!="pulmo.model-manifest/1" or m["version"]!="2.13.0" or m["task"]!="lung_vessels" or m["task_ids"]!=[117,297] or m["device"]!="cpu" or not PYTHON.is_file():
             raise ValueError()
+        if m["packages"]["torch"]!="2.7.1+cpu" or m["packages"]["torchvision"]!="0.22.1+cpu": raise ValueError()
         files={}
         for p in WEIGHTS.rglob("*"):
             st=p.lstat()

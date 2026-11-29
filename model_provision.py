@@ -29,12 +29,13 @@ def inventory():
     return assets
 
 def versions():
-    return {name:md.version(name) for name in ("TotalSegmentator","torch","nnunetv2","numpy","nibabel")}
+    return {name:md.version(name) for name in ("TotalSegmentator","torch","torchvision","nnunetv2","numpy","nibabel")}
 
 def main():
     if md.version("TotalSegmentator")!=VERSION: raise RuntimeError("Wrong provider version")
     import torch
-    if torch.version.cuda is not None: raise RuntimeError("CPU-only torch required")
+    if md.version("torch")!="2.7.1+cpu" or md.version("torchvision")!="0.22.1+cpu" or torch.version.cuda is not None: raise RuntimeError("CPU-only torch required")
+    import torchvision
     from totalsegmentator.config import setup_totalseg,setup_nnunet,set_config_key
     from totalsegmentator.libs import download_pretrained_weights
     from totalsegmentator.map_to_binary import class_map

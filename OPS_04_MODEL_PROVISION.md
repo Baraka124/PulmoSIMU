@@ -23,3 +23,10 @@ Current Railway capacity 8 vCPU/8 GB, 5,000 MB case volume; no full-size
 CT benchmark yet. Build model weights into image, not case volume. Case
 intake still disabled until explicit approved user identity exists. Existing
 scientific runtime remains usable independently of model provisioning.
+
+## CPU dependency correction
+Railway build logs showed torchvision dependency resolution replacing the
+installed CPU torch wheel with a CUDA torch release. Both install phases
+now explicitly constrain torch==2.7.1+cpu and torchvision==0.22.1+cpu.
+Provisioning asserts both versions and imports torchvision. Requested model
+builds must also pass weight integrity at runtime before healthcheck success.
