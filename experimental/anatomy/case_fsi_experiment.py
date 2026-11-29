@@ -7,7 +7,6 @@ import numpy as np
 from browser_case_intake import require,read_json
 from computational_assets import checked_file,file_hash
 from fsi_workflow import run as coupled
-from case_physiology_experiment import view_fields
 
 def verify(prepared):
     root=Path(prepared).resolve(strict=True)
@@ -41,7 +40,7 @@ def run(prepared,output,config):
         stage=Path(tmp)/"package";result=coupled(root/"fluid",root/"solid",stage,ex)
         require(all(file_hash(p)==h for p,h in tracked.items()),"Prepared source changed during coupling")
         with np.load(stage/"coupled-fields.npz",allow_pickle=False) as z:
-            x=z["solid_nodes_reference_RAS_mm"];u=z["solid_node_displacement_RAS_mm"];f=z["solid_boundary_triangles"]
+            x=z["solid_nodes_reference_RAS_mm"];u=z["solid_node_displacement_RAS_mm"];f=z["solid_boundary_triangles"];t=z["solid_tetrahedra"];J=z["solid_element_deformation_determinant"]
             stress=z["solid_element_linear_stress_Pa"];dev=stress-np.trace(stress,axis1=1,axis2=2)[:,None,None]*np.eye(3)/3
             vm=np.sqrt(1.5*np.sum(dev**2,axis=(1,2)))
             summary={"peak_displacement_mm":float(np.linalg.norm(u,axis=1).max()),"peak_von_mises_Pa":float(vm.max()),
@@ -50,11 +49,18 @@ def run(prepared,output,config):
                      "patch_fluxes_m3_s":result["quality"]["iterations"][-1]["patch_fluxes_m3_s"]}
             # Actual boundary and displacement, without invented stress interpolation.
             used,inv=np.unique(f,return_inverse=True)
-            fields={"kind":"coupled_surface","summary":summary,"nodes_RAS_mm":x[used].tolist(),"displacement_RAS_mm":u[used].tolist(),"triangles":inv.reshape(-1,3).tolist()}
+            owners={tuple(sorted(map(int,face))):i for i,tet in enumerate(t) for face in (tet[[1,2,3]],tet[[0,3,2]],tet[[0,1,3]],tet[[0,2,1]])}
+            owner=np.array([owners[tuple(sorted(map(int,face)))] for face in f])
+            fields={"kind":"solid_surface","summary":{**summary,"minimum_J":float(J.min()),"maximum_J":float(J.max())},"nodes_RAS_mm":x[used].tolist(),"displacement_RAS_mm":u[used].tolist(),"triangles":inv.reshape(-1,3).tolist(),"face_von_mises_Pa":vm[owner].tolist(),"face_J":J[owner].tolist()}
         view={"schema":"pulmo.case-fsi-view/1","source_sha256":r["source_sha256"],"registry_sha256":r["registry_sha256"],"airway_mask_sha256":r["airway_mask_sha256"],
               "preparation_sha256":config["preparation_sha256"],"interface_sha256":r["interface_sha256"],"fields_sha256":file_hash(stage/"coupled-fields.npz"),
               "fields":fields,"quality":result["quality"],"review":"PENDING","clinical_navigation_allowed":False}
         (stage/"case-fsi-view.json").write_text(json.dumps(view,separators=(",",":"),allow_nan=False))
+        # Reuse the existing source-bound physiology inspection contract.
+        pv={**view,"schema":"pulmo.case-physiology-view/1","mode":"fsi","candidate_asset":"airway-candidate.raw","candidate_sha256":r["airway_mask_sha256"],"geometry_manifest_sha256":r["interface_sha256"],"result_manifest_sha256":file_hash(stage/"fsi-experiment.json"),"scope":"quasi-static coupled airway and explicitly reviewed solid region"}
+        (stage/"case-physiology-view.json").write_text(json.dumps(pv,separators=(",",":"),allow_nan=False))
+        pm={"schema":"pulmo.case-physiology-experiment/1","mode":"fsi","source_sha256":r["source_sha256"],"registry_sha256":r["registry_sha256"],"geometry_manifest_sha256":r["interface_sha256"],"assets":{n:{"sha256":file_hash(stage/n),"bytes":(stage/n).stat().st_size} for n in ("case-physiology-view.json","fsi-experiment.json","coupled-fields.npz")},"review":"PENDING","clinical_navigation_allowed":False}
+        (stage/"case-physiology.json").write_text(json.dumps(pm,indent=2,allow_nan=False))
         manifest={"schema":"pulmo.case-fsi-experiment/1","source_sha256":r["source_sha256"],"registry_sha256":r["registry_sha256"],
                   "airway_mask_sha256":r["airway_mask_sha256"],"preparation_sha256":config["preparation_sha256"],"interface_sha256":r["interface_sha256"],
                   "config":config,"summary":summary,"assets":{p.name:{"sha256":file_hash(p),"bytes":p.stat().st_size} for p in stage.iterdir()},
