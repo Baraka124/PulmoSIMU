@@ -32,14 +32,18 @@ def occupancy(mask,ct,factors):
     with zero, not CT. Exact block-centre affine handled by caller."""
     shape=np.asarray(mask.shape);f=np.asarray(factors,dtype=int);g=(shape+f-1)//f
     pad=g*f-shape;den=int(np.prod(f))
-    m=np.pad(mask.astype(np.uint8,copy=False),[(0,int(p)) for p in pad])
-    # C-order reshape groups contiguous axis blocks independently.
-    axes=tuple(int(v) for pair in zip(g,f) for v in pair)
-    count=m.reshape(axes).sum(axis=(1,3,5),dtype=np.int64)
-    h=np.pad(ct,[(0,int(p)) for p in pad]).reshape(axes).sum(axis=(1,3,5),dtype=np.float64)
-    valid=np.ones(tuple(shape),dtype=np.uint8)
-    samples=np.pad(valid,[(0,int(p)) for p in pad]).reshape(axes).sum(axis=(1,3,5),dtype=np.int64)
-    return count,h/samples,den
+    count=np.empty(tuple(g),dtype=np.int64);mean=np.empty(tuple(g),dtype=np.float64)
+    # Process bounded z slabs to avoid allocating padded native CT copies.
+    for k in range(g[2]):
+        lo=int(k*f[2]);hi=min(int(shape[2]),lo+int(f[2]))
+        p=[(0,int(pad[0])),(0,int(pad[1])),(0,int(f[2]-(hi-lo)))]
+        axes=tuple(int(v) for pair in zip([g[0],g[1],1],f) for v in pair)
+        count[:,:,k]=np.pad(mask[:,:,lo:hi],p).reshape(axes).sum(axis=(1,3,5),dtype=np.int64)[:,:,0]
+        h=np.pad(ct[:,:,lo:hi],p).reshape(axes).sum(axis=(1,3,5),dtype=np.float64)[:,:,0]
+        nx=np.minimum(f[0],shape[0]-np.arange(g[0])*f[0])
+        ny=np.minimum(f[1],shape[1]-np.arange(g[1])*f[1])
+        mean[:,:,k]=h/(nx[:,None]*ny[None,:]*(hi-lo))
+    return count,mean,den
 
 def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface",
             allow_coarsening=False,max_relative_volume_error=.05,max_symmetric_difference=.15,
@@ -85,12 +89,15 @@ def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface"
          "mesh_request":mesh,"grid_limit":limit,"foreground_limit":foreground_limit,"refinement_factors":list(refinement_factors),
          "attempts":[],"state":"PREPARATION_REQUIRED","solver_ready":False,"clinical_navigation_allowed":False,
          "review":"PENDING","boundary_conditions_assigned":False}
-        hu=np.asarray(ci.dataobj[slices(bounds)],dtype=np.float64)
-        require(np.isfinite(hu).all(),"Nonfinite native CT")
+        hu=None
+        if (min(shape)>=(5 if differential else 3) and int(np.prod(shape))<=limit and (foreground_limit is None or count<=foreground_limit)) or allow_coarsening:
+            hu=np.asarray(ci.dataobj[slices(bounds)],dtype=np.float64)
+            require(np.isfinite(hu).all(),"Nonfinite native CT")
         def fits(s,n,sp):
             return min(s)>=(5 if differential else 3) and int(np.prod(s))<=limit and (foreground_limit is None or n<=foreground_limit) and np.min(sp)/ref>=.1 and np.max(sp)<=10
         selected=None
         if fits(shape,count,spacing):
+            require(hu is not None,"Missing native CT crop")
             selected=(m,hu,affine)
             receipt["resolution"]={"method":"native exact crop","factors":[1,1,1],"relative_volume_error":0.,"symmetric_difference_fraction":0.}
         elif allow_coarsening:
