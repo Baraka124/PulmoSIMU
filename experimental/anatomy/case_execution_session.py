@@ -4,6 +4,7 @@ One verified case archive -> preparation -> gated geometry -> repeatable
 experiments. All intermediate paths are owned by the session.
 """
 import argparse
+import copy
 from contextlib import contextmanager
 import json
 from pathlib import Path
@@ -56,7 +57,7 @@ def initialize(archive,workspace,request,*,tissue=None):
               "review":"PENDING","clinical_navigation_allowed":False}
         atomic_json(stage/"session.json",meta);(stage/"experiments").mkdir()
         require(not out.exists(),"Output appeared");stage.rename(out)
-    return status(out)
+    with lock(out):return publish(out)
 
 def verify(root):
     root=Path(root).resolve(strict=True);meta=read_json(checked_file(root,"session.json"))
@@ -74,6 +75,20 @@ def ready_geometry(root,meta):
     require(r.get("schema")=="pulmo.session-geometry/1" and r["session_sha256"]==file_hash(root/"session.json") and inventory(root/"geometry")==r["assets"],"Geometry receipt or asset integrity mismatch")
     return r
 
+def available(root,meta):
+    modes=list(MODES[meta["protocol"]])
+    if meta["protocol"]=="airway":
+        r=read_json(checked_file(root/"prepared","domain-preparation.json"))
+        if r.get("mesh_request")!="volume" or len(r.get("refinement_factors",[]))<2:modes.remove("convergence")
+    return modes
+
+def bind(params,required):
+    p=copy.deepcopy(params)
+    for k,v in required.items():
+        require(k not in p or p[k]==v,"Explicit parameter conflicts with reviewed asset: "+k)
+        p[k]=v
+    return p
+
 def status(workspace):
     root,meta=verify(workspace);g=ready_geometry(root,meta)
     jobs=[]
@@ -88,25 +103,28 @@ def status(workspace):
     state="GEOMETRY_READY_FOR_REVIEW" if g else "PREPARATION_REQUIRED" if meta["preparation_state"]!="PLAN_PREPARED_APPROVAL_REQUIRED" else "GEOMETRY_APPROVAL_REQUIRED"
     return {"schema":"pulmo.case-session-report/1","source_sha256":meta["source_sha256"],"registry_sha256":meta["registry_sha256"],
             "session_sha256":file_hash(root/"session.json"),"protocol":meta["protocol"],"state":state,
-            "geometry_stages":pending,"available_modes":list(MODES[meta["protocol"]]),"experiments":jobs,
+            "geometry_stages":pending,"available_modes":available(root,meta),"experiments":jobs,
             "solver_ready":False,"clinical_navigation_allowed":False}
+
+def publish(root):
+    report=status(root);atomic_json(root/"session-report.json",report);return report
 
 def geometry(workspace,approvals=None):
     root,meta=verify(workspace)
     with lock(root):
         root,meta=verify(root)
-        if ready_geometry(root,meta):return status(root)
+        if ready_geometry(root,meta):return publish(root)
         require(meta["preparation_state"]=="PLAN_PREPARED_APPROVAL_REQUIRED","Preparation has not produced a usable domain")
         prep=root/"prepared";plan=read_json(checked_file(prep,"execution-plan.json"))
         report=automation.run(plan,prep/"source",root/"geometry",approvals=approvals)
         if report["all_completed"]:
             atomic_json(root/"geometry-receipt.json",{"schema":"pulmo.session-geometry/1","session_sha256":file_hash(root/"session.json"),"assets":inventory(root/"geometry")})
-        return status(root)
+        return publish(root)
 
 def experiment(workspace,experiment_id,request,approval=None):
     root,meta=verify(workspace)
     require(isinstance(experiment_id,str) and ID.fullmatch(experiment_id),"Invalid experiment ID")
-    require(isinstance(request,dict) and set(request)=={"mode","parameters"} and request["mode"] in MODES[meta["protocol"]] and isinstance(request["parameters"],dict),"Experiment not supported by prepared protocol")
+    require(isinstance(request,dict) and set(request)=={"mode","parameters"} and request["mode"] in available(root,meta) and isinstance(request["parameters"],dict),"Experiment not supported by prepared protocol")
     with lock(root):
         root,meta=verify(root);g=ready_geometry(root,meta);require(g is not None,"Finish geometry preparation and review first")
         mode=request["mode"];p=request["parameters"];prep=root/"prepared";geo=root/"geometry/stages"
@@ -115,7 +133,7 @@ def experiment(workspace,experiment_id,request,approval=None):
         if dest.exists():
             r=read_json(checked_file(dest,"receipt.json"))
             require(approval==key and r["execution_key"]==key and inventory(dest/"package")==r["assets"],"Existing experiment identity mismatch")
-            return status(root)
+            return publish(root)
         if approval!=key:return {"schema":"pulmo.case-experiment-request/1","state":"WAITING_APPROVAL","experiment_id":experiment_id,"mode":mode,"execution_key":key,"source_sha256":meta["source_sha256"],"clinical_navigation_allowed":False}
         with tempfile.TemporaryDirectory(prefix=".experiment-",dir=root) as tmp:
             stage=Path(tmp)/"stage";stage.mkdir();out=stage/"package"
@@ -125,6 +143,9 @@ def experiment(workspace,experiment_id,request,approval=None):
             elif mode in ("haemodynamics","linear","hyperelastic"):
                 branch=geo/("branches/package" if mode=="haemodynamics" else "domain/package")
                 index="branch-analysis.json" if mode=="haemodynamics" else "domain.json"
+                if mode in ("linear","hyperelastic"):
+                    m=read_json(checked_file(branch,index));name=p.get("mesh_asset");require(name in m["assets"],"Explicit available mesh asset required")
+                    p=bind(p,{"mesh_sha256":m["assets"][name]["sha256"]})
                 physiology_run(prep,branch,out,{"mode":mode,"geometry_manifest_sha256":file_hash(checked_file(branch,index)),"experiment":p})
             elif mode=="convergence":
                 branch=geo/"domain/package"
@@ -132,14 +153,16 @@ def experiment(workspace,experiment_id,request,approval=None):
                 convergence(prep,branch,out,{**p,"geometry_manifest_sha256":file_hash(checked_file(branch,"domain.json"))})
             else:
                 r=read_json(checked_file(prep,"fsi-preparation.json"));base={"preparation_sha256":file_hash(prep/"fsi-preparation.json"),"interface_sha256":r["interface_sha256"]}
-                if mode=="fsi":fsi_run(prep,out,{**base,"experiment":p})
+                interface=read_json(checked_file(prep,"interface.json"))
+                actual={"interface_face_pairs":interface["face_pairs"],**{role+"_mesh_sha256":r["domains"][role]["mesh_sha256"] for role in ("fluid","solid")}}
+                if mode=="fsi":fsi_run(prep,out,{**base,"experiment":bind(p,actual)})
                 else:
                     require(set(p)=={"experiment","perturbations","operator_range_attested"},"Explicit sensitivity settings required")
-                    sensitivity(prep,out,{"baseline":{**base,"experiment":p["experiment"]},"perturbations":p["perturbations"],"operator_range_attested":p["operator_range_attested"]})
+                    sensitivity(prep,out,{"baseline":{**base,"experiment":bind(p["experiment"],actual)},"perturbations":p["perturbations"],"operator_range_attested":p["operator_range_attested"]})
             verify(root);require(ready_geometry(root,meta)==g,"Geometry changed during experiment")
             receipt={"schema":"pulmo.case-session-experiment/1","session_sha256":file_hash(root/"session.json"),"execution_key":key,"mode":mode,"request":request,"assets":inventory(out)}
             atomic_json(stage/"receipt.json",receipt);require(not dest.exists(),"Experiment appeared");stage.rename(dest)
-        return status(root)
+        return publish(root)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="command",required=True)
