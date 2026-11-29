@@ -131,7 +131,7 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
  <div id="local-flow-results"></div>
  <p class="muted">Rigid circular-equivalent network, not CFD or measured patient ventilation.</p>
  </section></section><section class="work-task" id="task-physiology" aria-labelledby="nav-physiology" hidden><section class="review-panel">
-<h2>Physiology results</h2><p class="muted" id="physiology-status" role="status">No source-bound experiment loaded</p>
+<h2>Physiology results</h2><section aria-label="Execution session"><h3>Execution session</h3><label>Open local session directory <input id="session-folder" type="file" webkitdirectory multiple disabled></label><p id="session-status" class="muted" role="status">No execution session connected</p><label>Completed experiment <select id="session-experiment" disabled></select></label><button type="button" id="session-open-result" disabled>Inspect selected result</button></section><p class="muted" id="physiology-status" role="status">No source-bound experiment loaded</p>
 <label>Import local Python result pair <input id="physiology-files" type="file" accept=".json" multiple disabled></label>
 <p class="muted">Select case-physiology.json and case-physiology-view.json (vascular, solid or coupled experiment). Full NPZ fields remain in the local experiment package.</p>
 <div id="physiology-summary"></div>
@@ -209,6 +209,6 @@ dialog{max-width:530px;width:calc(100% - 30px);background:#14232d;border:1px sol
 <script src="./anatomy/integrated-case.js?v=GEO-C08"></script>
 <script src="./anatomy/local-airway-physiology.js?v=PHY-C03"></script>
 <script src="./anatomy/physiology-view.js?v=PHY-C07"></script>
-<script src="./anatomy/inspector-app.js?v=PHY-C05"></script>
-<script src="./anatomy/workstation-shell.js?v=PHY-C07"></script>
+<script src="./anatomy/inspector-app.js?v=PHY-C08"></script>
+<script src="./anatomy/workstation-shell.js?v=PHY-C08"></script>
 </body></html>
