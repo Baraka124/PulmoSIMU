@@ -29,7 +29,7 @@ def run(branch_package,output,config):
     if index.stat().st_size>262144:raise ValueError("Oversized branch index")
     hashes={index:file_hash(index)}
     meta=json.loads(index.read_text())
-    if meta.get("schema")!="pulmo.branch-analysis/1" or meta.get("structure") not in ("pulmonary_artery","pulmonary_vein"):
+    if meta.get("schema")!="pulmo.branch-analysis/1" or meta.get("structure") not in ("pulmonary_artery","pulmonary_vein","vascular_candidate"):
         raise ValueError("Source-linked pulmonary vascular branch analysis required")
     objects=[]
     for name in ("branch-graph.json","branch-morphometry.json"):
