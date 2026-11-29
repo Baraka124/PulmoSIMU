@@ -58,6 +58,17 @@ class Geometry(unittest.TestCase):
             self.assertEqual(job_status(job)["state"],"RESULT_REVIEW_PENDING")
             self.assertIn("stokes-fields.npz",verify_result(job)["assets"])
 
+    def test_regional_geometry_source_lineage(self):
+        import hosted_regions as regions
+        output=self.root/"region"
+        result=regions.one(self.ct,self.mask,output,"pulmonary_artery")
+        self.assertEqual(result["ct_sha256"],w.sha(self.ct))
+        self.assertEqual(result["mask_sha256"],w.sha(self.mask))
+        self.assertEqual(result["structure"],"pulmonary_artery")
+        self.assertTrue((output/"mask.nii.gz").is_file())
+        self.assertFalse(result["clinical_navigation_allowed"])
+        self.assertEqual(w.read(output/"domain"/"domain.json")["structure"],"pulmonary_artery")
+
     def test_grid_budget(self):
         with patch.object(g,"MAX_GRID",1):
             report=g.geometry(self.ct,self.mask,self.root/"package")

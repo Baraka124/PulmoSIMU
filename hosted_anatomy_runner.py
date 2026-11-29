@@ -158,6 +158,20 @@ def run_case(case):
         w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="GEOMETRY")
         # The CPU geometry environment is independent of the optional inference environment.
         run_group([sys.executable,str(ENGINE),str(ct),str(mask),str(work/"package")],env,work,GEOMETRY_TIMEOUT)
+        # Regional outputs are supplementary; preserve the airway package if a
+        # bounded optional region job fails. No extra provider invocation.
+        region_out=work/"package"/"regions"
+        try:
+            run_group([sys.executable,"/app/hosted_regions.py",str(ct),str(work/"inference"),str(region_out)],env,work,GEOMETRY_TIMEOUT)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+            if region_out.is_dir(): shutil.rmtree(region_out)
+            region_out.mkdir()
+            w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"REGIONAL_WORKER_FAILURE","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
+        # A supplementary package may not consume the reserved airway budget.
+        if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE:
+            shutil.rmtree(region_out)
+            region_out.mkdir()
+            w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"PACKAGE_BUDGET","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
         w.verify_source(case,receipt)
         if w.verify_output(case,case/"normalized",receipt)["sha256"]!=request["normalized_sha256"] or w.sha(mask)!=mask_hash:
             raise ValueError("Input changed during anatomy")

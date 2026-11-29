@@ -41,11 +41,11 @@ function stages(state){
 }
 function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
- const list=assets.filter(a=>mode==="steady_airway"?a.name==="branches/branch-analysis.json":mode==="fluid_fem"?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:a.name==="flow-experiment.json"&&a.group!=="anatomy");
+ const list=assets.filter(a=>mode==="steady_airway"?a.name==="branches/branch-analysis.json":(mode==="fluid_fem"||mode==="transient_fem")?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:mode==="arterial_haemodynamics"?a.name==="regions/artery/branches/branch-analysis.json":mode==="venous_haemodynamics"?a.name==="regions/vein/branches/branch-analysis.json":a.name==="flow-experiment.json"&&a.group!=="anatomy");
  $("parent").replaceChildren(el("option","Select verified parent"));$("parent").firstChild.value="";
  for(const a of list){const op=el("option",a.name+(a.group==="anatomy"?"":" · "+a.group.slice(0,8)));op.value=a.asset_id;$("parent").append(op);}
  if(list.some(a=>a.asset_id===previous))$("parent").value=previous;
- $("parameter-hint").textContent=mode==="steady_airway"?"selected_branch_ids, viscosity_Pa_s, density_kg_m3, max_gap_mm, pressures_Pa, injections_m3_s, operator_selection_attested":mode==="transient_airway"?"times_s, pressure_waveforms_Pa, compliances_m3_Pa, initial_pressures_Pa, quadratic_losses_Pa_s2_m6, injection_waveforms_m3_s, operator_parameters_attested":"mesh_asset, mesh_sha256, patches, viscosity_Pa_s, density_kg_m3, operator_boundary_attested; optional flow_model";
+ $("parameter-hint").textContent=mode==="transient_fem"?"Mesh-bound pressure waveforms, equal initial patch pressures, explicit time grid.":mode.endsWith("_haemodynamics")?"Select reviewed vascular branches, one inlet waveform, explicit RCR parameters for every other terminal.":mode==="steady_airway"?"selected_branch_ids, viscosity_Pa_s, density_kg_m3, max_gap_mm, pressures_Pa, injections_m3_s, operator_selection_attested":mode==="transient_airway"?"times_s, pressure_waveforms_Pa, compliances_m3_Pa, initial_pressures_Pa, quadratic_losses_Pa_s2_m6, injection_waveforms_m3_s, operator_parameters_attested":"mesh_asset, mesh_sha256, patches, viscosity_Pa_s, density_kg_m3, operator_boundary_attested; optional flow_model";
 }
 function render(){
  const wf=record?.workflow;
@@ -54,7 +54,7 @@ function render(){
  if(wf?.normalized)for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
  $("assets").replaceChildren();
  for(const a of assets){const r=el("div",undefined,"asset-row"),label=el("span",a.name);label.title=a.sha256;r.append(label);
-  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
+  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name.endsWith("/region.json")){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);$("assets").append(r);
  }
  $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job");
@@ -98,7 +98,7 @@ function inspect(asset,data){
   scientificSummary(host,"Numerical domain",[["Structure",data.structure],["Grid",data.shape?.join(" × ")],["Nodes",data.volume_quality?.nodes],["Tetrahedra",data.volume_quality?.tetrahedra],["Boundary faces",data.volume_quality?.boundary_faces],["Manifold candidate",data.volume_quality?.candidate_domain_topology_ok],["Connected components",data.volume_quality?.face_connected_components],["Boundary conditions assigned",data.boundary_conditions_assigned],["Review",data.review]]);
   host.append(el("p",data.domain_difference||""));return;
  }
- if(["pulmo.anatomical-flow-experiment/1","pulmo.transient-flow-experiment/1","pulmo.stokes-experiment/1"].includes(data.schema)){
+ if(["pulmo.anatomical-flow-experiment/1","pulmo.transient-flow-experiment/1","pulmo.stokes-experiment/1","pulmo.transient-fem-experiment/1","pulmo.haemodynamic-experiment/1"].includes(data.schema)){
   scientificSummary(host,"Experiment evidence",[["Model",data.model],["Review",data.review],["Selected branches",data.selected_branch_count],["Time samples",data.time_samples],["Node count",data.node_count],["Mesh identity",data.mesh_sha256]]);
   if(data.quality&&typeof data.quality==="object")scientificSummary(host,"Numerical diagnostics",Object.entries(data.quality).filter(([k,v])=>typeof v==="number"||typeof v==="boolean"||typeof v==="string").map(([k,v])=>[k.replaceAll("_"," "),v]));
   const pre=el("pre",JSON.stringify(data,null,2).slice(0,25000));host.append(pre);return;
@@ -184,9 +184,12 @@ $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatom
 $("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);await client.experiment(selected,{mode,parent_experiment_id:mode==="transient_airway"?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;status("Experiment queued.");await refresh();}));
 $("parameter-template").addEventListener("click",()=>{
  const mode=$("mode").value,a=assets.find(x=>x.asset_id===$("parent").value),mesh=assets.find(x=>x.name==="domain/volume-mesh.npz");
+ const vascular={selected_branch_ids:[],viscosity_Pa_s:null,density_kg_m3:null,max_gap_mm:null,times_s:[],inlet_node:null,pressure_waveform_Pa:null,flow_waveform_m3_s:null,outlets:{},quadratic_losses_Pa_s2_m6:{},operator_parameters_attested:false};
  const templates={steady_airway:{selected_branch_ids:[],viscosity_Pa_s:null,density_kg_m3:null,max_gap_mm:null,pressures_Pa:{},injections_m3_s:{},operator_selection_attested:false},
  transient_airway:{times_s:[],pressure_waveforms_Pa:{},compliances_m3_Pa:{},initial_pressures_Pa:{},quadratic_losses_Pa_s2_m6:{},injection_waveforms_m3_s:{},operator_parameters_attested:false},
  fluid_fem:{mesh_asset:"volume-mesh.npz",mesh_sha256:mesh?.sha256||null,patches:[{name:"",role:"inlet",face_ids:[],pressure_Pa:null},{name:"",role:"outlet",face_ids:[],pressure_Pa:null}],viscosity_Pa_s:null,density_kg_m3:null,operator_boundary_attested:false}};
+ templates.transient_fem={...templates.fluid_fem,times_s:[],pressure_waveforms_Pa:{},flow_model:"stokes"};
+ templates.arterial_haemodynamics=vascular;templates.venous_haemodynamics=vascular;
  if($("parameters").value.trim()&&!window.confirm("Replace current parameter text?"))return;
  $("parameters").value=JSON.stringify(templates[mode],null,2);$("experiment-review").checked=false;controls();
 });

@@ -16,6 +16,9 @@ ENGINE=Path(__file__).resolve().with_name("hosted_physiology.py")
 MODES={"steady_airway":("branches","branch-analysis.json","flow-experiment.json","pulmo.anatomical-flow-experiment/1","branch_manifest_sha256"),
        "transient_airway":("","flow-experiment.json","transient-experiment.json","pulmo.transient-flow-experiment/1","parent_manifest_sha256"),
        "fluid_fem":("domain","domain.json","stokes-experiment.json","pulmo.stokes-experiment/1","domain_manifest_sha256")}
+MODES.update({"transient_fem":("domain","domain.json","transient-fem-experiment.json","pulmo.transient-fem-experiment/1","domain_manifest_sha256"),
+    "arterial_haemodynamics":("regions/artery/branches","branch-analysis.json","haemodynamic-experiment.json","pulmo.haemodynamic-experiment/1","branch_manifest_sha256"),
+    "venous_haemodynamics":("regions/vein/branches","branch-analysis.json","haemodynamic-experiment.json","pulmo.haemodynamic-experiment/1","branch_manifest_sha256")})
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
 MAX_EXPERIMENTS=12
@@ -131,7 +134,7 @@ def parent_for(case,mode,parent_id,summary):
     rel=sub+"/"+index
     if rel not in summary["assets"]:
         cases.fail(409,"GEOMETRY_ASSET_UNAVAILABLE")
-    if mode=="fluid_fem" and (summary["domain"].get("volume_mesh") is not True or summary["domain"].get("solver_budget_exceeded") is True):
+    if mode in ("fluid_fem","transient_fem") and (summary["domain"].get("volume_mesh") is not True or summary["domain"].get("solver_budget_exceeded") is True):
         cases.fail(409,"VOLUME_DOMAIN_REQUIRED")
     return case/"anatomy"/sub,summary["assets"][rel]["sha256"]
 
@@ -245,7 +248,7 @@ def catalogue(case):
         asset_id=digest({"group":group,"path":rel,"sha256":meta["sha256"]})
         assets[asset_id]=({"asset_id":asset_id,"group":group,"name":rel,**meta},root,rel)
     for rel,meta in summary["assets"].items():
-        if rel in ANATOMY_ASSETS:
+        if rel in ANATOMY_ASSETS or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
             add("anatomy",case/"anatomy",rel,meta)
     for job in list_jobs(case):
         if job["state"]!="RESULT_REVIEW_PENDING": continue

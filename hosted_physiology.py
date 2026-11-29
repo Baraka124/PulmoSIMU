@@ -19,6 +19,10 @@ def main():
         from transient_flow_workflow import run
     elif mode=="fluid_fem":
         from stokes_workflow import run
+    elif mode=="transient_fem":
+        from transient_fem_workflow import run
+    elif mode in ("arterial_haemodynamics","venous_haemodynamics"):
+        from pulmonary_haemodynamics_workflow import run
     else:
         raise ValueError("Unsupported mode")
     run(Path(parent),Path(output),json.loads(Path(config).read_text()))

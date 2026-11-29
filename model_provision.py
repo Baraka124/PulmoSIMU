@@ -39,7 +39,7 @@ def main():
     from totalsegmentator.config import setup_totalseg,setup_nnunet,set_config_key
     from totalsegmentator.libs import download_pretrained_weights
     from totalsegmentator.map_to_binary import class_map
-    if "lung_airways" not in class_map["lung_vessels"].values(): raise RuntimeError("Wrong label contract")
+    if not {"lung_airways","lung_arteries","lung_veins","lung_airways_wall"}<=set(class_map["lung_vessels"].values()): raise RuntimeError("Wrong label contract")
     HOME.mkdir(parents=True,exist_ok=True)
     os.environ["TOTALSEG_HOME_DIR"]=str(HOME)
     setup_totalseg()

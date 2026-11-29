@@ -38,3 +38,5 @@
 
 !hosted_release.py
 !test_hosted_release.py
+
+!hosted_regions.py
