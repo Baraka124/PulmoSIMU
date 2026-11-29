@@ -1,0 +1,4 @@
+const test=require("node:test"),assert=require("node:assert/strict"),L=require("../../experimental/xr/laboratory-framework.json"),G=require("../../experimental/xr/laboratory-layout.js").make(L);
+test("every registered route has clearance",()=>{const n=new Map(L.navigation.nodes.map(n=>[n.id,n.position]));for(const [a,b] of L.navigation.edges)assert.ok(G.path(n.get(a),n.get(b)),a+" -> "+b);});
+test("walls and furniture block traversals, doors permit them",()=>{assert.ok(!G.path([-7,1.6,0],[-7,1.6,-3]));assert.ok(G.path([-4.25,1.6,0],[-4.25,1.6,-3.25]));assert.ok(!G.valid([-4.25,1.6,-6.8]));assert.ok(!G.valid([8,1.6,0]));});
+test("reference-space offset translates and pivots at viewer",()=>{const h=[2,1.6,3],t=[4,1.6,5],o=G.offset(h,t);assert.equal(o.x,-2);assert.equal(o.z,-2);const r=G.offset(h,h,Math.PI/6),c=Math.cos(r.yaw),s=Math.sin(r.yaw);assert.ok(Math.abs(c*h[0]+s*h[2]+r.x-h[0])<1e-9);assert.ok(Math.abs(-s*h[0]+c*h[2]+r.z-h[2])<1e-9);});
