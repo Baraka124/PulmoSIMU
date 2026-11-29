@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07','./integrated-case.js?v=GEO-C08');
+importScripts('./nifti-source.js?v=H03','./local-ct-case.js?v=GEO-C02','./refined-airspace.js?v=GEO-C06','./bilateral-airspace.js?v=GEO-C03','./fissure-evidence.js?v=GEO-C06','./airway-candidate.js?v=GEO-C05','./vascular-candidate.js?v=GEO-C06','./local-quantitative-ct.js?v=GEO-C07','./integrated-case.js?v=PHY-C01','./domain-preflight.js?v=PHY-C01');
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
 const json=o=>new TextEncoder().encode(JSON.stringify(o,null,2)).buffer;
 self.onmessage=async e=>{
@@ -15,6 +15,8 @@ self.onmessage=async e=>{
   const airway=PulmoAirwayCandidate.run(v,stage);
   const vascular=PulmoVascularCandidate.run(v,base.coarse.shape,base.coarse.stride,fissure.support,airway.mask,stage);
   const quant=PulmoLocalQuantitativeCT.run(v,base.coarse.shape,base.coarse.stride,q.labelMap,airway.mask,stage);
+  stage('Checking native numerical geometry budgets');
+  const preflight=PulmoDomainPreflight.run(v,q.labelMap,airway.mask);
   const glb=PulmoRefinedAirspace.glb([...q.parts,...(airway.part?[airway.part]:[]),...vascular.parts]),mesh=await hash(glb),mask=await hash(q.mask.buffer);
   const manifest={source_sha256:ct,mesh_sha256:mesh,mask_sha256:mask,source_shape_vox:v.dims,sform_RAS_mm:v.affine,
     spacing_mm:v.spacing,HU_stored_slope:v.slope,HU_stored_intercept:v.intercept,model_from_ras_mm:q.transform,
@@ -36,7 +38,7 @@ self.onmessage=async e=>{
   const quantMeta=json({...quant.quality,ct_sha256:ct,labelmap_sha256:labelHash,airway_mask_sha256:airwayHash,fields_sha256:quantHash});
   const manifestBytes=json(manifest),segBytes=json(segmentation);
   const report={schema:'pulmo.local-computational-case/1',case_id:'ct-'+ct,source_sha256:ct,processing_profile:'GEO-C08',
-    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality,quantitative_ct:quant.quality},clinical_navigation_allowed:false,assets:{
+    quality:{...q.quality,fissure_evidence:fissure.report,airway_candidate:airway.quality,vascular_candidate:vascular.quality,quantitative_ct:quant.quality,domain_preflight:preflight},clinical_navigation_allowed:false,assets:{
       'source.nii':{sha256:ct,bytes:file.size},
       'airspace-candidate.glb':{sha256:mesh,bytes:glb.byteLength},
       'mask.raw':{sha256:mask,bytes:q.mask.byteLength},
