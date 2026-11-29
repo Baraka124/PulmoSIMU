@@ -46,7 +46,7 @@ function refine(volume,base,progress=()=>{},bilateral=false){
   labelMap=new Uint8Array(mask.length);
   for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
    const g=groups[i+nx*(j+ny*k)];if(!g)continue;
-   const lo=[i,j,k].map((v,h)=>v*stride[h]),hi=lo.map((v,h)=>Math.min(d[h],(v+1)*stride[h]));
+   const lo=[i,j,k].map((v,h)=>v*stride[h]),hi=lo.map((v,h)=>Math.min(d[h],v+stride[h]));
    for(let z=lo[2];z<hi[2];z++)for(let y=lo[1];y<hi[1];y++)for(let x=lo[0];x<hi[0];x++){
     const id=x+d[0]*(y+d[1]*z);if(!mask[id])continue;
     labelMap[id]=g;counts[g-1]++;sums[g-1][0]+=x;sums[g-1][1]+=y;sums[g-1][2]+=z;huSums[g-1]+=volume.voxel(x,y,z);
