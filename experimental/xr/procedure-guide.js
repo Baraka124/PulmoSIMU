@@ -37,7 +37,7 @@ function describe({segmentId,segment,segments={},position=0,atBranch=false,
  let instruction='Use the left stick to advance or retract the original scope.';
  if(atBranch&&children.length){
    heading='AIRWAY JUNCTION';
-   instruction='Choose a labelled source airway below. Branch buttons are active.';
+   instruction='Aim at a source opening or select a labelled branch. Retract if blocked.';
  }else if(children.length&&progressPercent>=80){
    heading='APPROACHING BRANCH';
    instruction='Advance gently to the junction; branches activate when reached.';

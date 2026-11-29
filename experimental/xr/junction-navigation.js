@@ -1,0 +1,7 @@
+(function(root){"use strict";
+function unit(v){const n=Math.hypot(...v);return n>1e-9&&v.every(Number.isFinite)?v.map(x=>x/n):null;}
+function choices({segment,segments,curves,diameterMm,mmPerUnit,clearance,heading}){const h=unit(heading||[]);return (segment?.children||[]).map((id,index)=>{const child=segments[id],curve=curves[id];if(!child||!curve)return {id,index,label:"Missing source",available:false,reason:"NO_SOURCE"};let fit=null;try{fit=clearance({segment:child,t:.02,scopeDiameterMm:diameterMm,mmPerSceneUnit:mmPerUnit});}catch{}const p=curve.getPoint(0),q=curve.getPoint(.12),d=unit([q.x-p.x,q.y-p.y,q.z-p.z]);return {id,index,label:child.name,available:fit?.canAdvance===true&&!!d,reason:!fit?"CLEARANCE_UNAVAILABLE":!fit.canAdvance?"DIAMETER_LIMIT":!d?"INVALID_CURVE":"AVAILABLE",angleDeg:h&&d?Math.acos(Math.max(-1,Math.min(1,h.reduce((s,x,i)=>s+x*d[i],0))))*180/Math.PI:null};});}
+function aimed(rows){const a=rows.filter(x=>x.available&&Number.isFinite(x.angleDeg)).sort((a,b)=>a.angleDeg-b.angleDeg);return a.length&&a[0].angleDeg<=24&&(a.length===1||a[1].angleDeg-a[0].angleDeg>=12)?a[0]:null;}
+function step(t,delta,children){const next=Math.min(children?1:.999,t+Math.max(0,delta));return {t:next,atBranch:!!children&&next>=1-1e-9};}
+root.PulmoXRJunction={choices,aimed,step};if(typeof module!=="undefined")module.exports=root.PulmoXRJunction;
+})(globalThis);

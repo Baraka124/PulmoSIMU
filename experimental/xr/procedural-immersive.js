@@ -882,7 +882,7 @@ function install(ctx){
             if(xrPresentation==='ar'&&!placed){confirmOrManualMR();}
             else startGrab(i,'hand');
           }else if(mode==='procedure'&&!handProcedure&&scope.atBranch&&!accessoryDeployed()&&!probeLocked()){
-            enterBranch(source.handedness==='right'?Math.min(1,(SEG_MAP[scope.segId]?.children.length||1)-1):0);
+            confirmAimedBranch();
           }
         }else if(!pressed&&handPinched[i]&&grabSource[i]==='hand')release(i,'hand');
         handPinched[i]=pressed;if(!pressed)handMenuBlocked[source.handedness]=false;
@@ -1045,7 +1045,7 @@ function install(ctx){
       startGrab(i,'controller','trigger');
     }else if(mode==='procedure'){
       const intent=deviceLab.triggerIntent({atBranch:scope.atBranch,side,tool:channel.snapshot().tool});
-      if(intent==='BRANCH'){if(!accessoryDeployed()&&!probeLocked())enterBranch(side==='right'?Math.min(1,(SEG_MAP[scope.segId]?.children.length||1)-1):0);else{grabFeedback='RETRACT ACCESSORY BEFORE NAVIGATION';paint();}}
+      if(intent==='BRANCH'){if(!accessoryDeployed()&&!probeLocked())confirmAimedBranch();else{grabFeedback='RETRACT ACCESSORY BEFORE NAVIGATION';paint();}}
       else if(intent==='ACCESSORY'){actuateAccessory();paint();}
       else if(intent==='CLINICAL')fireAction();
     }
@@ -1450,7 +1450,7 @@ function install(ctx){
       if(side==='left'){
         // Insertion and shaft roll are independent. Neutral stick stops
         // insertion immediately; no unintended scope drift after release.
-        scope.velocity=instrument.velocity(y,CFG.scopeSpd,station.snapshot().insertionMultiplier);
+        scope.velocity=instrument.velocity(y,CFG.scopeSpd,station.snapshot().insertionMultiplier);if(scope.atBranch&&scope.velocity>0)scope.velocity=0;
         scope.roll=instrument.rollStep(scope.roll,x,dt);
       }else if(side==='right'&&!scopeSteering){
         // Tip bending is incremental and holds when the stick returns to
@@ -1505,9 +1505,11 @@ function install(ctx){
   const patientStation=global.PulmoXRPatient.createVisual(THREE,scene);
   let patientReturn=null,patientZone={allowed:false,state:'INACTIVE'},patientView='external',patientZoneLast=null;
   function patientMotionAllowed(){return !patientReturn||Boolean(viewerValid&&patientStation.zone(head.toArray()).allowed);}
-  function advance(amount){if(!patientMotionAllowed()){scope.velocity=0;return;}const prior=scope.t,id=scope.segId;const r=sourceAdvance(amount);if(amount>0){lastAdvanceAt=performance.now();lastAdvanceBlocked=scope.segId===id&&Math.abs(scope.t-prior)<1e-7&&!scope.atBranch;}return r;}
+  function advance(amount){if(!patientMotionAllowed()){scope.velocity=0;return;}const prior=scope.t,id=scope.segId;const was=scope.atBranch;const r=sourceAdvance(amount);if(!was&&scope.atBranch){guideVisible=true;guidePlane.visible=true;panelPinned.delete(guidePlane);positionPanels();paint();}if(amount>0){lastAdvanceAt=performance.now();lastAdvanceBlocked=scope.segId===id&&Math.abs(scope.t-prior)<1e-7&&!scope.atBranch;}return r;}
   function retract(amount){lastAdvanceAt=-Infinity;lastAdvanceBlocked=false;if(!patientMotionAllowed()){scope.velocity=0;return;}return sourceRetract(amount);}
-  function enterBranch(index){if(!patientMotionAllowed())return;return sourceEnterBranch(index);}
+  function junctionRows(){try{const basis=global.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return global.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:getScopeDiameterMm(),mmPerUnit:getMmPerSceneUnit(),clearance:global.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}catch{return [];}}
+  function confirmAimedBranch(){if(!scope.atBranch||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=global.PulmoXRJunction.aimed(junctionRows());if(r)enterBranch(r.index);else{guideVisible=true;guidePlane.visible=true;positionPanels();grabFeedback='AIM AMBIGUOUS / SELECT LABELLED BRANCH';paint();}}
+  function enterBranch(index){if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=junctionRows()[index];if(!scope.atBranch||!r?.available){scope.velocity=0;grabFeedback='BRANCH BLOCKED / '+(r?.reason||'NO SOURCE');paint();return;}const ok=sourceEnterBranch(index);if(ok){scope.velocity=0;scopeSteering=null;grabFeedback='BRANCH SELECTED / '+r.label;}return ok;}
   function leavePatientStation(){
     if(!patientReturn)return;const old=patientReturn;patientReturn=null;
     mGrp.position.copy(old.position);mGrp.quaternion.copy(old.quaternion);mGrp.scale.copy(old.scale);mGrp.updateMatrixWorld(true);scaleMode=old.scaleMode;
@@ -1974,7 +1976,7 @@ function install(ctx){
     c.font='23px system-ui';
     const observed=procedureMetrics.snapshot();
     c.fillText('ROUTE '+Math.round(route.distanceMm)+' MM · VISITED '+observed.visitedSegments+'/'+observed.totalSegments+' SEGMENTS',42,378);
-    const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:state.branches[i]?.label||'NO SOURCE BRANCH',disabled:!state.branches[i]?.enabled,u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
+    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / BLOCKED':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
     guideHitboxes=[
       ...branches,
       {id:'scope-back',label:'RETRACT',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.76,w:.43,h:.10},

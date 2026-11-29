@@ -37,23 +37,21 @@ function createVisual(THREE,scene){
  block([0,-.60,-.43],[.23,.54,.43],metal);block([0,-.60,-.65],[.35,.73,.10],base);
  for(const y of [-1.12,-.10]){block([0,y,-.46],[.18,.22,.49],metal);block([0,y,-.89],[.63,.12,.08],base);for(const x of [-.27,.27]){const wheel=mesh(cyl,base,[x,y,-.905],[.043,.065,.043]);wheel.rotation.z=Math.PI/2;}}
  block([0,.18,-.045],[.36,.36,.06],mattress);
- // Anatomical context is a manikin shell, not a patient-derived external surface.
- ell([0,.205,.055],[.092,.135,.097]);ell([0,.065,.006],[.065,.11,.075]);
- ell([0,-.235,.015],[.205,.285,.119],sheet);ell([0,-.48,.012],[.18,.18,.112],sheet);ell([0,-.64,.01],[.177,.18,.11],sheet);
- for(const s of [-1,1]){
-  ell([s*.22,-.19,.01],[.066,.13,.065],sheet);ell([s*.245,-.38,-.005],[.052,.15,.053],sheet);ell([s*.24,-.57,-.002],[.044,.105,.036]);
-  ell([s*.09,-.85,-.013],[.087,.24,.081],sheet);ell([s*.092,-1.17,-.024],[.063,.21,.064],sheet);ell([s*.092,-1.42,-.005],[.066,.11,.082],sheet);
-  ell([s*.089,.205,.036],[.014,.033,.03]);
- }
- ell([0,.225,.144],[.025,.035,.020]);
- // Closed-eye surface contours, no identifying face or photorealism.
- for(const s of [-1,1]){ell([s*.036,.256,.143],[.025,.012,.009]);const lid=ell([s*.036,.254,.151],[.019,.0025,.0028],dark);lid.rotation.z=s*.055;}
- // Continuous drape bridges the torso/pelvis and legs without changing source geometry.
- ell([0,-.45,.063],[.206,.34,.077],sheet);ell([0,-.93,.038],[.177,.42,.061],sheet);const mouth=mesh(sphere,dark,dimensions.mouthLocal,[.028,.011,.008],g);mouth.name='Reference mouth landmark (not reconstructed upper airway)';
+ // Sculpted synthetic adult reference, not a patient scan.
+ function sculpt(p,s,mat,deform){const geo=new THREE.SphereGeometry(1,48,32),a=geo.attributes.position;for(let i=0;i<a.count;i++){const v=deform(a.getX(i),a.getY(i),a.getZ(i));a.setXYZ(i,...v);}geo.computeVertexNormals();const m=mesh(geo,mat,p,s,body);parts.push({m,mat});return m;}
+ const bell=(x,y,cx,cy,wx,wy)=>Math.exp(-(((x-cx)/wx)**2+((y-cy)/wy)**2));
+ sculpt([0,.205,.055],[.091,.132,.098],skin,(x,y,z)=>{const face=Math.max(0,z)**4,lower=Math.max(0,-y);return [x*(1-.22*lower**1.4),y,z+face*(.08*bell(x,y,0,.36,.85,.15)+.17*bell(x,y,0,.09,.19,.36)+.18*bell(x,y,0,-.08,.24,.16)+.10*bell(Math.abs(x),y,.55,-.10,.23,.29)-.13*bell(Math.abs(x),y,.43,.30,.28,.14)+.12*bell(x,y,0,-.70,.44,.18))];});
+ sculpt([0,.071,.006],[.067,.105,.073],skin,(x,y,z)=>[x*(.83+.17*(1-y)/2),y,z]);
+ sculpt([0,-.39,.009],[.225,.43,.126],sheet,(x,y,z)=>[x*(.84+.12*Math.sin((y+1)*2.9)+.04*Math.cos(y*7)),y,z+.018*Math.cos(x*20+y*5)*Math.max(0,z)]);
+ sculpt([0,-.98,.012],[.178,.49,.093],sheet,(x,y,z)=>[x*(.86+.14*(y+1)/2),y,z+.025*Math.cos(x*16+y*4)*Math.max(0,z)]);
+ for(const s of [-1,1]){const arm=sculpt([s*.226,-.335,.001],[.063,.235,.055],sheet,(x,y,z)=>[x*(.8+.2*(y+1)/2),y,z]);arm.rotation.z=s*.10;ell([s*.233,-.575,-.002],[.041,.105,.032]);for(let i=0;i<4;i++)ell([s*(.208+i*.015),-.652,-.001],[.008,.038-i*.003,.011]);ell([s*.196,-.603,.014],[.014,.035,.014]);ell([s*.086,-1.39,-.007],[.064,.112,.067],sheet);const ear=ell([s*.089,.207,.037],[.014,.033,.023]);ear.rotation.y=s*.17;const lid=ell([s*.035,.244,.137],[.022,.0032,.005],dark);lid.rotation.z=s*.045;ell([s*.016,.193,.157],[.006,.004,.003],dark);}
+ const lips=new THREE.MeshStandardMaterial({color:0x94736e,roughness:.88});ell([0,.187,.155],[.033,.014,.007],lips);
+ const mouth=mesh(sphere,dark,dimensions.mouthLocal,[.025,.006,.008],g);mouth.name='Reference mouth landmark (not reconstructed upper airway)';
+ mesh(new THREE.SphereGeometry(1,32,20),mattress,[0,.20,-.064],[.20,.215,.055]);
  let spec=null,view='external';
  function setView(next){if(!['external','transparent','internal'].includes(next))throw Error('Invalid patient view');view=next;body.visible=next!=='internal';mouth.visible=next!=='internal';for(const {m,mat} of parts)m.material=next==='transparent'?(mat===sheet?sheetTransparent:transparent):mat;}
  function place(p){spec=p;g.position.set(...p.neck);g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...p.basis.map(v=>new THREE.Vector3(...v))));g.updateWorldMatrix(true,false);g.visible=true;setView('external');}
- return {group:g,place,setView,hide(){g.visible=false;spec=null;},mouthWorld(){return spec?new THREE.Vector3(...toWorld(spec,dimensions.mouthLocal)):null;},zone(head){return operatorZone(spec,head);},snapshot(){return {active:!!spec,view,referenceManikin:true,sourceRegistered:false,upperAirwayReconstructed:false,physicalCollisionSolved:false,placement:spec?{...spec}:null};}};
+ return {group:g,place,setView,hide(){g.visible=false;spec=null;},mouthWorld(){return spec?new THREE.Vector3(...toWorld(spec,dimensions.mouthLocal)):null;},zone(head){return operatorZone(spec,head);},snapshot(){return {active:!!spec,view,referenceManikin:true,visualModel:'SCULPTED_SYNTHETIC_ADULT',sourceRegistered:false,upperAirwayReconstructed:false,physicalCollisionSolved:false,placement:spec?{...spec}:null};}};
 }
 root.PulmoXRPatient=Object.freeze({dimensions,placement,toWorld,toLocal,operatorZone,createVisual});
 })(typeof window!=='undefined'?window:globalThis);
