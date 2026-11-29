@@ -69,6 +69,9 @@ try {
   assert.ok(await casePage.locator('#case-quantitative').isVisible());
   assert.equal(result.case.registry.schema,'pulmo.integrated-case/1');
   assert.equal(result.case.registry.solver_ready,false);
+  assert.equal(result.case.quality.domain_preflight.objects[0].foreground_voxels,6400);
+  assert.equal(result.case.quality.domain_preflight.objects[0].surface,'WITHIN_BUDGET');
+  assert.ok(await casePage.locator('#case-domain-preflight').isVisible());
   assert.equal(result.case.registry.provenance.length,18);
   assert.ok(result.case.registry.objects.some(o=>o.id==='left_airspace_candidate'&&o.quantitative?.mean_HU===-800));
   assert.ok(await casePage.locator('#case-integrated').isVisible());
