@@ -54,6 +54,10 @@ try {
   assert.equal(result.case.quality.airway_candidate.status,'UNRESOLVED');
   assert.equal(result.case.quality.airway_candidate.retained_voxels,0);
   assert.ok(await casePage.locator('#ui-layer-airway').isDisabled());
+  assert.equal(result.case.quality.local_airway_branches.status,'UNRESOLVED');
+  await casePage.locator('#nav-airflow').click();
+  assert.ok(await casePage.locator('#local-flow-run').isDisabled());
+  await casePage.locator('#nav-study').click();
   assert.equal(result.case.quality.vascular_candidate.arterial_venous_identity,'UNRESOLVED');
   const quantitative=result.case.quality.quantitative_ct;
   assert.equal(quantitative.status,'CANDIDATE_MEASURED');
@@ -145,6 +149,33 @@ try {
   await casePage.locator('[data-layout="balanced"]').click();
   await casePage.screenshot({path:'/tmp/pulmosimu-case-workstation.png',fullPage:true});
   console.log('PASS CASE01: one CT upload automatically generated and opened the source-linked mask, GLB and manifests');
+  // Second source, with a separate enclosed superior tubular candidate.
+  const dd=[64,64,24],bb=Buffer.alloc(352+2*64*64*24);b.copy(bb,0,0,352);
+  dd.forEach((v,i)=>bb.writeInt16LE(v,42+2*i));
+  [80,84,280,300].forEach(i=>bb.writeFloatLE(1,i));
+  for(let z=0;z<24;z++)for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+   const outside=x<2||x>61||y<2||y>61;
+   const tube=(x-32)**2+(y-32)**2<=36;
+   const lateral=z>=1&&z<23&&y>=8&&y<56&&((x>=5&&x<23)||(x>=41&&x<59));
+   bb.writeInt16LE(outside?-1000:tube?-950:lateral?-800:20,352+2*(x+64*(y+64*z)));
+  }
+  const second=casePage.waitForEvent('filechooser');await casePage.locator('#new-case-action').click();
+  await (await second).setFiles({name:'airway-fixture.nii',mimeType:'application/octet-stream',buffer:bb});
+  await casePage.waitForFunction(old=>{const r=window.PulmoLocalCaseStatus();return r&&r.source_sha256!==old&&document.getElementById('case-processing-status').textContent.includes('Case ready');},result.case.source_sha256,{timeout:60000});
+  await casePage.locator('#nav-airflow').click();
+  const graph=await casePage.evaluate(()=>window.PulmoLocalAirwayData().graph);
+  assert.equal(graph.status,'CANDIDATE');assert.ok(graph.branches[0].eligible);
+  await casePage.getByRole('checkbox',{name:'Select branch 0',exact:true}).check();
+  await casePage.locator('#local-flow-root').selectOption(String(graph.branches[0].start));
+  for(const [id,v] of [['inlet','1'],['outlet','0'],['mu','0.000018'],['rho','1.2']])await casePage.locator('#local-flow-'+id).fill(v);
+  assert.ok(await casePage.locator('#local-flow-run').isDisabled());
+  await casePage.locator('#local-flow-attest').check();await casePage.locator('#local-flow-run').click();
+  assert.match(await casePage.locator('#local-flow-result').textContent(),/Inlet flow:/);
+  assert.ok(await casePage.locator('#local-flow-export').isEnabled());
+  await casePage.locator('#local-flow-inlet').fill('2');
+  assert.ok(await casePage.locator('#local-flow-export').isDisabled());
+  console.log('PASS PHY-C03: actual second CT generated a local branch graph and solved an explicit pressure experiment');
+
  }finally{await casePage.close();}
  await page.goto(host+'/experimental/lab.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.getElementById('networkStatus')?.textContent?.includes('SI-unit'),null,{timeout:45000});
