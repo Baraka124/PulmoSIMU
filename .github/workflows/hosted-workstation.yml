@@ -1,0 +1,21 @@
+name: Hosted workstation transport
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'experimental/anatomy/hosted-*.js'
+      - 'experimental/hosted-workstation.html'
+      - 'assets/hosted-workstation.css'
+      - 'tests/hosted/transport.test.cjs'
+      - '.github/workflows/hosted-workstation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --check experimental/anatomy/hosted-client.js && node --check experimental/anatomy/hosted-workstation.js && node --test tests/hosted/transport.test.cjs
