@@ -2809,7 +2809,7 @@ function junctionChoices(){const basis=referenceOpticalBasis();return window.Pul
 function advance(dt){
  const seg=SEG_MAP[scope.segId],curve=pathCurves[scope.segId];if(!seg||!curve||!Number.isFinite(dt)||dt<=0||scope.atBranch||meshMode!=="reference"){scope.velocity=0;return;}
  try{
-  const r=window.PulmoXRReferenceMotion.advance({curve,t:scope.t,deltaMm:dt*curve.getLength()*mmPerUnit,mmPerUnit,radiusMm:scopeDiamMm/2,field:referenceEnvelope(),clearance:t=>window.PulmoXR08.assessLumenClearance({segment:seg,t,scopeDiameterMm:scopeDiamMm,mmPerSceneUnit:mmPerUnit}).canAdvance});
+  const r=window.PulmoXRReferenceMotion.advance({curve,t:scope.t,deltaMm:dt*curve.getLength()*mmPerUnit,mmPerUnit,radiusMm:scopeDiamMm/2,field:referenceEnvelope(),requireCertificate:true,clearance:t=>window.PulmoXR08.assessLumenClearance({segment:seg,t,scopeDiameterMm:scopeDiamMm,mmPerSceneUnit:mmPerUnit}).canAdvance});
   scope.motionEvidence=r;scope.t=r.t;if(r.blocked)scope.velocity=0;updateScope();if(r.atEnd&&seg.children?.length)showBranchSel();
  }catch(e){scope.velocity=0;scope.motionEvidence={blocked:true,reason:"REFERENCE_MOTION_UNAVAILABLE"};}
 }

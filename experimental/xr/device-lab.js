@@ -88,9 +88,9 @@ function createShaft(THREE,parent){
  let key=null,evidence={state:'UNAVAILABLE'},lastUpdate=-Infinity;
  function update(args){
   const next=[args.id,args.t,args.diameterMm,args.mmPerUnit].join('/');
-  if(next===key)return evidence;
+  if(next===key){mesh.visible=evidence.state==='NO_SAMPLED_INTERFERENCE';return evidence;}
   const now=Number.isFinite(args.timeMs)?args.timeMs:0;
-  if(now>=lastUpdate&&now-lastUpdate<100){mesh.visible=false;return {state:'UNAVAILABLE',reason:'CURRENT_SHAFT_CERTIFICATE_PENDING',forceValidated:false};}
+  if(now>=lastUpdate&&now-lastUpdate<100){const sameSegment=key&&key.split('/')[0]===String(args.id)&&key.split('/')[2]===String(args.diameterMm)&&key.split('/')[3]===String(args.mmPerUnit);mesh.visible=Boolean(sameSegment&&evidence.state==='NO_SAMPLED_INTERFERENCE'&&args.t>=evidence.sourceParameter);return {state:'UNAVAILABLE',reason:'CURRENT_SHAFT_CERTIFICATE_PENDING',displayedPreviousCertifiedShaft:mesh.visible,forceValidated:false};}
   key=next;lastUpdate=now;
   const s=shaftSamples(THREE,args);const radius=args.diameterMm/2/args.mmPerUnit;
   // Render the exact certified polyline envelope, not an unchecked spline.
@@ -116,7 +116,7 @@ function createShaft(THREE,parent){
   if(!mesh.visible)evidence.state="UNAVAILABLE";
   return evidence;
  }
- return {mesh,update,hide(){mesh.visible=false;key=null;lastUpdate=-Infinity},snapshot(){return evidence}};
+ return {mesh,update,hide(){mesh.visible=false;key=null;lastUpdate=-Infinity;evidence={state:'UNAVAILABLE'}},snapshot(){return evidence}};
 }
 const TOOLS=Object.freeze([{id:'none',label:'EMPTY CHANNEL',od:0},{id:'forceps',label:'BIOPSY FORCEPS',od:1.8},{id:'brush',label:'SAMPLING BRUSH',od:1.5},{id:'suction',label:'SUCTION INDICATOR',od:0}]);
 function createChannel(){

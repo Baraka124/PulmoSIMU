@@ -1934,7 +1934,7 @@ function install(ctx){
     draw(topStrip,'REFERENCE ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
       'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
-      scope.motionEvidence?.blocked?'BLOCKED / '+scope.motionEvidence.reason:scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
+      scope.motionEvidence?.blocked?'BLOCKED / '+scope.motionEvidence.reason:shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING'?'SHAFT CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
   }
   scopeScreen=monitorRoot;scopeScreen.visible=false;scene.add(scopeScreen);
   // A dedicated, world-space, interactive procedure window. Its content
