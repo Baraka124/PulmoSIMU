@@ -1,0 +1,56 @@
+"""Execution and publication tests on a manufactured network fixture, not patient data."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import hosted_experiments as e
+import hosted_workflow as w
+
+class Experiments(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.case=self.root/"owner"/"case"
+        self.parent=self.case/"anatomy"/"branches"
+        self.parent.mkdir(parents=True)
+        self.common={"ct_sha256":"a"*64,"mask_sha256":"b"*64,"structure":"airway_lumen","shape":[3,3,3],"voxel_to_ras_mm":[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]}
+        graph={"schema":"pulmo.anatomical-branch-graph/1",**self.common,"nodes_ras_mm":[[0,0,0],[10,0,0]],"branches":[{"id":0,"start":0,"end":1,"length_mm":10,"closed":False}]}
+        morph={"schema":"pulmo.branch-morphometry/1",**self.common,"sections":[{"branch_id":0,"arc_mm":2,"status":"ESTIMATED","area_mm2":4},{"branch_id":0,"arc_mm":8,"status":"ESTIMATED","area_mm2":4}]}
+        for name,value in [("branch-graph.json",graph),("branch-morphometry.json",morph)]:
+            w.atomic(self.parent/name,value)
+        assets={p.name:{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in self.parent.iterdir()}
+        w.atomic(self.parent/"branch-analysis.json",{"schema":"pulmo.branch-analysis/1",**self.common,"assets":assets})
+        w.atomic(self.case/"anatomy"/"anatomy-receipt.json",{})
+        index=self.parent/"branch-analysis.json"
+        self.summary={"assets":{f"branches/{p.name}":{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in self.parent.iterdir()},"domain":{}}
+        self.config={"mode":"steady_airway","parent_experiment_id":None,"parent_sha256":w.sha(index),"review_attested":True,
+                     "parameters":{"selected_branch_ids":[0],"viscosity_Pa_s":1.8e-5,"density_kg_m3":1.2,"max_gap_mm":6,
+                     "pressures_Pa":{"0":1.,"1":0.},"injections_m3_s":{},"operator_selection_attested":True}}
+    def test_execution_catalogue_and_tamper(self):
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary),patch.object(e,"RESERVE",1024**2):
+            queued=e.queue(self.case,self.config)
+            self.assertEqual(e.queue(self.case,self.config),queued)
+            job=e.job_dir(self.case,queued["experiment_id"])
+            e.run_job(self.case,job)
+            self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            pub=e.verify_result(job)
+            self.assertIn("steady-flow.json",pub["assets"])
+            result=w.read(job/"result"/"steady-flow.json")
+            self.assertGreater(result["edges"][0]["flow_m3_s"],0)
+            cat=e.catalogue(self.case)
+            item=next(k for k,v in cat.items() if v[0]["name"]=="steady-flow.json")
+            path,_=e.asset(self.case,item)
+            path.write_text("{}")
+            with self.assertRaises(ValueError):
+                e.asset(self.case,item)
+    def test_missing_review_and_hash(self):
+        from fastapi import HTTPException
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
+            for data in [{**self.config,"review_attested":False},{**self.config,"parent_sha256":"f"*64}]:
+                with self.assertRaises(HTTPException):
+                    e.queue(self.case,data)
+
+if __name__=="__main__":
+    unittest.main()

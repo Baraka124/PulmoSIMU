@@ -21,3 +21,7 @@
 !hosted_anatomy.py
 !hosted_anatomy_runner.py
 !test_hosted_anatomy.py
+
+!hosted_physiology.py
+!hosted_experiments.py
+!test_hosted_experiments.py

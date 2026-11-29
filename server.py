@@ -4,17 +4,18 @@ from contextlib import asynccontextmanager
 import os
 import re
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from hosted_runtime import probe
 import hosted_cases as cases
 import hosted_workflow as workflow
 import hosted_anatomy_runner as anatomy
+import hosted_experiments as experiments
 
 @asynccontextmanager
 async def lifespan(app):
     runtime=await asyncio.to_thread(probe)
-    print("PulmoSIMU AUT-C07 runtime: "+("READY" if runtime["ready"] else "NOT_READY"),flush=True)
+    print("PulmoSIMU AUT-C09 runtime: "+("READY" if runtime["ready"] else "NOT_READY"),flush=True)
     if not runtime["ready"]:
         raise RuntimeError("Scientific runtime readiness failed")
     app.state.runtime=runtime
@@ -26,7 +27,7 @@ async def lifespan(app):
         stop.set()
         await task
 
-app=FastAPI(title="PulmoSIMU Computational Service",version="2.3",
+app=FastAPI(title="PulmoSIMU Computational Service",version="2.4",
     description="Research scientific runtime; dispatch disabled",
     lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
@@ -36,7 +37,9 @@ async def hosted_guard(request: Request,call_next):
     read_only=path in ("/","/v1/capabilities") and request.method=="GET"
     case_route=(path=="/v1/cases" and request.method in ("GET","POST")) or (
         request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}",path)) or (
-        request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy",path))
+        request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy",path)) or (
+        request.method in ("GET","POST") and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments",path)) or (
+        request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/assets(?:/[a-f0-9]{64})?",path))
     if not read_only and not (case_route and cases.config() is not None):
         response=JSONResponse(status_code=503,content={"detail":"Processing disabled or route unavailable","code":"PROCESSING_NOT_ENABLED"})
     elif not getattr(request.app.state,"runtime",{}).get("ready"):
@@ -52,16 +55,17 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 
 @app.get("/")
 async def root(request: Request):
-    return {"service":"PulmoSIMU Computational Service","version":"2.3",
-        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"AUT-C07",
+    return {"service":"PulmoSIMU Computational Service","version":"2.4",
+        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"AUT-C09",
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
         "anatomy_configured":anatomy.enabled(),
+        "physiology_configured":experiments.enabled(),
         "processing_enabled":False,"jobs_active":0,"jobs_total":0}
 
 @app.get("/v1/capabilities")
 async def capabilities(request: Request):
-    return {**request.app.state.runtime,"profile":"AUT-C07",
+    return {**request.app.state.runtime,"profile":"AUT-C09",
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
@@ -100,6 +104,64 @@ async def authorize_anatomy(case_id: str,request: Request):
         finally:
             os.close(lock)
     return await asyncio.to_thread(claim)
+
+async def owned_case(request,case_id):
+    uid,root=await cases.authorized(request)
+    await asyncio.to_thread(cases.read_receipt,root,uid,case_id)
+    return root,root/uid/case_id
+
+@app.post("/v1/cases/{case_id}/experiments",status_code=202)
+async def create_experiment(case_id: str,request: Request):
+    root,case=await owned_case(request,case_id)
+    if not experiments.enabled(): cases.fail(503,"PHYSIOLOGY_NOT_CONFIGURED")
+    if request.headers.get("content-type","").split(";")[0].strip()!="application/json":
+        cases.fail(415,"JSON_REQUIRED")
+    import json
+    data=bytearray()
+    try:
+        async with asyncio.timeout(10):
+            async for chunk in request.stream():
+                if len(data)+len(chunk)>experiments.MAX_REQUEST: cases.fail(413,"EXPERIMENT_REQUEST_BUDGET")
+                data.extend(chunk)
+        value=json.loads(data)
+    except (ValueError,RecursionError):
+        cases.fail(400,"INVALID_EXPERIMENT_JSON")
+    except TimeoutError:
+        cases.fail(408,"REQUEST_TIMEOUT")
+    def claim():
+        lock=cases.acquire(root)
+        try:
+            return experiments.queue(case,value)
+        finally:
+            os.close(lock)
+    return await asyncio.to_thread(claim)
+
+@app.get("/v1/cases/{case_id}/experiments")
+async def list_experiments(case_id: str,request: Request):
+    _,case=await owned_case(request,case_id)
+    return {"experiments":await asyncio.to_thread(experiments.list_jobs,case)}
+
+@app.get("/v1/cases/{case_id}/assets")
+async def list_assets(case_id: str,request: Request):
+    _,case=await owned_case(request,case_id)
+    def get():
+        try:
+            return {"assets":[entry[0] for entry in experiments.catalogue(case).values()]}
+        except (ValueError,KeyError,OSError):
+            cases.fail(409,"ASSET_INTEGRITY_FAILURE")
+    return await asyncio.to_thread(get)
+
+@app.get("/v1/cases/{case_id}/assets/{asset_id}")
+async def download_asset(case_id: str,asset_id: str,request: Request):
+    _,case=await owned_case(request,case_id)
+    def get():
+        try:
+            return experiments.asset(case,asset_id)
+        except (ValueError,KeyError,OSError):
+            cases.fail(409,"ASSET_INTEGRITY_FAILURE")
+    path,meta=await asyncio.to_thread(get)
+    return FileResponse(path,media_type="application/octet-stream",filename=path.name,
+        headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Pulmo-Asset-Sha256":meta["sha256"]})
 
 if __name__=="__main__":
     import uvicorn

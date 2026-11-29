@@ -1,0 +1,27 @@
+"""Execute only a registered case experiment with explicit parameters."""
+import json
+import os
+from pathlib import Path
+import resource
+import sys
+
+def main():
+    resource.setrlimit(resource.RLIMIT_AS,(4*1024**3,4*1024**3))
+    resource.setrlimit(resource.RLIMIT_FSIZE,(128*1024**2,128*1024**2))
+    resource.setrlimit(resource.RLIMIT_CPU,(240,245))
+    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    os.umask(0o077)
+    sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
+    mode,parent,config,output=sys.argv[1:]
+    if mode=="steady_airway":
+        from anatomical_flow_workflow import run
+    elif mode=="transient_airway":
+        from transient_flow_workflow import run
+    elif mode=="fluid_fem":
+        from stokes_workflow import run
+    else:
+        raise ValueError("Unsupported mode")
+    run(Path(parent),Path(output),json.loads(Path(config).read_text()))
+
+if __name__=="__main__":
+    main()

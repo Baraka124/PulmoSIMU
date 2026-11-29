@@ -1,0 +1,261 @@
+"""AUT-C08/C09: owner-scoped research experiments and verified derived assets."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from uuid import UUID
+from fastapi import HTTPException
+import hosted_cases as cases
+import hosted_anatomy_runner as anatomy
+
+ENGINE=Path(__file__).resolve().with_name("hosted_physiology.py")
+MODES={"steady_airway":("branches","branch-analysis.json","flow-experiment.json","pulmo.anatomical-flow-experiment/1","branch_manifest_sha256"),
+       "transient_airway":("","flow-experiment.json","transient-experiment.json","pulmo.transient-flow-experiment/1","parent_manifest_sha256"),
+       "fluid_fem":("domain","domain.json","stokes-experiment.json","pulmo.stokes-experiment/1","domain_manifest_sha256")}
+PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
+MAX_REQUEST=65536
+MAX_EXPERIMENTS=12
+RESERVE=256*1024**2
+TIMEOUT=300
+ANATOMY_ASSETS={"geometry.json","airway-surface/airway.glb","airway-surface/reconstruction.json","airway-surface/fidelity.json",
+                "airway-mask/topology.json","airway-mask/airway-skeleton.json","branches/branch-analysis.json",
+                "branches/branch-graph.json","branches/branch-morphometry.json","domain/domain.json","domain/surface.npz",
+                "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json"}
+
+def w():
+    import hosted_workflow
+    return hosted_workflow
+
+def enabled():
+    return os.getenv("PULMO_RESEARCH_PHYSIOLOGY")=="1" and w().enabled()
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
+def is_hash(value):
+    return isinstance(value,str) and re.fullmatch("[0-9a-f]{64}",value) is not None
+
+def verified_anatomy(case):
+    flow=w()
+    state=flow.status(case)
+    if state["state"]!="ANATOMY_REVIEW_PENDING":
+        cases.fail(409,"ANATOMY_NOT_AVAILABLE")
+    receipt=flow.read(case/"receipt.json")
+    flow.verify_source(case,receipt)
+    normalized=flow.verify_output(case,case/"normalized",receipt)
+    req=state["anatomy_request"]
+    if normalized["sha256"]!=req["normalized_sha256"]:
+        raise ValueError("Normalized identity mismatch")
+    summary=anatomy.verify_package(case/"anatomy",req)
+    if summary!=state["anatomy"]:
+        raise ValueError("Anatomy state mismatch")
+    return summary
+
+def job_dir(case,job_id):
+    if not is_hash(job_id):
+        cases.fail(404,"EXPERIMENT_NOT_FOUND")
+    path=case/"experiments"/job_id
+    if path.is_symlink() or not (path/"request.json").is_file():
+        cases.fail(404,"EXPERIMENT_NOT_FOUND")
+    return path
+
+def request_of(job):
+    value=w().read(job/"request.json")
+    if digest(value)!=job.name or value["schema"]!="pulmo.hosted-experiment-request/1":
+        raise ValueError("Request identity mismatch")
+    return value
+
+def job_status(job):
+    value=w().read(job/"state.json")
+    if value["experiment_id"]!=job.name:
+        raise ValueError("Experiment state mismatch")
+    return value
+
+def set_state(job,state,**extra):
+    value={"schema":"pulmo.hosted-experiment-state/1","experiment_id":job.name,"state":state,
+           "review":"PENDING","clinical_navigation_allowed":False,**extra}
+    w().atomic(job/"state.json",value)
+    return value
+
+def check_file(root,rel,meta):
+    path=root/rel
+    if path.is_symlink() or path.resolve()!=path.absolute() or not path.is_file() or path.stat().st_size!=meta["bytes"] or w().sha(path)!=meta["sha256"]:
+        raise ValueError("Asset integrity mismatch")
+    return path
+
+def result_inventory(folder):
+    result={}
+    for p in sorted(folder.iterdir()):
+        if p.is_symlink() or not p.is_file():
+            raise ValueError("Unexpected result entry")
+        if p.name!="publication.json":
+            result[p.name]={"bytes":p.stat().st_size,"sha256":w().sha(p)}
+    if not result or len(result)>16 or sum(v["bytes"] for v in result.values())>RESERVE:
+        raise ValueError("Result budget exceeded")
+    return result
+
+def verify_result(job,folder=None):
+    folder=folder or job/"result"
+    req=request_of(job)
+    pub=w().read(folder/"publication.json")
+    if pub["schema"]!="pulmo.hosted-publication/1" or pub["experiment_id"]!=job.name or pub["request"]!=req or pub["assets"]!=result_inventory(folder):
+        raise ValueError("Publication mismatch")
+    _,_,manifest,schema,identity=MODES[req["mode"]]
+    index=w().read(folder/manifest)
+    if index["schema"]!=schema or index[identity]!=req["parent_sha256"] or index["clinical_navigation_allowed"] is not False or index["review"]!="PENDING":
+        raise ValueError("Result lineage mismatch")
+    if w().read(folder/"experiment.json")!=req["parameters"]:
+        raise ValueError("Parameter lineage mismatch")
+    for name,meta in index["assets"].items():
+        if name not in pub["assets"] or pub["assets"][name]!=meta:
+            raise ValueError("Manifest asset mismatch")
+    return pub
+
+def parent_for(case,mode,parent_id,summary):
+    sub,index,_,_,_=MODES[mode]
+    if mode=="transient_airway":
+        parent=job_dir(case,parent_id)
+        if request_of(parent)["mode"]!="steady_airway" or job_status(parent)["state"]!="RESULT_REVIEW_PENDING":
+            cases.fail(409,"STEADY_PARENT_REQUIRED")
+        pub=verify_result(parent)
+        folder=parent/"result"
+        return folder,pub["assets"][index]["sha256"]
+    if parent_id is not None:
+        cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
+    rel=sub+"/"+index
+    if rel not in summary["assets"]:
+        cases.fail(409,"GEOMETRY_ASSET_UNAVAILABLE")
+    if mode=="fluid_fem" and summary["domain"].get("volume_mesh") is not True:
+        cases.fail(409,"VOLUME_DOMAIN_REQUIRED")
+    return case/"anatomy"/sub,summary["assets"][rel]["sha256"]
+
+def queue(case,data):
+    if not enabled():
+        cases.fail(503,"PHYSIOLOGY_NOT_CONFIGURED")
+    if not isinstance(data,dict) or set(data)!={"mode","parent_experiment_id","parent_sha256","parameters","review_attested"} or data["review_attested"] is not True:
+        cases.fail(400,"EXPLICIT_RESEARCH_REVIEW_REQUIRED")
+    mode=data["mode"]
+    if not isinstance(mode,str) or mode not in MODES or not isinstance(data["parameters"],dict) or not is_hash(data["parent_sha256"]):
+        cases.fail(400,"EXPERIMENT_CONFIGURATION_REQUIRED")
+    try:
+        if len(json.dumps(data,allow_nan=False))>MAX_REQUEST:
+            cases.fail(413,"EXPERIMENT_REQUEST_BUDGET")
+        summary=verified_anatomy(case)
+        _,actual=parent_for(case,mode,data["parent_experiment_id"],summary)
+        if actual!=data["parent_sha256"]:
+            cases.fail(409,"PARENT_HASH_MISMATCH")
+        req={"schema":"pulmo.hosted-experiment-request/1",**data,
+             "anatomy_receipt_sha256":w().sha(case/"anatomy"/"anatomy-receipt.json")}
+        key=digest(req)
+        root=case/"experiments"
+        root.mkdir(mode=0o700,exist_ok=True)
+        dest=root/key
+        if dest.exists():
+            if request_of(dest)!=req:
+                raise ValueError("Experiment request collision")
+            return job_status(dest)
+        if len([p for p in root.iterdir() if is_hash(p.name)])>=MAX_EXPERIMENTS:
+            cases.fail(507,"EXPERIMENT_COUNT_BUDGET")
+        import tempfile
+        stage=Path(tempfile.mkdtemp(prefix=".queue-",dir=root))
+        try:
+            w().atomic(stage/"request.json",req)
+            w().atomic(stage/"state.json",{"schema":"pulmo.hosted-experiment-state/1","experiment_id":key,
+                    "state":"QUEUED","review":"PENDING","clinical_navigation_allowed":False})
+            stage.rename(dest)
+            cases.syncdir(root)
+        finally:
+            if stage.exists(): shutil.rmtree(stage,ignore_errors=True)
+        return job_status(dest)
+    except (ValueError,TypeError,KeyError,OSError):
+        cases.fail(409,"EXPERIMENT_INTEGRITY_OR_CONFIGURATION_FAILURE")
+
+def list_jobs(case):
+    root=case/"experiments"
+    if not root.is_dir(): return []
+    return [job_status(p) for p in sorted(root.iterdir()) if is_hash(p.name) and p.is_dir() and not p.is_symlink()]
+
+def pending(case):
+    root=case/"experiments"
+    if not root.is_dir(): return []
+    return [p for p in sorted(root.iterdir()) if is_hash(p.name) and p.is_dir() and not p.is_symlink() and job_status(p)["state"] in PENDING]
+
+def run_job(case,job):
+    flow=w()
+    work=job/".work"
+    dest=job/"result"
+    try:
+        req=request_of(job)
+        summary=verified_anatomy(case)
+        if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"]:
+            raise ValueError("Anatomy changed")
+        parent,actual=parent_for(case,req["mode"],req["parent_experiment_id"],summary)
+        if actual!=req["parent_sha256"]: raise ValueError("Parent changed")
+        if dest.exists():
+            verify_result(job)
+            set_state(job,"RESULT_REVIEW_PENDING",mode=req["mode"])
+            return
+        if work.exists():
+            if work.is_symlink(): raise ValueError("Unsafe work path")
+            shutil.rmtree(work)
+        root=case.parent.parent
+        used=sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+        if used+RESERVE>cases.TOTAL_BYTES or shutil.disk_usage(root).free<RESERVE+cases.RESERVE:
+            set_state(job,"WAITING_STORAGE",mode=req["mode"])
+            return
+        work.mkdir(mode=0o700)
+        set_state(job,"RUNNING",mode=req["mode"])
+        flow.atomic(work/"parameters.json",req["parameters"])
+        env={"PATH":os.defpath,"HOME":str(work),"TMPDIR":str(work),"OPENBLAS_NUM_THREADS":"1",
+             "OMP_NUM_THREADS":"1","MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1"}
+        anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
+        summary=verified_anatomy(case)
+        if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
+            raise ValueError("Inputs changed")
+        package=work/"package"
+        flow.atomic(package/"publication.json",{"schema":"pulmo.hosted-publication/1",
+            "experiment_id":job.name,"request":req,"assets":result_inventory(package)})
+        verify_result(job,package)
+        for p in package.iterdir():
+            with p.open("rb") as stream: os.fsync(stream.fileno())
+        cases.syncdir(package)
+        package.rename(dest)
+        cases.syncdir(job)
+        set_state(job,"RESULT_REVIEW_PENDING",mode=req["mode"])
+    except subprocess.TimeoutExpired:
+        set_state(job,"FAILED",reason="EXECUTION_TIMEOUT")
+    except subprocess.CalledProcessError:
+        set_state(job,"FAILED",reason="ENGINE_REJECTED_CONFIGURATION_OR_RESOURCE_FAILURE")
+    except (ValueError,KeyError,TypeError,OSError,HTTPException):
+        set_state(job,"FAILED",reason="INTEGRITY_OR_STORAGE_FAILURE")
+    finally:
+        if work.is_dir() and not work.is_symlink():
+            shutil.rmtree(work,ignore_errors=True)
+
+def catalogue(case):
+    summary=verified_anatomy(case)
+    assets={}
+    def add(group,root,rel,meta):
+        asset_id=digest({"group":group,"path":rel,"sha256":meta["sha256"]})
+        assets[asset_id]=({"asset_id":asset_id,"group":group,"name":rel,**meta},root,rel)
+    for rel,meta in summary["assets"].items():
+        if rel in ANATOMY_ASSETS:
+            add("anatomy",case/"anatomy",rel,meta)
+    for job in list_jobs(case):
+        if job["state"]!="RESULT_REVIEW_PENDING": continue
+        folder=job_dir(case,job["experiment_id"])
+        publication=verify_result(folder)
+        for rel,meta in publication["assets"].items():
+            add(job["experiment_id"],folder/"result",rel,meta)
+    return assets
+
+def asset(case,asset_id):
+    if not is_hash(asset_id): cases.fail(404,"ASSET_NOT_FOUND")
+    entry=catalogue(case).get(asset_id)
+    if entry is None: cases.fail(404,"ASSET_NOT_FOUND")
+    meta,root,rel=entry
+    return check_file(root,rel,meta),meta

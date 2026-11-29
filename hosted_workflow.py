@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import HTTPException
 import hosted_cases as cases
 import hosted_anatomy_runner as anatomy
+import hosted_experiments as experiments
 
 WORK_RESERVE=1024**3
 DEADLINE=120
@@ -149,6 +150,7 @@ def tick():
         return
     try:
         pending=[]
+        queued_jobs=[]
         for uid in sorted(allowed):
             owner=root/uid
             if not owner.is_dir() or owner.is_symlink(): continue
@@ -161,13 +163,18 @@ def tick():
                     pending.append(case)
                 elif case.is_dir() and not case.is_symlink() and (case/"receipt.json").is_file() and anatomy.enabled() and status(case)["state"] in ("ANATOMY_QUEUED","ANATOMY_RUNNING","ANATOMY_WAITING_STORAGE"):
                     pending.append(case)
+                elif case.is_dir() and not case.is_symlink() and experiments.enabled() and status(case)["state"]=="ANATOMY_REVIEW_PENDING":
+                    queued_jobs.extend((case,job) for job in experiments.pending(case))
         # Do not let a storage-blocked case prevent all other cases being inspected.
         for case in sorted(pending,key=lambda p:(p.stat().st_mtime,p.name)):
             if status(case)["state"].startswith("ANATOMY_"):
                 anatomy.run_case(case)
             else:
                 run_case(case)
-            if status(case)["state"] not in ("WAITING_STORAGE","ANATOMY_WAITING_STORAGE"): break
+            if status(case)["state"] not in ("WAITING_STORAGE","ANATOMY_WAITING_STORAGE"): return
+        for case,job in queued_jobs:
+            experiments.run_job(case,job)
+            if experiments.job_status(job)["state"]!="WAITING_STORAGE": break
     finally:
         os.close(lock)
 
