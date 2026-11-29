@@ -87,36 +87,33 @@ function createShaft(THREE,parent){
  const mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat);mesh.visible=false;mesh.name='XR25 source constrained inserted shaft';parent.add(mesh);
  let key=null,evidence={state:'UNAVAILABLE'},lastUpdate=-Infinity;
  function update(args){
-  const next=[args.id,Math.round(args.t*200),args.diameterMm,args.mmPerUnit].join('/');
+  const next=[args.id,args.t,args.diameterMm,args.mmPerUnit].join('/');
   if(next===key)return evidence;
   const now=Number.isFinite(args.timeMs)?args.timeMs:0;
-  if(now>=lastUpdate&&now-lastUpdate<100)return evidence;
+  if(now>=lastUpdate&&now-lastUpdate<100){mesh.visible=false;return {state:'UNAVAILABLE',reason:'CURRENT_SHAFT_CERTIFICATE_PENDING',forceValidated:false};}
   key=next;lastUpdate=now;
   const s=shaftSamples(THREE,args);const radius=args.diameterMm/2/args.mmPerUnit;
-  let solved=null,display=s.points;
-  if(s.points.length>=3&&args.field&&root.PulmoXRElasticRod){try{
-   solved=root.PulmoXRElasticRod.solve({points:s.points.map(p=>p.toArray().map(v=>v*args.mmPerUnit)),field:p=>args.field(p.map(v=>v/args.mmPerUnit))*args.mmPerUnit,radiusMm:args.diameterMm/2});
-   const candidate=solved.points.map(p=>new THREE.Vector3(...p).multiplyScalar(1/args.mmPerUnit));
-   // Keep the established centerline on any sampled interference or excess length change.
-   if(solved.minMarginMm>=0&&Math.abs(solved.lengthMm-solved.referenceLengthMm)<Math.max(.5,solved.referenceLengthMm*.03))display=candidate;
-  }catch(error){solved={state:'SOLVER_FALLBACK',reason:String(error?.message||error).slice(0,80)};}}
-  mesh.visible=display.length>=2;
+  // Render the exact certified polyline envelope, not an unchecked spline.
+  // Ring vertices are within radius of their centre; triangles between
+  // adjacent rings lie inside the convex swept capsule for that chord.
+  const display=s.points,points=display.map(p=>p.toArray().map(v=>v*args.mmPerUnit));
+  const field=p=>args.field?.(p.map(v=>v/args.mmPerUnit))*args.mmPerUnit;
+  const cert=root.PulmoXRReferenceEnvelope.certify({points,field,radiusMm:args.diameterMm/2});
+  mesh.visible=display.length>=2&&cert.state==="CERTIFIED_REFERENCE_CAPSULE";
   if(mesh.visible){
-   const curve=new THREE.CatmullRomCurve3(display,false,'centripetal');
-   const g=new THREE.TubeGeometry(curve,Math.min(180,Math.max(8,s.points.length*2)),radius,10,false);
-   mesh.geometry.dispose();mesh.geometry=g;
+   const vertices=[],indices=[],sides=12;
+   for(let i=0;i<display.length;i++){
+    const t=display[Math.min(i+1,display.length-1)].clone().sub(display[Math.max(0,i-1)]).normalize();
+    if(t.lengthSq()<1e-8){mesh.visible=false;break;}
+    const u=new THREE.Vector3().crossVectors(t,Math.abs(t.y)>.9?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0)).normalize(),v=new THREE.Vector3().crossVectors(t,u).normalize();
+    for(let j=0;j<sides;j++){const a=j*2*Math.PI/sides;vertices.push(...display[i].clone().addScaledVector(u,radius*Math.cos(a)).addScaledVector(v,radius*Math.sin(a)).toArray());}
+    if(i)for(let j=0;j<sides;j++){const a=(i-1)*sides+j,b=(i-1)*sides+(j+1)%sides,c=i*sides+j,d=i*sides+(j+1)%sides;indices.push(a,b,c,b,d,c);}
+   }
+   if(mesh.visible){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();mesh.geometry.dispose();mesh.geometry=g;}
   }
-  const {points:discardedPoints,...rodEvidence}=solved||{};
-  // Audit the actual rendered spline densely rather than trusting sparse nodes.
-  let sampled=display;
-  if(display.length>=2){
-   const curve=new THREE.CatmullRomCurve3(display,false,'centripetal');
-   const count=Math.min(4095,Math.max(1,Math.ceil(curve.getLength()*args.mmPerUnit/.4)));
-   sampled=curve.getPoints(count);
-  }
-  const audited=root.PulmoXRFidelity.audit({points:sampled.map(p=>p.toArray().map(v=>v*args.mmPerUnit)),field:p=>args.field?.(p.map(v=>v/args.mmPerUnit))*args.mmPerUnit,radiusMm:args.diameterMm/2});
-  if(audited.state!=="NO_SAMPLED_INTERFERENCE")mesh.visible=false;
-  evidence={...audited,maxCurvature:audited.maxCurvaturePerMm,insertedLengthMm:s.lengthMm,elasticRod:{...rodEvidence,displayed:mesh.visible&&display!==s.points,model:'UNCALIBRATED_GEOMETRIC_RELAXATION',hardwareCommand:false},forceValidated:false};
+  const audited=root.PulmoXRFidelity.audit({points,field,radiusMm:args.diameterMm/2});
+  evidence={...audited,state:cert.state==="CERTIFIED_REFERENCE_CAPSULE"?"NO_SAMPLED_INTERFERENCE":"UNAVAILABLE",maxCurvature:audited.maxCurvaturePerMm,insertedLengthMm:s.lengthMm,certificate:cert,sourceSegmentId:args.id,sourceParameter:args.t,geometryModel:"CERTIFIED_REFERENCE_POLYLINE_NOT_FLEXIBLE_BODY",forceValidated:false};
+  if(!mesh.visible)evidence.state="UNAVAILABLE";
   return evidence;
  }
  return {mesh,update,hide(){mesh.visible=false;key=null;lastUpdate=-Infinity},snapshot(){return evidence}};

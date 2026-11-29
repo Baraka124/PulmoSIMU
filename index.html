@@ -26,11 +26,11 @@
 <script src="./experimental/anatomy/a4-source-gate.js?v=A4-CT-PROCEDURE-GATE"></script>
 <script src="./experimental/xr/spatial-target.js?v=XR12-ROUTER"></script>
 <script src="./experimental/xr/stage-presence.js?v=XR13-ARCHITECTURE"></script>
-<script src="./experimental/xr/physiological-fidelity.js?v=R2-EVIDENCE"></script><script src="./experimental/xr/reference-motion.js?v=R2-MOTION"></script><script src="./experimental/xr/junction-navigation.js?v=R2-JUNCTION"></script><script src="./experimental/xr/procedure-guide.js?v=XR14-SOURCE-GUIDE-XR21"></script>
+<script src="./experimental/xr/physiological-fidelity.js?v=R2-EVIDENCE"></script><script src="./experimental/xr/reference-envelope.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/reference-motion.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/junction-navigation.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/procedure-guide.js?v=XR14-SOURCE-GUIDE-XR21"></script>
 <script src="./experimental/xr/airway-appearance.js?v=R2-SURFACE"></script><script src="./experimental/xr/unified-lumen.js?v=R2-SURFACE"></script>
 <script src="./experimental/xr/video-scope.js?v=Q03-CONNECTED"></script>
 <script src="./experimental/xr/elastic-rod.js?v=XR28"></script>
-<script src="./experimental/xr/device-lab.js?v=R2-EVIDENCE"></script>
+<script src="./experimental/xr/device-lab.js?v=R2-GEOMETRY"></script>
 <script src="./experimental/xr/integrated-upgrade.js?v=AG01-AG02-AG03"></script>
 <script src="./experimental/xr/procedure-metrics.js?v=XR27"></script>
 <script src="./experimental/xr/respiratory-motion.js?v=XR29"></script>
@@ -63,7 +63,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-EVIDENCE"></script>
+<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-GEOMETRY"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -2805,7 +2805,7 @@ function checkProx(pos){
   }
 }
 
-function junctionChoices(){const basis=referenceOpticalBasis();return window.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:scopeDiamMm,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}
+function junctionChoices(){const basis=referenceOpticalBasis();return window.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:scopeDiamMm,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray(),field:referenceEnvelope()});}
 function advance(dt){
  const seg=SEG_MAP[scope.segId],curve=pathCurves[scope.segId];if(!seg||!curve||!Number.isFinite(dt)||dt<=0||scope.atBranch||meshMode!=="reference"){scope.velocity=0;return;}
  try{
@@ -2828,7 +2828,7 @@ function retract(dt){
   updateScope();
  }catch(e){scope.velocity=0;scope.motionEvidence={blocked:true,reason:"REFERENCE_WITHDRAWAL_UNAVAILABLE"};}
 }
-function showBranchSel(){if(scope.atBranch)return;scope.atBranch=true;scope.velocity=0;const rows=junctionChoices();for(const [i,id] of ["bsl-l","bsl-r","bsl-third"].entries()){const e=document.getElementById(id),r=rows[i];if(!e)continue;e.hidden=!r;e.disabled=!r?.available;e.textContent=r?.label||"";e.title=r?.reason||"No source";}const e=document.getElementById("bsel-reason");if(e)e.textContent=rows.some(r=>r.available)?"Choose branch or retract":"Selected instrument exceeds branch clearance";document.getElementById("bsel")?.classList.add("show");showToast("Junction reached · select a source branch");}
+function showBranchSel(){if(scope.atBranch)return;scope.atBranch=true;scope.velocity=0;const rows=junctionChoices();for(const [i,id] of ["bsl-l","bsl-r","bsl-third"].entries()){const e=document.getElementById(id),r=rows[i];if(!e)continue;e.hidden=!r;e.disabled=!r?.available;e.textContent=r?.label||"";e.title=r?(r.reason+(r.entryPreviewMm!==null?" · entry preview "+r.entryPreviewMm.toFixed(1)+" mm":"")):"No source";}const e=document.getElementById("bsel-reason");if(e)e.textContent=rows.some(r=>r.available)?"Choose branch or retract":"Selected instrument exceeds branch clearance";document.getElementById("bsel")?.classList.add("show");showToast("Junction reached · select a source branch");}
 function hideBranchSel(clearPose=true){scope.atBranch=false;scope._branchHold=null;if(clearPose)scope.junctionPose=null;document.getElementById("bsel")?.classList.remove("show");}
 function enterBranch(i){if(!scope.atBranch||meshMode!=="reference")return false;const r=junctionChoices()[i];if(!r?.available){scope.velocity=0;showToast("Reference branch blocked · "+(r?.reason||"Unavailable"),"warn");return false;}const child=pathCurves[r.id],parent=pathCurves[scope.segId];if(!child||parent.getPoint(1).distanceTo(child.getPoint(0))*mmPerUnit>.05){scope.velocity=0;showToast("Source endpoints do not match","warn");return false;}
  const opticalBefore=referenceOpticalBasis();

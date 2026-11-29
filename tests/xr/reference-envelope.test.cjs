@@ -1,0 +1,7 @@
+const test=require("node:test"),assert=require("node:assert/strict"),m=require("../../experimental/xr/reference-envelope.js");
+const field=p=>Math.hypot(p[1],p[2])-3; // infinite cylinder witness: ball centred on axis
+test("three-dimensional chord in cylinder certified with positive lower margin",()=>{const r=m.certify({points:[[0,0,0],[10,0,0]],field,radiusMm:2});assert.equal(r.state,"CERTIFIED_REFERENCE_CAPSULE");assert.ok(r.certifiedMarginMm>=.05);assert.equal(r.forceN,null);});
+test("oblique chord approaching boundary withheld",()=>{const r=m.certify({points:[[0,0,0],[2,2,2]],field,radiusMm:2});assert.equal(r.state,"UNRESOLVED");});
+test("hidden middle obstruction is not certified",()=>{const f=p=>Math.min(Math.hypot(...p)-3,Math.hypot(p[0]-8,p[1],p[2])-3);assert.equal(m.certify({points:[[0,0,0],[8,0,0]],field:f,radiusMm:1}).state,"UNRESOLVED");});
+test("sample budget and invalid field fail closed",()=>{assert.equal(m.certify({points:[[0,0,0],[10,0,0]],field,radiusMm:2,maxSamples:1}).state,"UNRESOLVED");assert.equal(m.certify({points:[[0,0,0]],field:()=>NaN,radiusMm:1}).state,"UNRESOLVED");});
+test("rotation in 3D preserves certificate in a ball",()=>{const f=p=>Math.hypot(...p)-5;for(const b of [[2,0,0],[0,2,0],[0,0,2]])assert.equal(m.certify({points:[[0,0,0],b],field:f,radiusMm:1}).state,"CERTIFIED_REFERENCE_CAPSULE");});

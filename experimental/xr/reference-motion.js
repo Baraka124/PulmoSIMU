@@ -9,14 +9,18 @@ function parameter(a,s){s=clamp(s,0,a[a.length-1]);if(s===0)return 0;if(s===a[a.
 function advance({curve,t,deltaMm,mmPerUnit,radiusMm,field,clearance,maxStepMm=.4}){
  const a=table(curve,mmPerUnit),start=arc(a,t),end=Math.min(a.at(-1),start+clamp(deltaMm,0,30));
  if(![t,deltaMm,radiusMm,maxStepMm].every(Number.isFinite)||radiusMm<=0||maxStepMm<=0||maxStepMm>1||typeof field!=="function"||typeof clearance!=="function")throw Error("INVALID_SWEEP");
- let last=start,minMargin=Infinity,reason=null;
+ let last=start,minMargin=Infinity,reason=null,previous=curve.getPoint(t);
  const n=Math.max(1,Math.ceil((end-start)/maxStepMm));
  for(let i=1;i<=n;i++){
   const s=start+(end-start)*i/n,p=parameter(a,s),v=curve.getPoint(p),distance=field([v.x,v.y,v.z])*mmPerUnit,margin=-distance-radiusMm;
   if(!Number.isFinite(margin)||!clearance(p)){reason="NOMINAL_DIAMETER_LIMIT";break;}
   // A conservative radial guard relative to the approximate union field.
   if(margin<.10){reason="REFERENCE_ENVELOPE_LIMIT";break;}
-  minMargin=Math.min(minMargin,margin);last=s;
+  if(root.PulmoXRReferenceEnvelope){
+   const certificate=root.PulmoXRReferenceEnvelope.certify({points:[[previous.x,previous.y,previous.z],[v.x,v.y,v.z]].map(q=>q.map(x=>x*mmPerUnit)),field:q=>field(q.map(x=>x/mmPerUnit))*mmPerUnit,radiusMm,guardMm:.05,maxSamples:64});
+   if(certificate.state!=="CERTIFIED_REFERENCE_CAPSULE"){reason="REFERENCE_SWEEP_UNCERTIFIED";break;}
+  }
+  previous=v;minMargin=Math.min(minMargin,margin);last=s;
  }
  return {t:parameter(a,last),movedMm:last-start,atEnd:last>=a.at(-1)-1e-8,blocked:!!reason,reason,minMarginMm:Number.isFinite(minMargin)?minMargin:null};
 }

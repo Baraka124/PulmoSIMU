@@ -1508,7 +1508,7 @@ function install(ctx){
   function patientMotionAllowed(){return !patientReturn||Boolean(viewerValid&&patientStation.zone(head.toArray()).allowed);}
   function advance(amount){if(!patientMotionAllowed()){scope.velocity=0;return;}const prior=scope.t,id=scope.segId;const was=scope.atBranch;const r=sourceAdvance(amount);if(scope.motionEvidence?.blocked)grabFeedback='INSERTION BLOCKED / '+scope.motionEvidence.reason;if(!was&&scope.atBranch){guideVisible=true;guidePlane.visible=true;panelPinned.delete(guidePlane);positionPanels();paint();}if(amount>0){lastAdvanceAt=performance.now();lastAdvanceBlocked=scope.segId===id&&Math.abs(scope.t-prior)<1e-7&&!scope.atBranch;}return r;}
   function retract(amount){lastAdvanceAt=-Infinity;lastAdvanceBlocked=false;if(!patientMotionAllowed()){scope.velocity=0;return;}return sourceRetract(amount);}
-  function junctionRows(){try{const basis=ctx.getOpticalBasis?.()||global.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return global.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:getScopeDiameterMm(),mmPerUnit:getMmPerSceneUnit(),clearance:global.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}catch{return [];}}
+  function junctionRows(){try{const basis=ctx.getOpticalBasis?.()||global.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return global.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:getScopeDiameterMm(),mmPerUnit:getMmPerSceneUnit(),clearance:global.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray(),field:ctx.getLumenField?.()});}catch{return [];}}
   function confirmAimedBranch(){if(!scope.atBranch||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=global.PulmoXRJunction.aimed(junctionRows());if(r)enterBranch(r.index);else{guideVisible=true;guidePlane.visible=true;positionPanels();grabFeedback='AIM AMBIGUOUS / SELECT LABELLED BRANCH';paint();}}
   function enterBranch(index){if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=junctionRows()[index];if(!scope.atBranch||!r?.available){scope.velocity=0;grabFeedback='BRANCH BLOCKED / '+(r?.reason||'NO SOURCE');paint();return;}const ok=sourceEnterBranch(index);if(ok){scope.velocity=0;scopeSteering=null;grabFeedback='BRANCH SELECTED / '+r.label+' / ADVANCE TO ENTER';}return ok;}
   function leavePatientStation(){
@@ -1934,7 +1934,7 @@ function install(ctx){
     draw(topStrip,'REFERENCE ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
       'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
-      scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
+      scope.motionEvidence?.blocked?'BLOCKED / '+scope.motionEvidence.reason:scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
   }
   scopeScreen=monitorRoot;scopeScreen.visible=false;scene.add(scopeScreen);
   // A dedicated, world-space, interactive procedure window. Its content
@@ -1979,7 +1979,7 @@ function install(ctx){
     c.font='23px system-ui';
     const observed=procedureMetrics.snapshot();
     c.fillText('ROUTE '+Math.round(route.distanceMm)+' MM · VISITED '+observed.visitedSegments+'/'+observed.totalSegments+' SEGMENTS',42,378);
-    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / BLOCKED':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
+    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / BLOCKED':Number.isFinite(candidates[i]?.entryPreviewMm)?' / '+candidates[i].entryPreviewMm.toFixed(1)+' MM ENTRY':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
     guideHitboxes=[
       ...branches,
       {id:'scope-back',label:'RETRACT',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.76,w:.43,h:.10},
@@ -2751,7 +2751,7 @@ function install(ctx){
     quantitativeProcedure:procedureMetrics.snapshot(),
     originalSegments:SEGS.length,scopeBranch:scope.segId,clinicalMode:getClinMode(),
     scopeSteeringActive:Boolean(scopeSteering),
-    physiologicalFidelity:global.PulmoXRFidelity.capabilities(),referenceMotion:scope.motionEvidence||null,junctionOrientationTransport:Boolean(scope.junctionPose),
+    physiologicalFidelity:global.PulmoXRFidelity.capabilities(),referenceMotion:scope.motionEvidence||null,referenceShaftCertificate:shaftEvidence.certificate||null,junctionOrientationTransport:Boolean(scope.junctionPose),
     monitorSource:'same-renderer-offscreen',monitorStatus,monitorFrames,monitorError,sourceVideo:liveVideo.snapshot(videoClock),
     opticalDisplay:depthOpticsAvailable&&opticsEnabled?'PROCESSED_MESH':'RAW_SOURCE',
     monitorRetryFailures:monitorFailures,monitorRecoveries,
