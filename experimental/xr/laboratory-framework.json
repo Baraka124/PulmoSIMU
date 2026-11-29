@@ -1,0 +1,319 @@
+{
+  "schema": "pulmo.xr-laboratory-framework/1",
+  "version": "2.0-draft",
+  "units": "m",
+  "frame": {
+    "up": "+Y",
+    "floorY": 0,
+    "right": "+X",
+    "rear": "-Z",
+    "scale": 1
+  },
+  "bounds": {
+    "x": [
+      -8,
+      8
+    ],
+    "z": [
+      -8,
+      8
+    ]
+  },
+  "ceilingM": 2.85,
+  "clearanceM": 0.35,
+  "portalWidthM": 1.8,
+  "entry": "entrance",
+  "hub": "hub",
+  "spaces": [
+    {
+      "id": "hub",
+      "name": "Central scientific hub",
+      "bounds": {
+        "x": [
+          -8,
+          8
+        ],
+        "z": [
+          -1.5,
+          1.5
+        ]
+      },
+      "functions": [
+        "case selection",
+        "research workflow navigation",
+        "session status"
+      ],
+      "stations": [
+        {
+          "id": "hub",
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "id": "entrance",
+          "position": [
+            -7,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anatomy",
+      "name": "Anatomical sciences",
+      "bounds": {
+        "x": [
+          -8,
+          -0.5
+        ],
+        "z": [
+          -8,
+          -1.5
+        ]
+      },
+      "portal": {
+        "center": [
+          -4.25,
+          0,
+          -1.5
+        ],
+        "axis": "z"
+      },
+      "station": {
+        "id": "anatomy",
+        "position": [
+          -4.25,
+          0,
+          -3.25
+        ]
+      },
+      "functions": [
+        "CT sections",
+        "source-bound anatomy",
+        "morphometry",
+        "segmentation review"
+      ]
+    },
+    {
+      "id": "physiology",
+      "name": "Computational physiology",
+      "bounds": {
+        "x": [
+          0.5,
+          8
+        ],
+        "z": [
+          -8,
+          -1.5
+        ]
+      },
+      "portal": {
+        "center": [
+          4.25,
+          0,
+          -1.5
+        ],
+        "axis": "z"
+      },
+      "station": {
+        "id": "physiology",
+        "position": [
+          4.25,
+          0,
+          -3.25
+        ]
+      },
+      "functions": [
+        "airflow",
+        "haemodynamics",
+        "solid mechanics",
+        "fluid-structure interaction",
+        "numerical evidence"
+      ]
+    },
+    {
+      "id": "intervention",
+      "name": "Interventional sciences",
+      "bounds": {
+        "x": [
+          -8,
+          -0.5
+        ],
+        "z": [
+          1.5,
+          8
+        ]
+      },
+      "portal": {
+        "center": [
+          -4.25,
+          0,
+          1.5
+        ],
+        "axis": "z"
+      },
+      "station": {
+        "id": "intervention",
+        "position": [
+          -4.25,
+          0,
+          3.25
+        ]
+      },
+      "functions": [
+        "bronchoscopy",
+        "EBUS",
+        "procedural research"
+      ]
+    },
+    {
+      "id": "engineering",
+      "name": "Biomedical engineering",
+      "bounds": {
+        "x": [
+          0.5,
+          8
+        ],
+        "z": [
+          1.5,
+          8
+        ]
+      },
+      "portal": {
+        "center": [
+          4.25,
+          0,
+          1.5
+        ],
+        "axis": "z"
+      },
+      "station": {
+        "id": "engineering",
+        "position": [
+          4.25,
+          0,
+          3.25
+        ]
+      },
+      "functions": [
+        "instrument calibration",
+        "contact mechanics",
+        "device simulation",
+        "hardware integration"
+      ]
+    }
+  ],
+  "navigation": {
+    "nodes": [
+      {
+        "id": "entrance",
+        "position": [
+          -7,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "hub",
+        "position": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "west-junction",
+        "position": [
+          -4.25,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "east-junction",
+        "position": [
+          4.25,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "anatomy",
+        "position": [
+          -4.25,
+          0,
+          -3.25
+        ]
+      },
+      {
+        "id": "physiology",
+        "position": [
+          4.25,
+          0,
+          -3.25
+        ]
+      },
+      {
+        "id": "intervention",
+        "position": [
+          -4.25,
+          0,
+          3.25
+        ]
+      },
+      {
+        "id": "engineering",
+        "position": [
+          4.25,
+          0,
+          3.25
+        ]
+      }
+    ],
+    "edges": [
+      [
+        "entrance",
+        "west-junction"
+      ],
+      [
+        "west-junction",
+        "hub"
+      ],
+      [
+        "hub",
+        "east-junction"
+      ],
+      [
+        "west-junction",
+        "anatomy"
+      ],
+      [
+        "west-junction",
+        "intervention"
+      ],
+      [
+        "east-junction",
+        "physiology"
+      ],
+      [
+        "east-junction",
+        "engineering"
+      ]
+    ]
+  },
+  "constraints": {
+    "noDecorativeDoors": true,
+    "stationPlacement": "inside assigned space; outside reserved circulation clearance",
+    "physics": "explicit author-reviewed virtual boundaries; never substitute for physical guardian",
+    "caseData": "authenticated and hash-bound; no case payloads in URLs or static assets",
+    "presentation": {
+      "vr": "authored laboratory",
+      "mr": "local anchored workbench, never full opaque virtual shell",
+      "desktop": "same scientific case and workflow"
+    }
+  }
+}
