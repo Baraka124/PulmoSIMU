@@ -27,7 +27,7 @@
 <script src="./experimental/xr/spatial-target.js?v=XR12-ROUTER"></script>
 <script src="./experimental/xr/stage-presence.js?v=XR13-ARCHITECTURE"></script>
 <script src="./experimental/xr/junction-navigation.js?v=R2-JUNCTION"></script><script src="./experimental/xr/procedure-guide.js?v=XR14-SOURCE-GUIDE-XR21"></script>
-<script src="./experimental/xr/unified-lumen.js?v=XR22"></script>
+<script src="./experimental/xr/airway-appearance.js?v=R2-SURFACE"></script><script src="./experimental/xr/unified-lumen.js?v=R2-SURFACE"></script>
 <script src="./experimental/xr/video-scope.js?v=Q03-CONNECTED"></script>
 <script src="./experimental/xr/elastic-rod.js?v=XR28"></script>
 <script src="./experimental/xr/device-lab.js?v=XR24-26-XR28-XR32"></script>
@@ -63,7 +63,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-HD"></script>
+<script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-SURFACE"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -2119,12 +2119,14 @@ function mkLungMat(side){
 // ==================== MUCOSA SHADER (v16) ====================
 const TRACH_V=`
 varying vec3 vWP;varying vec3 vN;varying vec2 vUV;varying float vPosterior;
+attribute vec3 airwayProfile;varying vec3 vProfile;varying vec3 vLocal;
 uniform float uT;uniform float uBreath;
-void main(){vN=normalize(mat3(modelMatrix)*normal);vUV=uv;vWP=(modelMatrix*vec4(position,1.)).xyz;vPosterior=1.-abs(fract(uv.x+0.5)-0.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+void main(){vN=normalize(mat3(modelMatrix)*normal);vUV=uv;vProfile=airwayProfile;vLocal=position;vWP=(modelMatrix*vec4(position,1.)).xyz;vPosterior=1.-abs(fract(uv.x+0.5)-0.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 
 const TRACH_F=`
 precision highp float;
 varying vec3 vWP;varying vec3 vN;varying vec2 vUV;varying float vPosterior;
+varying vec3 vProfile;varying vec3 vLocal;
 uniform float uT;uniform vec3 uSP;uniform float uActive;uniform float uBreath;uniform float uBleed;
 uniform float uSceneScale;uniform float uOpticalGain;uniform float uOpticalGlare;
 uniform int uDisease;uniform float uSeverity;uniform float uSmoke;uniform float uSwell;
@@ -2133,22 +2135,22 @@ float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i)
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n2(p);p*=2.1;a*=.52;}return v;}
 void main(){
   vec3 N=normalize(vN);float u=vUV.x,v=vUV.y;
-  float ringPhase=fract(v*14.0);float inRing=smoothstep(.12,.16,ringPhase)*smoothstep(.44,.40,ringPhase);
-  float posteriorMask=smoothstep(.30,.38,vPosterior)*smoothstep(.72,.60,vPosterior);
-  float cartilagePresence=inRing*(1.-posteriorMask*.85);
-  vec3 cartCol=mix(vec3(.72,.68,.52),vec3(.82,.78,.60),n2(vec2(u*8.,v*3.)));
+  float ringPhase=fract(v*vProfile.x);float inRing=smoothstep(.10,.20,ringPhase)*(1.-smoothstep(.39,.50,ringPhase));
+  float posteriorMask=smoothstep(.30,.38,vPosterior)*(1.-smoothstep(.60,.72,vPosterior))*(1.-step(.5,vProfile.z));
+  float cartilagePresence=inRing*(1.-posteriorMask*.95)*vProfile.y;
+  vec3 cartCol=mix(vec3(.55,.29,.23),vec3(.76,.48,.38),n2(vLocal.xy*7.));
   float membraneStr=posteriorMask*(1.-inRing);
   vec3 membraneCol=mix(vec3(.62,.22,.18),vec3(.72,.28,.22),fbm(vec2(u*12.,v*20.+uT*.04)));
   float mucosaRegion=1.-cartilagePresence;float breathPhase=sin(uT*1.05+uBreath)*.5+.5;
   float foldU=sin(u*22.*3.14159+fbm(vec2(u*4.,v*6.))*1.2);float folds=smoothstep(.3,.7,foldU*.5+.5)*.18;
-  vec3 mucosaBase=mix(vec3(.68,.14,.10),vec3(.80,.20,.14),fbm(vec2(u*6.,v*8.)));
+  vec3 mucosaBase=mix(vec3(.48,.18,.14),vec3(.72,.34,.26),fbm(vLocal.xy*12.+vLocal.z*8.));
   mucosaBase+=vec3(folds*.04,folds*.01,0.);mucosaBase*=1.+breathPhase*.04;
-  float art1=abs(sin(v*28.+fbm(vec2(u*6.+uT*.04,v*2.))*2.5));float art2=abs(sin(v*22.+u*2.5+fbm(vec2(u*5.,uT*.03+v))*1.8));float artSubVasc=smoothstep(.08,.0,min(art1,art2))*.52;
-  float ven1=abs(sin(v*18.+(u+.18)*3.+fbm(vec2(u*4.+.4,1.+v*4.+uT*.025))*2.2));float ven2=abs(sin((v+.08)*14.+u*2.8+fbm(vec2(u*3.5+1.2,v*3.+.6))*1.6));float venSubVasc=smoothstep(.09,.0,min(ven1,ven2))*.65;
+  float art1=abs(sin(vLocal.y*22.+fbm(vLocal.xz*7.)*3.));float art2=abs(sin(vLocal.z*18.+vLocal.x*11.+fbm(vLocal.xy*9.)*2.));float artSubVasc=(1.-smoothstep(0.,.07,min(art1,art2)))*.24;
+  float ven1=abs(sin(vLocal.y*13.+vLocal.x*9.+fbm(vLocal.xz*6.)*2.));float ven2=abs(sin(vLocal.z*16.+fbm(vLocal.xy*7.)*2.));float venSubVasc=(1.-smoothstep(0.,.09,min(ven1,ven2)))*.22;
   float vpulse=sin(uT*2.62)*.5+.5;artSubVasc*=(1.+vpulse*.32);venSubVasc*=(1.+vpulse*.18);
   mucosaBase=mix(mucosaBase,vec3(.88,.08,.04),artSubVasc*.72);mucosaBase=mix(mucosaBase,vec3(.26,.03,.22),venSubVasc*.80);
   float vascSpec=artSubVasc*.55+venSubVasc*.18;
-  float mucusMap=fbm(vec2(u*5.+1.4,v*7.5-uT*.035));float mucus=smoothstep(.62,.82,mucusMap);
+  float mucusMap=fbm(vLocal.xz*16.+vLocal.y*8.);float mucus=smoothstep(.62,.82,mucusMap);
   mucosaBase=mix(mucosaBase,vec3(.42,.38,.18),mucus*.4);
   if(uDisease==4)mucosaBase=mix(mucosaBase,vec3(.80,.18,.14),uSeverity*.3);
   if(uDisease==5){mucosaBase=mix(mucosaBase,vec3(.52,.48,.44),uSeverity*.5);mucosaBase=mix(mucosaBase,vec3(.38,.35,.32),uSeverity*uSmoke*.4);}
@@ -2160,17 +2162,17 @@ void main(){
   vec3 lightDelta=uSP-vWP;
   float d=length(lightDelta)/max(uSceneScale,.0001);
   vec3 L=normalize(lightDelta);
-  float att=1./(1.+d*d*8.0);
+  float att=1./(1.+d*d*11.0);
   vec3 vD=normalize(cameraPosition-vWP);vec3 H=normalize(L+vD);
   float ndl=max(dot(N,L),0.);
   float beam=.32+.68*pow(max(dot(L,vD),0.),1.5);
   float diff=ndl*att*beam;
   float cartSpec=pow(max(dot(N,H),0.),28.)*cartilagePresence*.075*att;
-  float wetSpec=pow(max(dot(N,H),0.),22.)*mucosaRegion*.065*att;
+  float wetSpec=pow(max(dot(N,H),0.),42.)*mucosaRegion*(.045+.035*n2(vLocal.xz*70.+vLocal.y*37.))*att;
   float mucusSpec=pow(max(dot(N,H),0.),32.)*mucus*.09*att;
   float vSpec=pow(max(dot(N,H),0.),20.)*vascSpec*.04*att;
   float spec=min(.16,(cartSpec+wetSpec+mucusSpec+vSpec)*uOpticalGlare);
-  col*=.10+diff*1.26;
+  col*=.045+diff*1.42;
   col+=vec3(1.,.94,.88)*spec;
   col+=vec3(.11,.035,.018)*mucosaBase*att;
   col*=uOpticalGain;
@@ -2408,7 +2410,10 @@ SEGS.forEach(seg=>{
   const om=new THREE.Mesh(buildTube(curve,segs2,seg.r0*1.10,seg.r1*1.10,20),bm);
   mGrp.add(om);proceduralMeshes.push(om);outerAirwayMeshes.push(om);
   const mm=mkTrachMat();mucoMats.push(mm);
-  const im=new THREE.Mesh(buildTube(curve,segs2,seg.r0,seg.r1,28),mm);
+  const innerGeo=buildTube(curve,segs2,seg.r0,seg.r1,28),profileValues=[],innerUV=innerGeo.attributes.uv;
+  for(let i=0;i<innerUV.count;i++)profileValues.push(...window.PulmoXRAirwayAppearance.profile(seg.gen,curve.getLength(),innerUV.getY(i)));
+  innerGeo.setAttribute('airwayProfile',new THREE.Float32BufferAttribute(profileValues,3));
+  const im=new THREE.Mesh(innerGeo,mm);
   mGrp.add(im);proceduralMeshes.push(im);innerAirwayMeshes.push(im);
 });
 
@@ -2559,6 +2564,7 @@ function ensureUnifiedLumen(){
   geo.setAttribute('position',new THREE.BufferAttribute(result.positions,3));
   geo.setAttribute('normal',new THREE.BufferAttribute(result.normals,3));
   geo.setAttribute('uv',new THREE.BufferAttribute(result.uvs,2));
+  geo.setAttribute('airwayProfile',new THREE.BufferAttribute(result.profiles,3));
   geo.computeBoundingSphere();
   // Share an existing source material so pathology/lighting updates remain
   // synchronized. The generated mesh is never a second procedural engine.
@@ -2570,14 +2576,16 @@ function ensureUnifiedLumen(){
 }
 function renderOriginalEndoscopy(){
  if(meshMode!=='reference'){rBro.render(scene,camScope);return;}
- const lumen=ensureUnifiedLumen();
+ const lumen=ensureUnifiedLumen();const oldBg=scene.background,oldFog=scene.fog;
  const hidden=[...referenceMeshes,...outerAirwayMeshes,probeGrp,gnd,vignPlane,...(lumen?innerAirwayMeshes:[])].map(o=>[o,o.visible]);
  try{
   for(const [o] of hidden)o.visible=false;
   if(lumen)lumen.visible=true;
+  scene.background=new THREE.Color(0x030405);scene.fog=null;
   rBro.render(scene,camScope);
  }finally{
   if(lumen)lumen.visible=false;
+  scene.background=oldBg;scene.fog=oldFog;
   for(const [o,visible] of hidden)o.visible=visible;
  }
 }
@@ -2785,7 +2793,7 @@ function updateScope(){
   const q=new THREE.Quaternion();q.setFromUnitVectors(new THREE.Vector3(0,1,0),deflDir);probeGrp.quaternion.copy(q);
   const pulse=Math.sin(Date.now()*.0038)*.5+.5;
   tipM.material.emissiveIntensity=.8+pulse*.7;glowM.material.opacity=.07+pulse*.10;
-  const tLen=curve.getLength()||1;scope.depth=t*tLen*mmPerUnit;
+  scope.depth=window.PulmoXRAirwayAppearance.depth(SEG_MAP,pathCurves,scope.segId,scope.t,mmPerUnit);
   const deg=Math.round(Math.sqrt(scope.deflH*scope.deflH+scope.deflV*scope.deflV)*CFG.deflMax);
   g('dep-v',el=>el.textContent=Math.round(scope.depth)+'mm');
   g('bh-dep',el=>el.textContent=Math.round(scope.depth));
@@ -2823,7 +2831,7 @@ function checkProx(pos){
 
 function junctionChoices(){const basis=window.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return window.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:scopeDiamMm,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray()});}
 function advance(dt){const seg=SEG_MAP[scope.segId];if(!seg||!Number.isFinite(dt)||dt<=0)return;if(scope.atBranch){scope.velocity=0;return;}const next=window.PulmoXRJunction.step(scope.t,dt*(1-getScopeResistance()*.65),!!seg.children?.length);if(window.PulmoXR08&&meshMode==='reference'){try{if(!window.PulmoXR08.assessLumenClearance({segment:seg,t:next.t,scopeDiameterMm:scopeDiamMm,mmPerSceneUnit:mmPerUnit}).canAdvance){scope.velocity=0;return;}}catch{scope.velocity=0;return;}}scope.t=next.t;updateScope();if(next.atBranch)showBranchSel();}
-function retract(dt){if(!Number.isFinite(dt)||dt<=0)return;scope.t-=dt;if(scope.t<=.005&&scope.history.length>1){const prev=scope.history.pop();scope.segId=prev.segId;scope.t=Math.max(.01,prev.t-.05);hideBranchSel();}scope.t=Math.max(.005,scope.t);if(scope.t<.90)hideBranchSel();updateScope();}
+function retract(dt){if(!Number.isFinite(dt)||dt<=0)return;scope.t-=dt;if(scope.t<=.005&&scope.history.length>1){const prev=scope.history.pop();scope.segId=prev.segId;scope.t=Math.max(.01,prev.t-.05);hideBranchSel();}scope.t=Math.max(.005,scope.t);if(scope.t<.999)hideBranchSel();updateScope();}
 function showBranchSel(){if(scope.atBranch)return;scope.atBranch=true;scope.velocity=0;const rows=junctionChoices();for(const [i,id] of ["bsl-l","bsl-r","bsl-third"].entries()){const e=document.getElementById(id),r=rows[i];if(!e)continue;e.hidden=!r;e.disabled=!r?.available;e.textContent=r?.label||"";e.title=r?.reason||"No source";}const e=document.getElementById("bsel-reason");if(e)e.textContent=rows.some(r=>r.available)?"Choose branch or retract":"Selected instrument exceeds branch clearance";document.getElementById("bsel")?.classList.add("show");showToast("Junction reached · select a source branch");}
 function hideBranchSel(){scope.atBranch=false;scope._branchHold=null;document.getElementById("bsel")?.classList.remove("show");}
 function enterBranch(i){if(!scope.atBranch||meshMode!=="reference")return false;const r=junctionChoices()[i];if(!r?.available){scope.velocity=0;showToast("Reference branch blocked · "+(r?.reason||"Unavailable"),"warn");return false;}scope.history.push({segId:scope.segId,t:1});scope.segId=r.id;scope.t=.001;scope.velocity=0;scope.deflH=0;scope.deflV=0;hideBranchSel();updateScope();showToast("Reference branch · "+r.label);return true;}

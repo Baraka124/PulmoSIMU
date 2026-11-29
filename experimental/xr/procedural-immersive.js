@@ -1933,7 +1933,7 @@ function install(ctx){
     const live=liveVideo.snapshot(videoClock);const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
     draw(topStrip,'SIMULATED ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
-      'SEG '+scope.segId+' · '+(seg?.name||'—')+' · DEPTH '+Math.round(scope.depth)+' MM',
+      'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
       scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
   }
   scopeScreen=monitorRoot;scopeScreen.visible=false;scene.add(scopeScreen);

@@ -27,8 +27,9 @@ function sourcePieces(segments,curves,{spacing=.026}={}){
   const curve=curves[seg.id];if(!curve)throw Error('MISSING_SOURCE_CURVE');
   const n=clamp(Math.ceil(curve.getLength()/spacing),4,96);
   const pts=curve.getPoints(n).map(p=>[p.x,p.y,p.z]);
-  for(let i=0;i<n;i++)pieces.push(piece(pts[i],pts[i+1],
-   seg.r0+(seg.r1-seg.r0)*i/n,seg.r0+(seg.r1-seg.r0)*(i+1)/n,i/n,(i+1)/n,seg.id));
+  for(let i=0;i<n;i++){const p=piece(pts[i],pts[i+1],
+   seg.r0+(seg.r1-seg.r0)*i/n,seg.r0+(seg.r1-seg.r0)*(i+1)/n,i/n,(i+1)/n,seg.id);
+   p.generation=seg.gen??0;p.length=curve.getLength();pieces.push(p);}
  }
  return pieces;
 }
@@ -53,7 +54,7 @@ function build(pieces,{step=.011,maxGrid=4_500_000,maxTriangles=160000}={}){
    if(v<field[k]){field[k]=v;owners[k]=j}
   }
  }
- const positions=[],normals=[],uvs=[];
+ const positions=[],normals=[],uvs=[],profiles=[];
  const cornerOffsets=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
  const tetra=[[0,5,1,6],[0,1,2,6],[0,2,3,6],[0,3,7,6],[0,7,4,6],[0,4,5,6]];
  function grad(k){return [field[k+1]-field[k-1],field[k+nx]-field[k-nx],field[k+slice]-field[k-slice]]}
@@ -76,7 +77,7 @@ function build(pieces,{step=.011,maxGrid=4_500_000,maxTriangles=160000}={}){
   const s=pieces[a.owner]||pieces[b.owner]||pieces[c.owner]||pieces[0];
   const verts=[a,b,c],tex=verts.map(v=>uv(v.p,s));
   if(Math.max(...tex.map(t=>t[0]))-Math.min(...tex.map(t=>t[0]))>.5)for(const t of tex)if(t[0]<.5)t[0]+=1;
-  for(let i=0;i<3;i++){positions.push(...verts[i].p);normals.push(...verts[i].n);uvs.push(...tex[i]);}
+  for(let i=0;i<3;i++){positions.push(...verts[i].p);normals.push(...verts[i].n);uvs.push(...tex[i]);const profile=root.PulmoXRAirwayAppearance?.profile(s.generation??0,s.length??Math.sqrt(s.dd),tex[i][1])||[14,0,0];profiles.push(...profile);}
  }
  for(let z=1;z<nz-2;z++)for(let y=1;y<ny-2;y++)for(let x=1;x<nx-2;x++){
   const k=idx(x,y,z);
@@ -98,7 +99,7 @@ function build(pieces,{step=.011,maxGrid=4_500_000,maxTriangles=160000}={}){
   }
  }
  if(!positions.length)throw Error('EMPTY_LUMEN_SURFACE');
- return Object.freeze({positions:new Float32Array(positions),normals:new Float32Array(normals),uvs:new Float32Array(uvs),triangles:positions.length/9,gridCells:N,step,pieceCount:pieces.length});
+ return Object.freeze({positions:new Float32Array(positions),normals:new Float32Array(normals),uvs:new Float32Array(uvs),profiles:new Float32Array(profiles),triangles:positions.length/9,gridCells:N,step,pieceCount:pieces.length});
 }
 root.PulmoXRUnifiedLumen=Object.freeze({piece,sourcePieces,fieldAt,build});
 })(typeof window!=='undefined'?window:globalThis);
