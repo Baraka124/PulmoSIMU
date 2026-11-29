@@ -25,3 +25,5 @@
 !hosted_physiology.py
 !hosted_experiments.py
 !test_hosted_experiments.py
+
+!hosted_storage.py

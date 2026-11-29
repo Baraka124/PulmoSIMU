@@ -2,14 +2,14 @@ name: PulmoSIMU hosted runtime
 on:
   push:
     branches: [main]
-    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_cases.py','test_hosted_cases.py','hosted_workflow.py','hosted_normalize.py','test_hosted_workflow.py','hosted_anatomy.py','hosted_anatomy_runner.py','test_hosted_anatomy.py','hosted_physiology.py','hosted_experiments.py','test_hosted_experiments.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
+    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_storage.py','hosted_cases.py','test_hosted_cases.py','hosted_workflow.py','hosted_normalize.py','test_hosted_workflow.py','hosted_anatomy.py','hosted_anatomy_runner.py','test_hosted_anatomy.py','hosted_physiology.py','hosted_experiments.py','test_hosted_experiments.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   hosted:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,6 +31,7 @@ jobs:
               with urllib.request.urlopen(base+path,timeout=10) as r:
                   return json.load(r)
           root=get("/")
+          assert root["storage"]=={"state":"NOT_CONFIGURED","ready":False}
           assert root["runtime_ready"] and root["processing_enabled"] is False and root["normalization_configured"] is False and root["anatomy_configured"] is False and root["physiology_configured"] is False
           caps=get("/v1/capabilities")
           assert caps["ready"] and caps["benchmark"]["status"]=="PASSED"
@@ -45,3 +46,33 @@ jobs:
                   raise AssertionError("Unexpected enabled endpoint")
           print("PASS AUT-C01: scientific container readiness and fail-closed ingestion")
           PY
+
+      - name: Mounted volume readiness and fail-closed acceptance
+        run: |
+          docker volume create pulmo-ci-volume
+          docker run -d --name pulmo-mounted -v pulmo-ci-volume:/data/pulmosimu -e PULMO_CASE_MOUNT=/data/pulmosimu -p 127.0.0.1:8002:8001 pulmosimu-runtime
+          trap 'docker logs pulmo-mounted; docker rm -f pulmo-mounted; docker volume rm pulmo-ci-volume' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8002/ >/tmp/pulmo-mounted.json; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error
+          r=json.load(open("/tmp/pulmo-mounted.json"))
+          assert r["storage"]=={"state":"MOUNT_WRITABLE","ready":True}
+          assert r["research_intake_configured"] is False
+          try:
+              urllib.request.urlopen("http://127.0.0.1:8002/v1/cases",timeout=5)
+          except urllib.error.HTTPError as e:
+              assert e.code==503
+          else:
+              raise AssertionError("Intake unexpectedly enabled")
+          PY
+          docker exec pulmo-mounted python -c 'import pathlib; s=pathlib.Path("/proc/1/status").read_text(); assert "Uid:\t10001\t10001\t10001\t10001" in s'
+          docker stop pulmo-mounted
+          docker start pulmo-mounted
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8002/ >/tmp/pulmo-mounted.json; then break; fi
+            sleep 1
+          done
+          python3 -c 'import json; assert json.load(open("/tmp/pulmo-mounted.json"))["storage"]["ready"] is True'

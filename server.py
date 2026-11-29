@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from hosted_runtime import probe
+from hosted_storage import readiness as storage_readiness
 import hosted_cases as cases
 import hosted_workflow as workflow
 import hosted_anatomy_runner as anatomy
@@ -15,10 +16,15 @@ import hosted_experiments as experiments
 @asynccontextmanager
 async def lifespan(app):
     runtime=await asyncio.to_thread(probe)
-    print("PulmoSIMU AUT-C09 runtime: "+("READY" if runtime["ready"] else "NOT_READY"),flush=True)
+    print("PulmoSIMU OPS-02 runtime: "+("READY" if runtime["ready"] else "NOT_READY"),flush=True)
     if not runtime["ready"]:
         raise RuntimeError("Scientific runtime readiness failed")
+    storage=await asyncio.to_thread(storage_readiness)
+    if os.getenv("PULMO_CASE_MOUNT") and not storage["ready"]:
+        raise RuntimeError("Dedicated case storage readiness failed")
     app.state.runtime=runtime
+    app.state.storage=storage
+    print("PulmoSIMU storage: "+storage["state"],flush=True)
     stop=asyncio.Event()
     task=asyncio.create_task(workflow.loop(stop))
     try:
@@ -56,7 +62,8 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 @app.get("/")
 async def root(request: Request):
     return {"service":"PulmoSIMU Computational Service","version":"2.4",
-        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"AUT-C09",
+        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-02",
+        "storage":request.app.state.storage,
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
         "anatomy_configured":anatomy.enabled(),
@@ -65,7 +72,8 @@ async def root(request: Request):
 
 @app.get("/v1/capabilities")
 async def capabilities(request: Request):
-    return {**request.app.state.runtime,"profile":"AUT-C09",
+    return {**request.app.state.runtime,"profile":"OPS-02","storage":request.app.state.storage,
+            "physiology_configured":experiments.enabled(),
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,

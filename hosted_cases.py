@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, Request as HTTPRequest
+from hosted_storage import root_path
 
 MAX_BYTES = 256 * 1024 * 1024
 TOTAL_BYTES = 2 * 1024**3
@@ -37,14 +38,8 @@ def config():
         if not key or "\n" in key or "\r" in key:
             return None
         allowed = {str(UUID(v.strip())) for v in os.environ["PULMO_RESEARCH_USER_IDS"].split(",")}
-        mount = Path(os.environ["PULMO_CASE_MOUNT"])
-        if not mount.is_absolute() or mount != mount.resolve() or not os.path.ismount(mount) or mount == Path("/"):
-            return None
-        root = mount / "pulmo-cases-v1"
-        root.mkdir(mode=0o700, exist_ok=True)
-        if root.is_symlink() or root.stat().st_uid != os.geteuid() or root.stat().st_mode & 0o077:
-            return None
-        if not os.access(root, os.W_OK | os.X_OK):
+        root = root_path()
+        if root is None:
             return None
         return (url, key, allowed, root)
     except (KeyError, ValueError, OSError):
