@@ -24,6 +24,8 @@ Frontend integration:
 """
 
 import asyncio
+from contextlib import asynccontextmanager
+from hosted_runtime import probe
 import json
 import os
 import shutil
@@ -55,9 +57,9 @@ jobs: dict = {}
 
 # ── App ───────────────────────────────────────────────────────────
 app = FastAPI(
-    title="PNEUMO·VR Pipeline Server",
-    description="DICOM → airway GLB + meta JSON for procedure planning",
-    version="1.2",
+    title="PulmoSIMU Computational Service",
+    description="Research computational runtime; ingestion and dispatch disabled",
+    version="2.0",
     docs_url=None, redoc_url=None, openapi_url=None,
 )
 
@@ -76,7 +78,7 @@ app.add_middleware(
 # in every environment until authenticated ingestion and resource limits exist.
 @app.middleware("http")
 async def hosted_guard(request: Request, call_next):
-    if request.url.path == "/" and request.method == "GET":
+    if request.url.path in ("/","/v1/capabilities") and request.method == "GET":
         return await call_next(request)
     return JSONResponse(status_code=503, content={
         "detail": "Processing disabled pending authenticated study ingestion",
@@ -88,14 +90,21 @@ async def hosted_guard(request: Request, call_next):
 @app.get("/")
 async def root():
     return {
-        "service": "PNEUMO·VR Pipeline Server",
-        "version": "1.2",
+        "service": "PulmoSIMU Computational Service",
+        "version": "2.0",
         "status": "healthy",
+        "runtime_ready": True,
+        "profile": "AUT-C01",
         "processing_enabled": False,
         "jobs_active": sum(1 for j in jobs.values() if j["status"] == "running"),
         "jobs_total": len(jobs),
         "pipeline_exists": PIPELINE.exists(),
     }
+
+
+@app.get("/v1/capabilities")
+async def capabilities(request: Request):
+    return request.app.state.runtime
 
 
 # ── Upload + process ──────────────────────────────────────────────
