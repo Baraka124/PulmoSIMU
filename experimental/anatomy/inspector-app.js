@@ -586,7 +586,7 @@ $('case-ct-file').addEventListener('change',e=>{
  if(!file||caseWorker||caseAttaching)return;
  if(!/\.nii$/i.test(file.name)){caseStatus('Choose uncompressed chest CT .nii');return;}
  let worker;
- try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=GEO-C08');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
+ try{worker=new Worker('./anatomy/local-ct-case-worker.js?v=PHY-C01');}catch(err){caseStatus('Worker unavailable: '+err.message);return;}
  caseWorker=worker;caseBusy(true);caseStatus('Starting local computational case');
  worker.onerror=err=>{if(caseWorker!==worker)return;worker.terminate();caseWorker=null;caseBusy(false);caseStatus('Worker failed: '+(err.message||'unknown error'));};
  worker.onmessage=async ev=>{
