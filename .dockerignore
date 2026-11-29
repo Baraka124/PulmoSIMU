@@ -13,3 +13,7 @@
 
 !hosted_cases.py
 !test_hosted_cases.py
+
+!hosted_workflow.py
+!hosted_normalize.py
+!test_hosted_workflow.py

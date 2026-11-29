@@ -15,7 +15,7 @@ class FakeRequest:
         self.data=data
         self.headers=Headers({"content-type":"application/octet-stream",
             "content-length":str(len(data) if length is None else length),
-            "x-pulmo-research-attestation":attestation})
+            "x-pulmo-research-attestation":attestation,"x-pulmo-ct-quantity":"HU"})
     async def stream(self):
         for i in range(0,len(self.data),31):
             yield self.data[i:i+31]

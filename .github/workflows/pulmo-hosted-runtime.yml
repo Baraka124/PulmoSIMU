@@ -2,7 +2,7 @@ name: PulmoSIMU hosted runtime
 on:
   push:
     branches: [main]
-    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_cases.py','test_hosted_cases.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
+    paths: ['Dockerfile','.dockerignore','server.py','hosted_runtime.py','hosted_cases.py','test_hosted_cases.py','hosted_workflow.py','hosted_normalize.py','test_hosted_workflow.py','requirements*.txt','experimental/anatomy/**','.github/workflows/pulmo-hosted-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
               with urllib.request.urlopen(base+path,timeout=10) as r:
                   return json.load(r)
           root=get("/")
-          assert root["runtime_ready"] and root["processing_enabled"] is False
+          assert root["runtime_ready"] and root["processing_enabled"] is False and root["normalization_configured"] is False
           caps=get("/v1/capabilities")
           assert caps["ready"] and caps["benchmark"]["status"]=="PASSED"
           assert all(x=="IMPORT_READY" for x in caps["workflows"].values())

@@ -117,9 +117,9 @@ def check_capacity(root, length):
             if not case.is_dir() or case.is_symlink():
                 continue
             count += 1
-            source = case / "source.bin"
-            if source.is_file():
-                total += source.stat().st_size
+            for asset in case.rglob("*"):
+                if asset.is_file() and not asset.is_symlink():
+                    total += asset.stat().st_size
             if count >= MAX_CASES or total + length > TOTAL_BYTES:
                 fail(507, "STORAGE_QUOTA")
     if total + length > TOTAL_BYTES or shutil.disk_usage(root).free < length + RESERVE:
@@ -166,11 +166,15 @@ async def receive(request: HTTPRequest, uid, root):
             if size != expected:
                 fail(400, "LENGTH_MISMATCH")
             kind = candidate(header)
+            quantity = request.headers.get("x-pulmo-ct-quantity")
+            if kind in ("nifti_candidate","gzip_nifti_candidate") and quantity != "HU":
+                fail(400, "CT_HU_DECLARATION_REQUIRED")
             out.flush()
             os.fsync(out.fileno())
         receipt = {"schema":"pulmo.case-receipt/1", "case_id":case_id,
                    "state":"RECEIVED_UNVALIDATED", "received_at":datetime.now(timezone.utc).isoformat(),
                    "source":{"kind":kind,"bytes":size,"sha256":digest.hexdigest()},
+                   "ct_quantity_declaration":"HU" if quantity=="HU" else None,
                    "deidentification_certified":False,"clinical_navigation_allowed":False,
                    "processing_enabled":False}
         with (stage / "receipt.json").open("x") as out:
