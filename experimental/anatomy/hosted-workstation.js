@@ -7,6 +7,7 @@ const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
 function controls(){
  const signed=client.valid(),wf=record?.workflow;
+ $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
  $("login").disabled=!client.configured||!caps?.ready||!caps?.research_intake_configured||busy;
  $("login").title=$("login").disabled?"Waiting for research access and runtime readiness":"Sign in to your research account";
@@ -15,7 +16,7 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){graph=null;flow=null;$("result").replaceChildren();draw();}
+function resetView(){$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;$("result").replaceChildren();draw();}
 function clearCase(){selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
@@ -94,6 +95,23 @@ for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").ad
 $("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
 $("refresh").addEventListener("click",refresh);
+$("inspect-ct").addEventListener("click",()=>action(async run=>{
+ const digest=record?.workflow?.normalized?.sha256;
+ const data=await client.preview(selected,digest);
+ if(run!==epoch)return;
+ if(data.schema!=="pulmo.ct-preview/1"||data.normalized_sha256!==digest||!Array.isArray(data.planes)||data.planes.length!==3)throw Error("Invalid CT overview");
+ const host=$("ct-overview"),panels=[];
+ for(const p of data.planes){
+  if(!Number.isInteger(p.axis)||p.axis<0||p.axis>2||!Number.isInteger(p.index)||typeof p.png_base64!=="string"||p.png_base64.length>6*1024*1024||!Array.isArray(p.shape)||p.shape.length!==2||!p.shape.every(x=>Number.isInteger(x)&&x>0&&x<=2048)||!Array.isArray(p.spacing_mm)||p.spacing_mm.length!==2||!p.spacing_mm.every(x=>Number.isFinite(x)&&x>0))throw Error("Invalid CT plane");
+  const bytes=Uint8Array.from(atob(p.png_base64),c=>c.charCodeAt(0));
+  const image=el("img");image.alt="Normalized native voxel plane "+p.axis;
+  const url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+  image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
+  const panel=el("figure");panel.append(image,el("figcaption","Axis "+["I","J","K"][p.axis]+" · slice "+p.index+" · "+p.shape.join(" × ")));panels.push(panel);
+ }
+ host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;
+ status("Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
+}));
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
 $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;$("anatomy-review").checked=false;status("Reconstruction request queued.");await refresh();}));
 $("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);await client.experiment(selected,{mode,parent_experiment_id:mode==="transient_airway"?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;status("Experiment queued.");await refresh();}));

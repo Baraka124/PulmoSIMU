@@ -35,7 +35,7 @@ def provider():
             return None
         if python!=hosted_model.PYTHON or home!=hosted_model.WEIGHTS or not hosted_model.readiness()["ready"]:
             return None
-        if os.getenv("PULMO_MODEL_OFFLINE_ATTESTED")!="1":
+        if os.getenv("PULMO_MODEL_OFFLINE_ATTESTED")!="1" or not hosted_model.isolation()["ready"]:
             return None
         return python,cli,home
     except (KeyError,OSError):
@@ -137,7 +137,7 @@ def run_case(case):
             w.transition(case,"ANATOMY_WAITING_STORAGE",**keep)
             return
         work.mkdir(mode=0o700)
-        w.transition(case,"ANATOMY_RUNNING",**keep)
+        w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="INFERENCE")
         python,cli,home=p
         if request.get("model_manifest_sha256")!=hosted_model.readiness()["manifest_sha256"]:
             raise ValueError("Model identity changed")
@@ -155,6 +155,7 @@ def run_case(case):
         if not mask.is_file() or mask.is_symlink() or not 0<mask.stat().st_size<=512*1024**2:
             raise ValueError("Airway prediction unavailable")
         mask_hash=w.sha(mask)
+        w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="GEOMETRY")
         # The CPU geometry environment is independent of the optional inference environment.
         run_group([sys.executable,str(ENGINE),str(ct),str(mask),str(work/"package")],env,work,GEOMETRY_TIMEOUT)
         w.verify_source(case,receipt)

@@ -31,3 +31,7 @@
 !model_provision.py
 !hosted_model.py
 !model_infer.py
+
+!hosted_isolation.py
+!hosted_preview.py
+!test_hosted_preview.py

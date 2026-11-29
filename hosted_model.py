@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
+import tempfile
 
 ROOT=Path("/opt/pulmo-model")
 MANIFEST=ROOT/"manifest.json"
@@ -35,3 +37,19 @@ def readiness():
         return {"state":"WEIGHTS_VERIFIED","ready":True,"manifest_sha256":digest(MANIFEST),"provider_version":m["version"],"task":m["task"],"device":"cpu"}
     except (ValueError,KeyError,TypeError,OSError):
         return {"state":"INTEGRITY_FAILURE","ready":False}
+
+@lru_cache(maxsize=1)
+def isolation():
+    if not readiness()["ready"]: return {"ready":False,"state":"MODEL_NOT_READY"}
+    try:
+        with tempfile.TemporaryDirectory(prefix="pulmo-probe-") as d:
+            env={"PATH":str(PYTHON.parent)+":"+os.defpath,"HOME":d,"TMPDIR":d,
+                 "TOTALSEG_HOME_DIR":d,"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
+                 "MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1","PYTHONUNBUFFERED":"1"}
+            r=subprocess.run([str(PYTHON),"/app/model_infer.py","--probe"],cwd=d,env=env,
+                             capture_output=True,text=True,timeout=90,close_fds=True)
+        if r.returncode or "PULMO_ISOLATION: KERNEL_NETWORK_DENIED" not in r.stdout or "PULMO_ISOLATION: PROVIDER_IMPORT_READY" not in r.stdout:
+            return {"ready":False,"state":"ISOLATION_OR_IMPORT_FAILED"}
+        return {"ready":True,"state":"KERNEL_NETWORK_DENIED"}
+    except (OSError,subprocess.SubprocessError):
+        return {"ready":False,"state":"ISOLATION_PROBE_FAILED"}

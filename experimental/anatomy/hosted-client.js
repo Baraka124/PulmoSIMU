@@ -65,6 +65,7 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   });
  }
  return Object.freeze({configured,valid,clear,signIn,signOut,capabilities:()=>json(backend,"/v1/capabilities"),list:()=>api("/v1/cases"),case:id=>api(path(id)),upload,
+  preview:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/preview",{headers:{"X-Pulmo-Normalized-Sha256":digest},limit:60000});},
   anatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
   jobs:id=>api(path(id)+"/experiments"),assets:id=>api(path(id)+"/assets"),asset,
   experiment:(id,request)=>api(path(id)+"/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)})});

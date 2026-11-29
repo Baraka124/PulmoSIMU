@@ -13,6 +13,7 @@ import hosted_workflow as workflow
 import hosted_anatomy_runner as anatomy
 import hosted_experiments as experiments
 import hosted_model
+import hosted_preview
 
 @asynccontextmanager
 async def lifespan(app):
@@ -28,7 +29,9 @@ async def lifespan(app):
     model=await asyncio.to_thread(hosted_model.readiness)
     if os.getenv("PULMO_BUILD_MODEL")=="1" and not model["ready"]:
         raise RuntimeError("Requested CPU model failed integrity verification")
-    app.state.model=model
+    isolation=await asyncio.to_thread(hosted_model.isolation)
+    app.state.model={**model,"isolation":isolation}
+    print("PulmoSIMU inference isolation: "+isolation["state"],flush=True)
     print("PulmoSIMU model: "+model["state"],flush=True)
     print("PulmoSIMU storage: "+storage["state"],flush=True)
     stop=asyncio.Event()
@@ -48,7 +51,7 @@ async def hosted_guard(request: Request,call_next):
     path=request.url.path
     read_only=path in ("/","/v1/capabilities") and request.method=="GET"
     case_route=(path=="/v1/cases" and request.method in ("GET","POST")) or (
-        request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}",path)) or (
+        request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}(?:/preview)?",path)) or (
         request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy",path)) or (
         request.method in ("GET","POST") and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments",path)) or (
         request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/assets(?:/[a-f0-9]{64})?",path))
@@ -102,6 +105,17 @@ async def get_case(case_id: str,request: Request):
     uid,root=await cases.authorized(request)
     receipt=await asyncio.to_thread(cases.read_receipt,root,uid,case_id)
     return {**receipt,"workflow":workflow.status(root/uid/case_id)}
+
+@app.get("/v1/cases/{case_id}/preview")
+async def preview_case(case_id: str,request: Request):
+    uid,root=await cases.authorized(request)
+    receipt=await asyncio.to_thread(cases.read_receipt,root,uid,case_id)
+    expected=request.headers.get("x-pulmo-normalized-sha256","")
+    if not re.fullmatch(r"[0-9a-f]{64}",expected): cases.fail(400,"NORMALIZED_HASH_REQUIRED")
+    try:
+        return await asyncio.to_thread(hosted_preview.build,root/uid/case_id,receipt,expected)
+    except (ValueError,KeyError,TypeError,OSError):
+        cases.fail(409,"NORMALIZED_PREVIEW_UNAVAILABLE")
 
 @app.post("/v1/cases/{case_id}/anatomy",status_code=202)
 async def authorize_anatomy(case_id: str,request: Request):
