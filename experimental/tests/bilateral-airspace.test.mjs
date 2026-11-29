@@ -51,3 +51,14 @@ test('broad connected support declines a forced bilateral split',()=>{
  assert.ok(q.quality.component_metrics.every(m=>m.name.startsWith('unresolved_')));
  conservation(q);
 });
+
+test('mixed-resolution second-case fixture conserves all native candidate voxels',()=>{
+ const d=[64,64,24],affine=[[1,0,0,0],[0,1,0,0],[0,0,2,0],[0,0,0,1]];
+ const v={dims:d,spatialUnit:2,affine,ras:(x,y,z)=>[x,y,2*z],voxel:(x,y,z)=>{
+ x=Math.round(x);y=Math.round(y);z=Math.round(z);
+ const outside=x<2||x>61||y<2||y>61,tube=(x-32)**2+(y-32)**2<=36;
+ const lateral=z>=1&&z<23&&y>=8&&y<56&&((x>=5&&x<23)||(x>=41&&x<59));
+ return outside?-1000:tube?-950:lateral?-800:20;
+ }};
+ conservation(run(v));
+});
