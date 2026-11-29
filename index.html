@@ -2864,7 +2864,7 @@ function retract(dt){
   // Consume the remaining withdrawal distance along the actual parent.
   if(r.remainingMm>1e-8&&scope.t===0){
    const parent=Object.values(SEG_MAP).find(s=>s.children?.includes(scope.segId));
-   if(parent){const before=referenceOpticalBasis();transportTo(parent.id,1,before);scope.history=scope.history.filter(h=>h.segId!==parent.id);hideBranchSel(false);
+   if(parent){const before=referenceOpticalBasis();transportTo(parent.id,1,before);scope.history=scope.history.slice(0,Math.max(0,scope.history.findLastIndex(h=>h.segId===parent.id)));hideBranchSel(false);
     r=m.withdraw({curve:pathCurves[parent.id],t:1,deltaMm:r.remainingMm,mmPerUnit});scope.t=r.t;}
   }
   updateScope();

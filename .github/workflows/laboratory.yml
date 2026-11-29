@@ -6,7 +6,7 @@ on:
       - 'experimental/xr/laboratory-*'
       - 'experimental/xr/airway-appearance.js'
       - 'experimental/xr/reference-motion.js'
-      - 'tests/xr/reference-motion.test.cjs'
+      - 'tests/xr/reference-motion.test.cjs tests/xr/reference-graph-motion.test.cjs'
       - 'experimental/xr/unified-lumen.js'
       - 'tests/xr/airway-appearance.test.cjs'
       - 'index.html'
