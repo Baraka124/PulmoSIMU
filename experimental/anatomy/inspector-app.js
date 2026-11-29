@@ -129,7 +129,7 @@ function validate(){
   updateMarker();applyClipping();updateResearchGates();renderReviewStatus();renderStudy();renderFidelity();
 }
 let scene=null,renderer=null,camera=null,orbit=null,modelGroup=null,marker=null,
-  sourceSection=null,sourceSectionKey=null,workLight=null,originalMaterials=[],localBranchPaths=null;
+  sourceSection=null,sourceSectionKey=null,workLight=null,originalMaterials=[],localBranchPaths=null,physiologySurface=null;
 function disposeSourceSection(){
   if(sourceSection){sourceSection.dispose();sourceSection=null;}
   sourceSectionKey=null;
@@ -171,7 +171,8 @@ function resize(){if(!renderer||!camera)return;
   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 function clearLocalBranchPaths(){if(!localBranchPaths)return;scene?.remove(localBranchPaths);for(const l of localBranchPaths.children){l.geometry.dispose();l.material.dispose();}localBranchPaths=null;}
-function clear3d(){clearLocalBranchPaths();if(!modelGroup)return;
+function clearPhysiologySurface(){if(!physiologySurface)return;scene?.remove(physiologySurface);physiologySurface.geometry.dispose();physiologySurface.material.dispose();physiologySurface=null;}
+function clear3d(){clearPhysiologySurface();clearLocalBranchPaths();if(!modelGroup)return;
   disposeSourceSection();
   for(const child of [...modelGroup.children])modelGroup.remove(child);
   state.model=null;state.meshNames=[];originalMaterials=[];
@@ -562,7 +563,7 @@ async function processFile(file){
   if(caseWorker||caseAttaching){setMessage('Finish or cancel the active computational case first.','note');return;}
   try{
     if(!file)return;
-    clearLocalBranchPaths();caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
+    clearPhysiologySurface();clearLocalBranchPaths();caseRecord=null;$('case-export-integrated').disabled=true;$('ui-layer-fissure').checked=false;$('ui-layer-fissure').disabled=true;$('ui-layer-airway').checked=false;$('ui-layer-airway').disabled=true;$('ui-layer-vascular').checked=false;$('ui-layer-vascular').disabled=true;$('ui-layer-quantitative').value='off';$('ui-layer-quantitative').disabled=true;$('case-asset-summary').textContent='';$('case-processing-status').textContent='Manual source inspection';
     if(/\.nii$/i.test(file.name))await loadNifti(file);
     else if(/\.glb$/i.test(file.name))await loadModel(file);
     else if(/\.json$/i.test(file.name))await loadManifest(file);
@@ -664,6 +665,21 @@ $('case-ct-file').addEventListener('change',e=>{
  };
  worker.postMessage({file});
 });
+window.PulmoShowPhysiologySurface=(view,factor)=>{
+ clearPhysiologySurface();
+ if(!scene||!caseRecord||!view||view.source_sha256!==caseRecord.report.source_sha256||view.registry_sha256!==caseRecord.report.assets['integrated-case.json'].sha256||view.fields.kind!=='solid_surface'||!Number.isFinite(factor)||factor<0||factor>1)return false;
+ const f=view.fields,M=caseRecord.registry.frames.model.model_from_ras_mm,positions=[],colors=[];
+ const max=Math.max(0,...f.face_von_mises_Pa);
+ for(let j=0;j<f.triangles.length;j++){
+  const t=max?f.face_von_mises_Pa[j]/max:0,c=new THREE.Color().setRGB(.18+.72*t,.52-.32*t,.78-.62*t);
+  for(const i of f.triangles[j]){
+   const p=f.nodes_RAS_mm[i].map((x,k)=>x+factor*f.displacement_RAS_mm[i][k]);
+   positions.push(...M.slice(0,3).map(row=>row[0]*p[0]+row[1]*p[1]+row[2]*p[2]+row[3]));colors.push(c.r,c.g,c.b);
+  }
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+ physiologySurface=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.85}));physiologySurface.renderOrder=14;scene.add(physiologySurface);return true;
+};
 window.PulmoShowLocalBranchPaths=(source,ids)=>{
  clearLocalBranchPaths();
  if(!scene||!caseRecord||source!==caseRecord.report.source_sha256||state.ctSha!==source||!Array.isArray(ids)||!ids.length)return 0;
