@@ -37,5 +37,5 @@ function solve(p){
  rootReactionForceN:-F,rootReactionMomentNm:-F*L,rootReactionTorqueNm:-T,verification:"ANALYTICAL_BENCHMARK_AGREEMENT",
  patientSpecific:false,clinicalValidated:false,contactSolved:false,calibrationVerified:false,hardwareCommand:false};
 }
-root.PulmoInstrumentMechanics={solve};if(typeof module!=="undefined")module.exports=root.PulmoInstrumentMechanics;
+root.PulmoInstrumentMechanics={solve,solvePositiveDefinite:solveLinear};if(typeof module!=="undefined")module.exports=root.PulmoInstrumentMechanics;
 })(globalThis);
