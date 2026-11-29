@@ -9,7 +9,8 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
  const backend=config?.backendOrigin;
  const configured=typeof backend==="string"&&/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(backend);
  const valid=()=>!!session&&session.until>clock();
- const clear=()=>{epoch++;session=null;controller.abort();controller=new AbortController();};
+ const cancelPending=()=>{epoch++;controller.abort();controller=new AbortController();};
+ const clear=()=>{session=null;cancelPending();};
  const guard=()=>{if(!configured)throw Error("Hosted endpoint is not configured");};
  const path=id=>{if(!uuid.test(id))throw Error("Invalid case ID");return "/v1/cases/"+id;};
  async function call(base,route,{method="GET",body,headers={},token,limit=20000,authenticated=false}={},consume){
@@ -64,7 +65,7 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   return bytes;
   });
  }
- return Object.freeze({configured,valid,clear,signIn,signOut,capabilities:()=>json(backend,"/v1/capabilities"),list:()=>api("/v1/cases"),case:id=>api(path(id)),upload,
+ return Object.freeze({configured,valid,clear,cancelPending,signIn,signOut,capabilities:()=>json(backend,"/v1/capabilities"),list:()=>api("/v1/cases"),case:id=>api(path(id)),upload,
   preview:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/preview",{headers:{"X-Pulmo-Normalized-Sha256":digest},limit:60000});},
   anatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
   evidence:id=>api(path(id)+"/evidence",{limit:120000}),
