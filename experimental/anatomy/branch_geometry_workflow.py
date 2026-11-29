@@ -10,7 +10,7 @@ from anatomical_branch_graph import build,MAX_VOXELS
 from branch_morphometry import measure
 
 def run(ct_path,mask_path,output,*,structure,section_parameters=None):
-    if structure not in ("airway_lumen","pulmonary_artery","pulmonary_vein"):
+    if structure not in ("airway_lumen","pulmonary_artery","pulmonary_vein","vascular_candidate"):
         raise ValueError("Explicit tubular structure claim required")
     ct_path=Path(ct_path).resolve(strict=True);mask_path=Path(mask_path).resolve(strict=True);out=Path(output).resolve()
     if out.exists():raise ValueError("New output required")
@@ -48,7 +48,7 @@ def run(ct_path,mask_path,output,*,structure,section_parameters=None):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("ct");p.add_argument("mask");p.add_argument("output")
-    p.add_argument("--structure",required=True,choices=("airway_lumen","pulmonary_artery","pulmonary_vein"))
+    p.add_argument("--structure",required=True,choices=("airway_lumen","pulmonary_artery","pulmonary_vein","vascular_candidate"))
     p.add_argument("--section-json")
     a=p.parse_args()
     print(json.dumps(run(a.ct,a.mask,a.output,structure=a.structure,section_parameters=json.loads(Path(a.section_json).read_text()) if a.section_json else None),indent=2))
