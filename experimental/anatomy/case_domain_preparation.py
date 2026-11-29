@@ -47,7 +47,11 @@ def occupancy(mask,ct,factors):
 
 def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface",
             allow_coarsening=False,max_relative_volume_error=.05,max_symmetric_difference=.15,
-            refinement_factors=(1,),differential=False):
+            refinement_factors=(1,),differential=False,section_parameters=None):
+    require(section_parameters is None or (selection=="airway_lumen" and isinstance(section_parameters,dict) and set(section_parameters)<={"interval_mm","tangent_window_mm","radius_mm","step_mm","max_sections"}),"Invalid section configuration")
+    section_parameters=section_parameters or {}
+    radius=section_parameters.get("radius_mm",8.)
+    require(type(radius) in (float,int) and np.isfinite(radius) and .5<=radius<=30,"Invalid section radius")
     require(selection in ("lung","airway_lumen"),"Explicit candidate selection required")
     require(region_label is None or (selection=="lung" and type(region_label) is int and 1<=region_label<=4),"Invalid airspace region label")
     require(mesh in ("none","surface","volume"),"Unsupported mesh request")
@@ -73,7 +77,10 @@ def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface"
             base=[tuple(p) for p in roi]
         else:base=[(0,n) for n in ci.shape]
         # Do not invent an ROI: crop all support within the requested bounds.
-        local=raw[slices(base)];local_bounds=bounds_of(local,margin=3 if differential else 1)
+        local=raw[slices(base)]
+        # Preserve the physical plane raster halo for native airway sections.
+        margin=int(np.ceil(radius/np.min(spacing)))+2 if selection=="airway_lumen" else 1
+        local_bounds=bounds_of(local,margin=margin)
         bounds=[(lo+b[0],hi+b[0]) for (lo,hi),b in zip(local_bounds,base)]
         m=np.array(raw[slices(bounds)],dtype=np.uint8,copy=True)
         count=int(m.sum());shape=list(m.shape);ref=max(refinement_factors)
@@ -86,7 +93,7 @@ def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface"
          "registry_sha256":report["assets"]["integrated-case.json"]["sha256"],"selection":selection,"region_label":region_label,
          "requested_roi":roi,"native_crop_bounds":bounds,"native_crop_shape":shape,"native_candidate_voxels":count,
          "full_selected_candidate_voxels":full_count,"retained_fraction":count/full_count,"touches_crop_boundary":touch,
-         "mesh_request":mesh,"grid_limit":limit,"foreground_limit":foreground_limit,"refinement_factors":list(refinement_factors),
+         "mesh_request":mesh,"section_parameters":section_parameters,"grid_limit":limit,"foreground_limit":foreground_limit,"refinement_factors":list(refinement_factors),
          "attempts":[],"state":"PREPARATION_REQUIRED","solver_ready":False,"clinical_navigation_allowed":False,
          "review":"PENDING","boundary_conditions_assigned":False}
         hu=None
@@ -134,7 +141,7 @@ def prepare(archive,output,*,selection,region_label=None,roi=None,mesh="surface"
             sources={k:{"path":name,"sha256":file_hash(source/name)} for k,name in (("ct","domain-ct.nii"),("mask","domain-mask.nii"))}
             inputs={k:{"source":k} for k in sources};stages=[]
             if selection=="airway_lumen":
-                stages.append({"id":"branches","operation":"branch_geometry","inputs":inputs,"parameters":{"structure":selection}})
+                stages.append({"id":"branches","operation":"branch_geometry","inputs":inputs,"parameters":{"structure":selection,"section_parameters":section_parameters}})
                 if differential:stages.append({"id":"differential","operation":"differential_geometry","inputs":{**inputs,"branches":{"stage":"branches"}},"parameters":{}})
             if mesh!="none":
                 params={"structure":selection,"volume_mesh":mesh=="volume"}
@@ -156,7 +163,7 @@ if __name__=="__main__":
     p.add_argument("--roi-json",help="Three half-open native index intervals as JSON")
     p.add_argument("--mesh",choices=("none","surface","volume"),default="surface")
     p.add_argument("--allow-coarsening",action="store_true");p.add_argument("--differential",action="store_true")
-    p.add_argument("--refinement-factors",nargs="+",type=int,default=[1])
+    p.add_argument("--section-parameters-json",help="Physical plane sampling parameters as JSON");p.add_argument("--refinement-factors",nargs="+",type=int,default=[1])
     p.add_argument("--max-relative-volume-error",type=float,default=.05);p.add_argument("--max-symmetric-difference",type=float,default=.15)
-    a=p.parse_args();args=vars(a);roi=args.pop("roi_json");args["roi"]=json.loads(roi) if roi else None
+    a=p.parse_args();args=vars(a);roi=args.pop("roi_json");args["roi"]=json.loads(roi) if roi else None;params=args.pop("section_parameters_json");args["section_parameters"]=json.loads(params) if params else None
     print(json.dumps(prepare(**args),indent=2,allow_nan=False))
