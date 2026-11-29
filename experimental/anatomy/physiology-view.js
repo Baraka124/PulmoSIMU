@@ -16,6 +16,7 @@ function validate(view,manifest,caseReport,viewHash,viewBytes){
   assert(finite(view.quality?.max_step_global_volume_residual_m3)&&finite(view.quality?.mean_inlet_pressure_Pa)&&finite(view.quality?.mean_inlet_flow_m3_s),'Invalid conservation summary');
  }else{
   assert(['solid_surface','solid_summary'].includes(f?.kind)&&['peak_displacement_mm','peak_von_mises_Pa','minimum_J','maximum_J'].every(k=>finite(f.summary?.[k])),'Invalid solid summary');
+  if(view.mode==='fsi')assert(finite(f.summary.interface_residual_mm)&&f.summary.interface_residual_mm>=0&&finite(f.summary.minimum_fluid_element_volume_ratio)&&f.summary.minimum_fluid_element_volume_ratio>.2&&f.summary.patch_fluxes_m3_s&&Object.values(f.summary.patch_fluxes_m3_s).every(finite),'Invalid coupled summary');
   if(f.kind==='solid_surface'){
    const n=f.nodes_RAS_mm?.length,m=f.triangles?.length;
    assert(n>0&&n<=90000&&m>0&&m<=30000&&f.nodes_RAS_mm.every(vec)&&Array.isArray(f.displacement_RAS_mm)&&f.displacement_RAS_mm.length===n&&f.displacement_RAS_mm.every(vec),'Invalid solid coordinates');
