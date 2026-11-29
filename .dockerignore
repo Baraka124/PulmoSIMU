@@ -10,3 +10,6 @@
 !experimental/
 !experimental/anatomy/
 !experimental/anatomy/*.py
+
+!hosted_cases.py
+!test_hosted_cases.py
