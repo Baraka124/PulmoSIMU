@@ -32,6 +32,11 @@ class Coupled(unittest.TestCase):
             result=c.execute("linear_solid",out,root/"elastic",config)
             self.assertEqual(result["preparation_sha256"],file_hash(out/"coupled-preparation.json"))
             self.assertFalse(result["clinical_navigation_allowed"])
+            from hosted_science import summarize_fields
+            summarize_fields(root/"elastic","linear_solid")
+            fields=json.loads((root/"elastic"/"field-review.json").read_text())
+            self.assertEqual(fields["fields"][0]["unit"],"mm")
+            self.assertEqual(fields["source_sha256"],file_hash(root/"elastic"/"elastic-fields.npz"))
             with self.assertRaises(ValueError): c.prepare(parent,root/"rejected",{**cfg,"wall_mask_sha256":"f"*64})
 
 if __name__=="__main__": unittest.main()

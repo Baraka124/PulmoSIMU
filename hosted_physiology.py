@@ -16,9 +16,14 @@ def main():
     if mode=="prepare_wall_domains":
         from hosted_coupled import prepare
         prepare(Path(parent),Path(output),json.loads(Path(config).read_text()));return
+    if mode=="fsi_sensitivity":
+        from hosted_science import sensitivity
+        sensitivity(Path(parent),Path(output),json.loads(Path(config).read_text()));return
     if mode in ("linear_solid","hyperelastic_solid","coupled_fsi"):
         from hosted_coupled import execute
-        execute(mode,Path(parent),Path(output),json.loads(Path(config).read_text()));return
+        execute(mode,Path(parent),Path(output),json.loads(Path(config).read_text()))
+        from hosted_science import summarize_fields
+        summarize_fields(Path(output),mode);return
     if mode=="steady_airway":
         from anatomical_flow_workflow import run
     elif mode=="transient_airway":
@@ -32,6 +37,8 @@ def main():
     else:
         raise ValueError("Unsupported mode")
     run(Path(parent),Path(output),json.loads(Path(config).read_text()))
+    from hosted_science import summarize_fields
+    summarize_fields(Path(output),mode)
 
 if __name__=="__main__":
     main()

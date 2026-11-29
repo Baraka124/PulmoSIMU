@@ -168,7 +168,7 @@ def run_case(case):
             region_out.mkdir()
             w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"REGIONAL_WORKER_FAILURE","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
         # A supplementary package may not consume the reserved airway budget.
-        if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE:
+        if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128:
             shutil.rmtree(region_out)
             region_out.mkdir()
             w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"PACKAGE_BUDGET","regions":{},"review":"PENDING","clinical_navigation_allowed":False})

@@ -23,7 +23,8 @@ MODES.update({"prepare_wall_domains":("","anatomy-receipt.json","coupled-prepara
     "linear_solid":("","coupled-preparation.json","elastic-experiment.json","pulmo.linear-solid-experiment/1","preparation_sha256"),
     "hyperelastic_solid":("","coupled-preparation.json","hyperelastic-experiment.json","pulmo.hyperelastic-solid-experiment/1","preparation_sha256"),
     "coupled_fsi":("","coupled-preparation.json","fsi-experiment.json","pulmo.quasistatic-fsi/1","preparation_sha256")})
-MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi"}
+MODES["fsi_sensitivity"]=("","coupled-preparation.json","sensitivity.json","pulmo.hosted-fsi-sensitivity/1","preparation_sha256")
+MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"}
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
 MAX_EXPERIMENTS=12
