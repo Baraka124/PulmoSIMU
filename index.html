@@ -12,6 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="./experimental/anatomy/research-view.js?v=INF06"></script>
 <script src="./experimental/anatomy/reference-package.js?v=inf06"></script>
+<script src="./experimental/anatomy/hosted-surface.js"></script>
 <script src="./experimental/anatomy/lobe-territories.js?v=A22-FISSURE-ATLAS"></script>
 <script src="./experimental/anatomy/nifti-source.js?v=E2-LOCAL-CT"></script>
 <script src="./experimental/xr/ct-spatial-mpr.js?v=E2-SOURCE-MPR"></script>
@@ -4556,9 +4557,10 @@ console.log('PNEUMO·VR Phase 3 — Patient mesh loader ready · Press L or clic
 
 
 // INF05C — selected approved reference anatomy only; no session credentials.
-function referenceXRMode(){return window.parent!==window&&new URLSearchParams(location.search).get('referenceXR')==='1';}
+function hostedXRMode(){return window.parent!==window&&new URLSearchParams(location.search).get('hostedXR')==='1';}
+function referenceXRMode(){return window.parent!==window&&new URLSearchParams(location.search).get('referenceXR')==='1'||hostedXRMode();}
 function receiveImmersiveReference(){
- if(!referenceXRMode())return;
+ if(!referenceXRMode()||hostedXRMode())return;
  const nonce=location.hash.slice(1),origin=location.origin,protocol='pulmo.reference/1';
  if(!/^[0-9a-f-]{36}$/.test(nonce))return;
  const reply=type=>window.parent.postMessage({protocol,nonce,type},origin);
@@ -4638,6 +4640,43 @@ function receiveImmersiveReference(){
  setTimeout(()=>{if(!closing)reply('ready');},300);
 }
 receiveImmersiveReference();
+function receiveHostedAnatomy(){
+ if(!hostedXRMode())return;
+ const nonce=location.hash.slice(1),origin=location.origin,protocol='pulmo.hosted-anatomy/1';
+ if(!/^[0-9a-f-]{36}$/.test(nonce))return;
+ let closed=false,received=false;
+ const reply=type=>window.parent.postMessage({protocol,nonce,type},origin);
+ function dispose(){
+  const o=patientData.gltf;if(o){mGrp.remove(o);o.traverse(n=>{if(n.isMesh){n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:[n.material])m?.dispose();}});}
+  patientData.gltf=null;patientData.loaded=false;patientData.sourceIntegrity=null;patientData.sourceKind=null;
+ }
+ window.addEventListener('message',async e=>{
+  if(e.origin!==origin||e.source!==window.parent||e.data?.protocol!==protocol||e.data?.nonce!==nonce)return;
+  if(e.data.type==='close'){closed=true;try{await rBro.xr.getSession()?.end();}catch{}dispose();return;}
+  if(received||closed||e.data.type!=='geometry')return;received=true;
+  try{
+   const {bytes,evidence}=e.data;
+   if(!evidence||evidence.artifactBytesVerified!==true||evidence.clinicalValidated!==false||evidence.CTLinkedBronchoscopyAllowed!==false||!(/^[a-f0-9]{64}$/.test(evidence.assetSha256))||!(bytes instanceof ArrayBuffer)||bytes.byteLength>128*1024*1024||patientData.loaded||rBro.xr.isPresenting)throw Error('Invalid hosted anatomy handoff');
+   const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+   if(actual!==evidence.assetSha256||closed)throw Error('Hosted surface identity mismatch');
+   const parsed=window.PulmoHostedSurface.parse(bytes);
+   if(closed)throw Error('Viewer closed');
+   await new Promise((resolve,reject)=>_loadGLTFFromArrayBuffer(bytes,'hosted-airway.glb',()=>{
+    try{if(closed){dispose();throw Error('Viewer closed');}
+     patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};
+     mmPerUnit=1000;setViewMode('research');_focusCameraOnGLB(patientData.gltf);
+     document.getElementById('ct-source-warning').textContent='Hosted airway surface · bytes verified · CT registration not verified · anatomy only';
+     if(meshMode!=='research')throw Error('Research mode unavailable');resolve();
+    }catch(err){reject(err);}
+   },{deferFocus:true,onError:reject}));
+   if(!closed)reply('loaded');
+  }catch(err){dispose();reply('rejected');}
+ });
+ window.addEventListener('pagehide',()=>{closed=true;dispose();});
+ setTimeout(()=>{if(!closed)reply('ready');},300);
+}
+receiveHostedAnatomy();
+
 
 console.log('PNEUMO·VR v20 — Surgical Planning Edition loaded');
 </script>
