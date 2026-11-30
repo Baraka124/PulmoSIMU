@@ -24,7 +24,7 @@ function open({container,load,active,status}){
   guard();status("Verifying case geometry…");const payload=await load();evidence=payload.evidence;guard();
   frame=document.createElement("iframe");frame.title="Hosted immersive anatomy";frame.className="hosted-anatomy-frame";frame.referrerPolicy="no-referrer";frame.allow="xr-spatial-tracking 'self'";frame.src="../index.html?entry=desktop&hostedXR=1#"+nonce;
   await wait("ready",()=>container.append(frame));guard();
-  await wait("loaded",()=>frame.contentWindow.postMessage({protocol,nonce,type:"geometry",bytes:payload.bytes,evidence},origin,[payload.bytes]));guard();
+  await wait("loaded",()=>frame.contentWindow.postMessage({protocol,nonce,type:"geometry",bytes:payload.bytes,evidence,metadataBytes:payload.metadataBytes,metadataSha256:payload.metadataSha256,maskSha256:payload.maskSha256},origin,[payload.bytes,payload.metadataBytes]));guard();
   status("Verified hosted anatomy loaded · research inspection only");
  }
  const promise=run().catch(e=>{close();throw e;});
