@@ -183,7 +183,7 @@ $("close-immersive").addEventListener("click",()=>{closeImmersive();controls();v
 $("open-immersive").addEventListener("click",()=>action(async run=>{
  if(refreshing||!client.valid()||!selected)throw Error("Select an authorized reconstructed case");
  closeImmersive();const id=selected;$("immersive-pane").hidden=false;
- const viewer=PulmoHostedAnatomyViewer.open({container:$("immersive-frame-host"),load:async()=>{const p=await campusAccess.loadAnatomy(id);immersiveEvidence=p.evidence;return p;},active:e=>run===epoch&&selected===id&&immersiveValid(e),status:t=>{$("immersive-status").textContent=t;}});
+ const viewer=PulmoHostedAnatomyViewer.open({container:$("immersive-frame-host"),load:async()=>{const p=await campusAccess.loadSpatialAnatomy(id);immersiveEvidence=p.evidence;return p;},active:e=>run===epoch&&selected===id&&immersiveValid(e),status:t=>{$("immersive-status").textContent=t;}});
  immersiveViewer=viewer;
  try{await viewer.promise;if(run!==epoch||immersiveViewer!==viewer)throw Error("Viewer closed");}
  catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
