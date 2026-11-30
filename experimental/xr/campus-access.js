@@ -21,13 +21,25 @@ function create(client){
   const seen=new Set();
   const assets=inventory.assets.map(a=>{
    if(!hash.test(a?.asset_id)||!hash.test(a?.sha256)||!Number.isSafeInteger(a.bytes)||a.bytes<=0||typeof a.name!=="string"||a.name.length>512||seen.has(a.asset_id))throw Error("Invalid case artifact");
-   seen.add(a.asset_id);return Object.freeze({asset_id:a.asset_id,sha256:a.sha256,bytes:a.bytes,name:a.name});
+   seen.add(a.asset_id);return Object.freeze({asset_id:a.asset_id,sha256:a.sha256,bytes:a.bytes,name:a.name,group:typeof a.group==='string'?a.group:null});
   });
   if(ready&&!hash.test(normalized))throw Error("Normalized source identity missing");
   current=Object.freeze({schema:"pulmo.hosted-campus-case/1",caseId:id,sourceSha256:hash.test(normalized)?normalized:null,workflowState:typeof wf.state==="string"?wf.state:"UNKNOWN",authorization:"SERVER_CASE_READ_ACCEPTED",artifactBytesVerified:false,clinicalValidated:false,assets:Object.freeze(assets),campusTransferAllowed:false,CTLinkedBronchoscopyAllowed:false});
   return current;
  }
- return Object.freeze({select,snapshot,clear});
+ async function loadAnatomy(id){
+  const q=snapshot(),run=generation;
+  if(!q||q.caseId!==id||q.workflowState!=="ANATOMY_REVIEW_PENDING"||!hash.test(q.sourceSha256))throw Error("Authorized reconstruction required");
+  const candidates=q.assets.filter(a=>a.group==="anatomy"&&a.name==="airway-surface/airway.glb");
+  if(candidates.length!==1)throw Error("Unique source-derived airway surface required");
+  const a=candidates[0];
+  // Existing hosted transport checks actual byte count, SHA-256, and session epoch.
+  const bytes=await client.asset(id,a);
+  if(run!==generation||!client.valid()||current!==q)throw Error("Case selection expired");
+  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==a.bytes)throw Error("Surface bytes mismatch");
+  return {bytes,evidence:Object.freeze({caseId:id,normalizedSourceSha256:q.sourceSha256,assetSha256:a.sha256,assetId:a.asset_id,artifactBytesVerified:true,sourceGeometryRegistrationVerified:false,clinicalValidated:false,CTLinkedBronchoscopyAllowed:false})};
+ }
+ return Object.freeze({select,snapshot,clear,loadAnatomy});
 }
 root.PulmoCampusAccess=Object.freeze({create});
 if(typeof module!=="undefined")module.exports=root.PulmoCampusAccess;
