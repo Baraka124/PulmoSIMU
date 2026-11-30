@@ -1,0 +1,6 @@
+const test=require("node:test"),assert=require("node:assert/strict"),layout=require("../../experimental/xr/laboratory-layout.js"),m=require("../../experimental/xr/reference-campus.js"),G=layout.make(m.registry);
+test("all five station destinations are inside the authored floor",()=>{for(const id of ["hub","anatomy","physiology","intervention","engineering"]){const p=m.transfer(G,[0,1.65,0],id);assert.ok(p&&G.valid(p)&&G.zone(p)===id);assert.equal(p[1],1.65);}});
+test("station transfer refuses invalid source or unknown station",()=>{assert.equal(m.transfer(G,[20,1.65,0],"hub"),null);assert.equal(m.transfer(G,[0,1.65,0],"unknown"),null);});
+test("procedure gate only in valid intervention zone",()=>{assert.equal(m.procedureAllowed(G,[-4.25,1.65,3.25]),true);assert.equal(m.procedureAllowed(G,[0,1.65,0]),false);assert.equal(m.procedureAllowed(G,[-4.25,1.65,6.8]),false);});
+test("virtual movement uses floor bounds and preserves height",()=>{const q=m.motion(G,[0,1.65,0],[0,0,-1],[1,0,0],"right");assert.ok(q&&q.target[0]===.35&&q.target[1]===1.65);assert.equal(m.motion(G,[7.64,1.65,0],[0,0,-1],[1,0,0],"right"),null);});
+test("snap turn keeps position and explicit station transfer preserves floor",()=>{const q=m.motion(G,[0,1.65,0],[0,0,-1],[1,0,0],"turn-right");assert.equal(q.yaw,-Math.PI/6);assert.equal(q.target.join(","),"0,1.65,0");});
