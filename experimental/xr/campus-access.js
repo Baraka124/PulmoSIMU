@@ -9,6 +9,7 @@ function create(client){
  function clear(){generation++;current=null;lease=null;}
  function snapshot(){if(!client.valid()){clear();return null;}return current;}
  async function select(id){
+  const previous=client.valid()&&current?.caseId===id?lease:null;
   clear();const run=generation;
   function guard(){if(run!==generation||!client.valid())throw Error("Case selection expired");}
   if(!uuid.test(id)||!client.valid())throw Error("Authenticated case selection required");
@@ -25,6 +26,7 @@ function create(client){
   });
   if(ready&&!hash.test(normalized))throw Error("Normalized source identity missing");
   current=Object.freeze({schema:"pulmo.hosted-campus-case/1",caseId:id,sourceSha256:hash.test(normalized)?normalized:null,workflowState:typeof wf.state==="string"?wf.state:"UNKNOWN",authorization:"SERVER_CASE_READ_ACCEPTED",artifactBytesVerified:false,clinicalValidated:false,assets:Object.freeze(assets),campusTransferAllowed:false,CTLinkedBronchoscopyAllowed:false});
+  if(previous&&current.sourceSha256===previous.normalizedSourceSha256&&current.assets.some(a=>a.asset_id===previous.assetId&&a.sha256===previous.assetSha256&&a.group==="anatomy"&&a.name==="airway-surface/airway.glb"))lease=previous;
   return current;
  }
  async function loadAnatomy(id){
