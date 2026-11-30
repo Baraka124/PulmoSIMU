@@ -32,6 +32,16 @@ function mapSamples(review,index,frame){
  if(!frame||frame.declaredFrameConsistent!==true||!frame.sourceGeometryRegistrationVerified||!frame.fieldOverlayAllowed||review.spatialOverlayAllowed!==true)throw Error("Scientific overlay registration not established");
  const f=review.fields[index];if(!f)throw Error("Unknown field");return f.positions_RAS_mm.map(p=>root.PulmoHostedSpatialFrame.point(frame.modelFromRAS,p));
 }
-root.PulmoHostedFields=Object.freeze({validate,mapSamples});
+function lineage(review,publication,inventory){
+ const req=publication?.request,files=publication?.assets;
+ const unique=(group,name)=>{const a=inventory.filter(x=>x.group===group&&x.name===name);if(a.length!==1)throw Error("Missing unique provenance artifact: "+name);return a[0];};
+ const receipt=unique("anatomy","anatomy-receipt.json"),pub=unique(review.experimentId,"publication.json"),field=unique(review.experimentId,"field-review.json"),solver=unique(review.experimentId,definitions[review.mode].file);
+ if(publication?.schema!=="pulmo.hosted-publication/1"||publication.experiment_id!==review.experimentId||req?.schema!=="pulmo.hosted-experiment-request/1"||req.mode!==review.mode||req.review_attested!==true||req.anatomy_receipt_sha256!==receipt.sha256||!hash(req.parent_sha256)||field.sha256!==review.fieldAssetSha256||solver.sha256!==review.solverAssetSha256)throw Error("Experiment anatomy lineage mismatch");
+ for(const a of [field,solver])if(files?.[a.name]?.sha256!==a.sha256||files[a.name].bytes!==a.bytes)throw Error("Publication artifact mismatch");
+ const parents=inventory.filter(a=>a.sha256===req.parent_sha256&&a.group===(req.parent_experiment_id??"anatomy")&&a.name===(["fluid_fem","transient_fem"].includes(review.mode)?"domain/domain.json":"coupled-preparation.json"));
+ if(parents.length!==1)throw Error("Experiment parent identity mismatch");
+ return Object.freeze({...review,publicationSha256:pub.sha256,anatomyReceiptSha256:receipt.sha256,parentSha256:req.parent_sha256,lineageVerified:true,spatialOverlayAllowed:false});
+}
+root.PulmoHostedFields=Object.freeze({validate,mapSamples,lineage});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedFields;
 })(globalThis);
