@@ -283,6 +283,10 @@ def catalogue(case):
         if job["state"]!="RESULT_REVIEW_PENDING": continue
         folder=job_dir(case,job["experiment_id"])
         publication=verify_result(folder)
+        if publication["request"]["anatomy_receipt_sha256"]!=w().sha(receipt):
+            continue
+        publication_path=folder/"result"/"publication.json"
+        add(job["experiment_id"],folder/"result","publication.json",{"bytes":publication_path.stat().st_size,"sha256":w().sha(publication_path)})
         for rel,meta in publication["assets"].items():
             add(job["experiment_id"],folder/"result",rel,meta)
     return assets
