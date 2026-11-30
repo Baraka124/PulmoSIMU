@@ -2585,7 +2585,7 @@ function install(ctx){
       if(!active||!rBro.xr.isPresenting)return;
       health.startFrame(time);
       if(!headPose(frame)){
-        liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;
+        liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;campus?.updateIntervention?.(null);
         localRecording.suspend();resetControllerRecovery();handNeutral.fill(false);
         // Tracking loss: never continue the last object or instrument command.
         registrationEvidence=registrationObserver.step({tracked:false});contactEvidence=global.PulmoXRContactInterface.evaluate();hapticDryRun.stop('TRACKING_LOST');hapticEvidence=hapticLab.estimate();lastShaftAt=-Infinity;lastShaftSample=null;
@@ -2730,6 +2730,7 @@ function install(ctx){
         space:rBro.xr.getReferenceSpace(),position:{x:p.x,y:p.y,z:p.z},
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
       monitorImage.visible=mode==='procedure'&&videoFresh&&monitorStatus==='live'&&!nativeActive;
+      if(campus)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
       try{rBro.render(scene,vrCam)}
@@ -2776,7 +2777,7 @@ function install(ctx){
     active=false;launchDock.hidden=false;rBro.setAnimationLoop(null);rBro.xr.setReferenceSpace?.(null);workspaceRelayout=false;travelMode=false;resetTravelGates();handGrasped.fill(false);scope.velocity=0;
     camScope.fov=originalScopeFov;camScope.updateProjectionMatrix();
     if(ctSpatial){ctSpatial.dispose();ctSpatial=null;}
-    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
+    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);campus.updateIntervention?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
     mGrp.visible=originalModelVisibility;
     if(guidePlane)guidePlane.visible=false;
     // Restore the exact pre-session desktop scene and renderer blend state.
