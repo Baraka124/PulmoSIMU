@@ -1,0 +1,10 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+require("../../experimental/anatomy/reference-package.js");
+const m=require("../../experimental/xr/campus-case.js");
+const id="12345678-1234-1234-1234-123456789abc",sha="a".repeat(64);
+const study={id,source_kind:"public_reference",status:"review_pending"};
+const specs=[["source.nii","ct_nifti",null],["airway-mask/mask.raw","mask","airway_lumen"],["airway-mask/mask.json","manifest","airway_lumen"],["airway-mask/topology.json","quality_report","airway_lumen"],["airway-mask/airway-skeleton.json","airway_graph","airway_lumen"],["airway-surface/airway.glb","glb","airway_lumen"],["airway-surface/reconstruction.json","manifest","airway_lumen"],["airway-surface/fidelity.json","quality_report","airway_lumen"],["study-package.json","manifest",null]];
+const assets=specs.map(([path,kind,structure])=>({path,object_key:id+"/v1/"+path,kind,structure,version:1,bytes:64,sha256:sha}));
+const manifest={schema:"pulmo.study-package/1",study_id:id,status:"review_pending",clinical_navigation_allowed:false,source_sha256:sha,assets:assets.filter(a=>a.path!=="study-package.json")};
+test("INT01 projects the existing package without claiming authorization, bytes or procedure eligibility",()=>{const v=m.describe(study,assets,manifest);assert.equal(v.studyId,id);assert.equal(v.inventoryMatched,true);assert.equal(v.artifactBytesVerified,false);assert.equal(v.authorizationVerified,false);assert.equal(v.clinicalValidated,false);assert.equal(v.intervention.graphListed,true);for(const k of ["anatomy","physiology","engineering","intervention"])assert.equal(v[k].usable,false);assert.ok(Object.isFrozen(v.anatomy.paths));});
+test("INT01 rejects mismatched study and inventory, and unreviewed private source kinds",()=>{assert.throws(()=>m.describe(study,assets,{...manifest,source_sha256:"b".repeat(64)}));assert.throws(()=>m.describe(study,assets.map((a,i)=>i===0?{...a,object_key:"other/v1/source.nii"}:a),manifest));assert.throws(()=>m.describe({...study,source_kind:"private"},assets,manifest));});
