@@ -42,9 +42,24 @@ function create(client){
   const evidence=Object.freeze({caseId:id,normalizedSourceSha256:q.sourceSha256,assetSha256:a.sha256,assetId:a.asset_id,artifactBytesVerified:true,sourceGeometryRegistrationVerified:false,clinicalValidated:false,CTLinkedBronchoscopyAllowed:false});
   lease=evidence;return {bytes,evidence};
  }
+ async function loadSpatialAnatomy(id){
+  const q=snapshot(),run=generation;
+  if(!q||q.caseId!==id)throw Error("Authorized case required");
+  const unique=name=>{const a=q.assets.filter(x=>x.group==="anatomy"&&x.name===name);if(a.length!==1)throw Error("Unique reconstruction artifact required: "+name);return a[0];};
+  const meta=unique("airway-surface/reconstruction.json"),mask=unique("airway-mask/mask.raw");
+  if(meta.bytes>1048576)throw Error("Manifest budget exceeded");
+  const payload=await loadAnatomy(id);
+  try{
+   const metadataBytes=await client.asset(id,meta);
+   if(run!==generation||!client.valid()||current!==q||metadataBytes.byteLength!==meta.bytes)throw Error("Case selection expired");
+   const manifest=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(metadataBytes));
+   const frame=root.PulmoHostedSpatialFrame.assessReconstruction(payload.evidence,manifest,mask.sha256);
+   return {...payload,metadataBytes,metadataSha256:meta.sha256,maskSha256:mask.sha256,frame};
+  }catch(e){if(run===generation)lease=null;throw e;}
+ }
  function anatomyEvidence(){const q=snapshot();return q&&lease&&q.caseId===lease.caseId&&q.sourceSha256===lease.normalizedSourceSha256&&q.assets.some(a=>a.asset_id===lease.assetId&&a.sha256===lease.assetSha256&&a.group==="anatomy"&&a.name==="airway-surface/airway.glb")?lease:null;}
  function revokeAnatomy(){lease=null;}
- return Object.freeze({select,snapshot,clear,loadAnatomy,anatomyEvidence,revokeAnatomy});
+ return Object.freeze({select,snapshot,clear,loadAnatomy,loadSpatialAnatomy,anatomyEvidence,revokeAnatomy});
 }
 root.PulmoCampusAccess=Object.freeze({create});
 if(typeof module!=="undefined")module.exports=root.PulmoCampusAccess;
