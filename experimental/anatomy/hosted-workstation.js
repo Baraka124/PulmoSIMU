@@ -90,6 +90,9 @@ function scientificSummary(host,title,rows){
 function inspect(asset,data){
  const host=$("result");host.replaceChildren();
  if(data.schema==="pulmo.hosted-field-review/1"){
+  const validated=PulmoHostedFields.validate(data,asset,assets);
+  data={...data,fields:validated.fields};
+  host.append(el("p","Verified numerical sample structure · experiment "+validated.experimentId.slice(0,12)+" · independent overlay registration pending"));
   const source=assets.find(a=>a.group===asset.group&&a.name===data.source_asset&&a.sha256===data.source_sha256);
   if(!source||data.coordinate_units!=="mm"||!Array.isArray(data.fields)||data.fields.length<1||data.fields.length>4)throw Error("Field source identity mismatch");
   const sel=el("select"),cv=el("canvas"),legend=el("p");cv.width=900;cv.height=480;cv.className="trace-chart";cv.style;cv.setAttribute("aria-label","Numerical scalar samples, drag to orbit");cv.className="field-chart";
