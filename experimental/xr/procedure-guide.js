@@ -35,6 +35,7 @@ function describe({segmentId,segment,segments={},position=0,atBranch=false,
  const tool=TOOLS[clinicalMode]||'REFERENCE INSTRUMENT';
  let heading='NAVIGATE';
  let instruction='Use the left stick to advance or retract the original scope.';
+ if(segmentId===0&&progressPercent<10){heading='TRACHEAL ENTRY';instruction='Reference starts inside trachea. Mouth, pharynx and larynx are not reconstructed.';}
  if(atBranch&&children.length){
    heading='AIRWAY JUNCTION';
    instruction='Aim at a source opening or select a labelled branch. Retract if blocked.';

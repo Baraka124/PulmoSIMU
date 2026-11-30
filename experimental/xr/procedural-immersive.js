@@ -1931,7 +1931,7 @@ function install(ctx){
       strip.texture.needsUpdate=true;
     }
     const live=liveVideo.snapshot(videoClock);const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
-    draw(topStrip,'REFERENCE ENDOSCOPY / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
+    draw(topStrip,'TRACHEAL-ENTRY REFERENCE / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
     draw(bottomStrip,
       'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
       scope.motionEvidence?.blocked?'BLOCKED / '+scope.motionEvidence.reason:shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING'?'SHAFT CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
