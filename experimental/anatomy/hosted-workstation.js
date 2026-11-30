@@ -1,13 +1,15 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
+const campusAccess=PulmoCampusAccess.create(client);
+function renderCampusAccess(){const q=campusAccess.snapshot();$("campus-case-status").textContent=q?"Scientific campus: authorized case metadata · "+q.assets.length+" listed artifacts · XR transfer not enabled.":"Scientific campus: no authorized case selected.";}
 const surface=PulmoHostedSurface.create($("surface"),$("surface-caption"));
 let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,yaw=.55,pitch=.2,drag=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
 function controls(){
- const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];
+ const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();
  $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
  $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
  $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
@@ -23,7 +25,7 @@ function controls(){
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
 function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;$("result").replaceChildren();draw();}
-function clearCase(){selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
+function clearCase(){campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy)return;busy=true;const token=epoch;controls();
@@ -66,6 +68,7 @@ async function refresh(){
  try{
   const list=await client.list();if(run!==epoch)return;rows=list.cases||[];renderList();
   if(id){const next=await client.case(id);if(run!==epoch)return;record=next;
+   try{await campusAccess.select(id);}catch(e){if(run===epoch)campusAccess.clear();}if(run!==epoch)return;renderCampusAccess();
    if(next.workflow?.state==="ANATOMY_REVIEW_PENDING"){
     const [a,j]=await Promise.all([client.assets(id),client.jobs(id)]);if(run!==epoch)return;assets=a.assets||[];jobs=j.experiments||[];
    }else{assets=[];jobs=[];}
