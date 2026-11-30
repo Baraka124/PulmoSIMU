@@ -956,6 +956,20 @@ function install(ctx){
       candidates.push({action:item&&!item.disabled?item.id:null,
         distance:hit.distance,point:hit.point.clone(),x,y,role:panel.role});
     }
+    // EQ07: equipment participates in the same nearest-hit pointer router.
+    if(campusActive&&campus?.group.visible&&viewerValid&&!campusPending){
+      const zone=currentCampusZone();
+      for(const panel of campus.controls||[]){
+        if(panel.zone!==zone||!panel.object.visible)continue;
+        panel.object.updateWorldMatrix(true,false);
+        const hit=r.intersectObject(panel.object,false)[0];
+        if(!hit?.uv||!Number.isFinite(hit.distance)||hit.distance>3.5)continue;
+        const x=hit.uv.x,y=1-hit.uv.y;
+        const item=panel.actions.find(a=>x>=a.u&&x<=a.u+a.w&&y>=a.v&&y<=a.v+a.h);
+        const allowed=item&&global.PulmoReferenceCampus.equipmentAllowed(zone,item.id,{active:campusActive,tracking:viewerValid,pending:campusPending,mode});
+        candidates.push({action:allowed?'equipment:'+item.id:null,distance:hit.distance,point:hit.point.clone(),x,y,role:'campus-equipment'});
+      }
+    }
     // Research image sections are true interactable 3D surfaces. Their
     // first-hit depth blocks controller rays from grabbing lung triangles
     // behind a visible CT plane. A pane is never an instrument target.
@@ -1071,6 +1085,11 @@ function install(ctx){
   function activate(action){
     grabFeedback='MENU SELECTED / '+String(action||'').toUpperCase();
     if(active){for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.press(action,performance.now());}
+    if(typeof action==='string'&&action.startsWith('equipment:')){
+      const id=action.slice(10),zone=currentCampusZone();
+      if(!global.PulmoReferenceCampus.equipmentAllowed(zone,id,{active:campusActive,tracking:viewerValid,pending:campusPending,mode})){grabFeedback='EQUIPMENT ACTION UNAVAILABLE';paint();return;}
+      activate(id);return;
+    }
     if(action==='console-collapse'){worldMenu.visible=false;compactDock.visible=true;hoverPanels.fill(null);stopPanelEdit();positionPanels();paint();return;}
     if(action==='console-reading'){readingMode=!readingMode;panelPinned.delete(worldMenu);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
