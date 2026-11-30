@@ -2585,7 +2585,7 @@ function install(ctx){
       if(!active||!rBro.xr.isPresenting)return;
       health.startFrame(time);
       if(!headPose(frame)){
-        liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;campus?.updateIntervention?.(null);
+        liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;campus?.updateIntervention?.(null);campus?.updateHub?.(null);
         localRecording.suspend();resetControllerRecovery();handNeutral.fill(false);
         // Tracking loss: never continue the last object or instrument command.
         registrationEvidence=registrationObserver.step({tracked:false});contactEvidence=global.PulmoXRContactInterface.evaluate();hapticDryRun.stop('TRACKING_LOST');hapticEvidence=hapticLab.estimate();lastShaftAt=-Infinity;lastShaftSample=null;
@@ -2693,7 +2693,7 @@ function install(ctx){
       contactProxy=mode==='procedure'&&getMeshMode()==='reference'?upgrade.contactEstimate(shaftEvidence.minMarginMm,getScopeDiameterMm()):upgrade.contactEstimate(null,null);
       updateHapticLab(frame,time);observeRecording(frame,time);tickReview(time);
       procedureMetrics.observe({timeMs:time,procedure:mode==='procedure',reference:getMeshMode()==='reference',tracking:viewerValid,segmentId:scope.segId,t:scope.t,positionMm:scope.pos.toArray().map(v=>v*getMmPerSceneUnit()),shaftState:shaftEvidence.state});
-      if(time-lastPanelUpdate>440){lastPanelUpdate=time;paint();if(campusActive&&campus?.updateAnatomy){let q=null;if(mode==='anatomy'&&currentCampusZone()==='anatomy'){try{q=campusScience.morphometry(SEGS,pathCurves,getMmPerSceneUnit(),campusMorphIndex);}catch(e){q=null;}}campus.updateAnatomy(q);campus.updatePhysiology?.(mode==='anatomy'&&currentCampusZone()==='physiology'?campusScience.physiology(physicsSnapshot):null);campus.updateEngineering?.(mode==='anatomy'&&currentCampusZone()==='engineering'&&!campusScienceError?campusBench:null);}}
+      if(time-lastPanelUpdate>440){lastPanelUpdate=time;paint();if(campusActive&&campus?.updateAnatomy){let q=null;if(mode==='anatomy'&&currentCampusZone()==='anatomy'){try{q=campusScience.morphometry(SEGS,pathCurves,getMmPerSceneUnit(),campusMorphIndex);}catch(e){q=null;}}campus.updateAnatomy(q);campus.updatePhysiology?.(mode==='anatomy'&&currentCampusZone()==='physiology'?campusScience.physiology(physicsSnapshot):null);campus.updateEngineering?.(mode==='anatomy'&&currentCampusZone()==='engineering'&&!campusScienceError?campusBench:null);campus.updateHub?.({active:campusActive,tracking:viewerValid,zone:currentCampusZone(),transfers:campusTransfers});}}
       let monitorCpuMs=0;
       const beforeVideoState=monitorStatus;
       if(mode==='procedure'){
@@ -2777,7 +2777,7 @@ function install(ctx){
     active=false;launchDock.hidden=false;rBro.setAnimationLoop(null);rBro.xr.setReferenceSpace?.(null);workspaceRelayout=false;travelMode=false;resetTravelGates();handGrasped.fill(false);scope.velocity=0;
     camScope.fov=originalScopeFov;camScope.updateProjectionMatrix();
     if(ctSpatial){ctSpatial.dispose();ctSpatial=null;}
-    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);campus.updateIntervention?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
+    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);campus.updateIntervention?.(null);campus.updateHub?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
     mGrp.visible=originalModelVisibility;
     if(guidePlane)guidePlane.visible=false;
     // Restore the exact pre-session desktop scene and renderer blend state.
