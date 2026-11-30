@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client);
 let immersiveViewer=null,immersiveEvidence=null;
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
-function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
+function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.kind==="numerical"){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&evidence.required.every(a=>q.assets.some(b=>b.asset_id===a.asset_id&&b.sha256===a.sha256&&b.name===a.name&&b.group===a.group));}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
 
 function renderCampusAccess(){const q=campusAccess.snapshot();$("campus-case-status").textContent=q?"Scientific campus: authorized case metadata · "+q.assets.length+" listed artifacts · immersive anatomy available for compatible surfaces.":"Scientific campus: no authorized case selected.";}
 const surface=PulmoHostedSurface.create($("surface"),$("surface-caption"));
@@ -129,7 +129,23 @@ async function inspect(asset,data,run=epoch){
   cv.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(drag.moved){yaw+=dx*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.01));drag.x=e.clientX;drag.y=e.clientY;paint();}});
   cv.addEventListener("pointerup",e=>{if(drag&&!drag.moved){const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*cv.width/b.width,y=(e.clientY-b.top)*cv.height/b.height;let best=100;picked=null;for(const q of projected){const d=(q[0]-x)**2+(q[1]-y)**2;if(d<=best){best=d;picked=q[3];}}if(picked===null)detail.textContent="No sample selected.";paint();}drag=null;});
   for(const event of ["pointercancel","lostpointercapture"])cv.addEventListener(event,()=>drag=null);
-  const plus=el("button","Zoom +"),minus=el("button","Zoom −"),reset=el("button","Reset");plus.onclick=()=>{zoom=Math.min(4,zoom*1.2);paint();};minus.onclick=()=>{zoom=Math.max(.25,zoom/1.2);paint();};reset.onclick=()=>{zoom=1;yaw=.55;pitch=.25;paint();};host.append(sel,plus,minus,reset,frameLabel,cv,legend,detail);paint();return;
+  const plus=el("button","Zoom +"),minus=el("button","Zoom −"),reset=el("button","Reset");plus.onclick=()=>{zoom=Math.min(4,zoom*1.2);paint();};minus.onclick=()=>{zoom=Math.max(.25,zoom/1.2);paint();};reset.onclick=()=>{zoom=1;yaw=.55;pitch=.25;paint();};const launch=el("button","Open immersive numerical samples");launch.type="button";launch.addEventListener("click",()=>action(async token=>{
+   if(refreshing||run!==epoch||!client.valid()||!selected)throw Error("Refresh the authorized numerical case first");
+   const id=selected,index=Number(sel.value),q=campusAccess.snapshot();if(q?.caseId!==id)throw Error("Authorized case required");
+   const group=validated.experimentId,inv=q.assets,unique=(g,n)=>{const a=inv.filter(x=>x.group===g&&x.name===n);if(a.length!==1)throw Error("Unique provenance artifact required");return a[0];};
+   const fieldAsset=unique(group,"field-review.json"),pubAsset=unique(group,"publication.json"),solverAsset=unique(group,data.source_asset),receiptAsset=unique("anatomy","anatomy-receipt.json");
+   const parents=inv.filter(a=>a.sha256===validated.parentSha256&&a.name===(["fluid_fem","transient_fem"].includes(validated.mode)?"domain/domain.json":"coupled-preparation.json"));
+   if(parents.length!==1||fieldAsset.sha256!==validated.fieldAssetSha256||pubAsset.sha256!==validated.publicationSha256||solverAsset.sha256!==validated.solverAssetSha256||receiptAsset.sha256!==validated.anatomyReceiptSha256)throw Error("Experiment changed; inspect it again");
+   if(fieldAsset.bytes>16*1024*1024||pubAsset.bytes>1048576)throw Error("Numerical viewer payload budget exceeded");
+   const required=[fieldAsset,pubAsset,solverAsset,receiptAsset,parents[0]],evidence=Object.freeze({kind:"numerical",caseId:id,required:Object.freeze(required)});
+   closeImmersive();$("immersive-pane").hidden=false;immersiveEvidence=evidence;
+   const viewer=PulmoHostedAnatomyViewer.open({fieldOnly:true,container:$("immersive-frame-host"),active:()=>token===epoch&&immersiveEvidence===evidence&&immersiveValid(evidence),status:t=>{$("immersive-status").textContent=t;},load:async()=>{
+     const [fieldBytes,publicationBytes]=await Promise.all([client.asset(id,fieldAsset),client.asset(id,pubAsset)]);
+     if(token!==epoch||immersiveEvidence!==evidence||!immersiveValid(evidence))throw Error("Case access ended");
+     return {fieldBytes,publicationBytes,asset:fieldAsset,inventory:required,index,evidence};
+   }});
+   immersiveViewer=viewer;try{await viewer.promise;}catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
+  }));host.append(sel,plus,minus,reset,launch,frameLabel,cv,legend,detail);paint();return;
  }
  if(data.schema==="pulmo.hosted-fsi-sensitivity/1"){
   const rows=data.runs;if(!Array.isArray(rows)||rows.length!==3)throw Error("Invalid sensitivity study");
