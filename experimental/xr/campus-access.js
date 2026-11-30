@@ -46,13 +46,16 @@ function create(client){
   const q=snapshot(),run=generation;
   if(!q||q.caseId!==id)throw Error("Authorized case required");
   const unique=name=>{const a=q.assets.filter(x=>x.group==="anatomy"&&x.name===name);if(a.length!==1)throw Error("Unique reconstruction artifact required: "+name);return a[0];};
-  const meta=unique("airway-surface/reconstruction.json"),mask=unique("airway-mask/mask.raw");
-  if(meta.bytes>1048576)throw Error("Manifest budget exceeded");
+  const meta=unique("airway-surface/reconstruction.json"),receipt=unique("anatomy-receipt.json");
+  if(meta.bytes>1048576||receipt.bytes>1048576)throw Error("Manifest budget exceeded");
   const payload=await loadAnatomy(id);
   try{
-   const metadataBytes=await client.asset(id,meta);
+   const [metadataBytes,receiptBytes]=await Promise.all([client.asset(id,meta),client.asset(id,receipt)]);
    if(run!==generation||!client.valid()||current!==q||metadataBytes.byteLength!==meta.bytes)throw Error("Case selection expired");
    const manifest=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(metadataBytes));
+   const packageReceipt=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(receiptBytes));
+   const mask=packageReceipt.assets?.["airway-mask/mask.raw"], listed=packageReceipt.assets?.["airway-surface/reconstruction.json"],surface=packageReceipt.assets?.["airway-surface/airway.glb"];
+   if(packageReceipt.schema!=="pulmo.hosted-anatomy/1"||packageReceipt.request?.normalized_sha256!==q.sourceSha256||listed?.sha256!==meta.sha256||surface?.sha256!==payload.evidence.assetSha256||!hash.test(mask?.sha256))throw Error("Anatomy receipt mismatch");
    const frame=root.PulmoHostedSpatialFrame.assessReconstruction(payload.evidence,manifest,mask.sha256);
    return {...payload,metadataBytes,metadataSha256:meta.sha256,maskSha256:mask.sha256,frame};
   }catch(e){if(run===generation)lease=null;throw e;}
