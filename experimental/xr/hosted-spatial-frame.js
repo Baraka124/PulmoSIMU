@@ -30,6 +30,16 @@ function assess(evidence,meta){
  const freeze=m=>Object.freeze(m.map(r=>Object.freeze(r)));
  return Object.freeze({sourceSha256:evidence.normalizedSourceSha256,meshSha256:evidence.assetSha256,modelFromRAS:freeze(a),rasFromModel:freeze(b),declaredFrameConsistent:true,sourceGeometryRegistrationVerified:false,fieldOverlayAllowed:false,clinicalValidated:false});
 }
-root.PulmoHostedSpatialFrame=Object.freeze({assess,point,inverse});
+function assessReconstruction(evidence,meta,maskHash){
+ if(meta?.validation!=="UNREVIEWED_SOURCE_MASK_SURFACE"||!hash(maskHash)||meta.mask_sha256!==maskHash||!Array.isArray(meta.source_shape_vox)||meta.source_shape_vox.length!==3||!meta.source_shape_vox.every(x=>Number.isSafeInteger(x)&&x>=2)||!Array.isArray(meta.spacing_mm)||meta.spacing_mm.length!==3||!meta.spacing_mm.every(x=>Number.isFinite(x)&&x>0))throw Error("Invalid source reconstruction manifest");
+ const v=affine(meta.sform_RAS_mm),iv=inverse(v),a=affine(meta.model_from_ras_mm);
+ const expected=[[.001,0,0],[0,0,.001],[0,-.001,0]];
+ if(a.slice(0,3).some((r,i)=>r.slice(0,3).some((x,j)=>Math.abs(x-expected[i][j])>1e-12)))throw Error("Unexpected hosted producer axes");
+ for(let j=0;j<3;j++)if(Math.abs(Math.hypot(v[0][j],v[1][j],v[2][j])-meta.spacing_mm[j])>1e-4)throw Error("Voxel spacing mismatch");
+ const q=assess(evidence,{schema:"pulmo.hosted-spatial-frame/1",source_sha256:meta.source_sha256,mesh_sha256:meta.mesh_sha256,ras_units:"mm",model_units:"m",model_from_ras_mm:a});
+ const freeze=m=>Object.freeze(m.map(r=>Object.freeze(r)));
+ return Object.freeze({...q,maskSha256:maskHash,voxelToRAS:freeze(v),rasToVoxel:freeze(iv),sourceShape:Object.freeze(meta.source_shape_vox.slice())});
+}
+root.PulmoHostedSpatialFrame=Object.freeze({assess,assessReconstruction,point,inverse});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedSpatialFrame;
 })(globalThis);
