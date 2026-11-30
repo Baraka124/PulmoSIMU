@@ -177,9 +177,10 @@ $("retry-anatomy").addEventListener("click",()=>{if(!window.confirm("Retry the f
 $("show-surface").addEventListener("click",()=>action(async run=>{
  const a=assets.find(a=>a.name==="airway-surface/airway.glb"&&a.group==="anatomy");if(!a)throw Error("Verified surface unavailable");
  status("Loading verified anatomical surface…");
- const bytes=await client.asset(selected,a);if(run!==epoch)return;
+ const loaded=await campusAccess.loadAnatomy(selected);if(run!==epoch)return;
+ const bytes=loaded.bytes;
  $("surface-pane").hidden=false;$("graph-pane").hidden=true;
- try{const m=surface.load(bytes);$("result").replaceChildren(el("p","Source-derived airway surface · "+m.vertices.toLocaleString()+" vertices · "+m.triangles.toLocaleString()+" triangles"));status("Drag to orbit; scroll or use zoom controls.");}
+ try{const m=surface.load(bytes);$("result").replaceChildren(el("p","Source-derived airway surface · "+m.vertices.toLocaleString()+" vertices · "+m.triangles.toLocaleString()+" triangles"));$( "result").append(el("p","Case-linked artifact verified · SHA-256 "+loaded.evidence.assetSha256+" · spatial registration not verified · research review pending"));status("Drag to orbit; scroll or use zoom controls.");}
  catch(e){$("surface-pane").hidden=true;$("graph-pane").hidden=false;throw e;}
 }));
 $("surface-home").addEventListener("click",surface.home);
