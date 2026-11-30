@@ -507,7 +507,7 @@ function install(ctx){
     const objects=surfaceTarget();
     for(const root of objects){
       root.traverse(obj=>{
-        if(!obj.isMesh||!obj.geometry)return;
+        if(!(obj.isMesh||obj.isPoints)||!obj.geometry)return;
         if(!obj.geometry.boundingBox)obj.geometry.computeBoundingBox();
         if(!obj.geometry.boundingBox)return;
         obj.updateMatrixWorld(true);
