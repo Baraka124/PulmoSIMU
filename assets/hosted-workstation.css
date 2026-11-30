@@ -9,3 +9,6 @@
 .metric-grid{grid-template-columns:minmax(120px,1fr) minmax(0,1.4fr);padding:10px;background:#171b20;border:1px solid var(--line)}.metric-grid dd{font-variant-numeric:tabular-nums}.results{max-height:420px}#export-evidence,#retry-anatomy{margin-top:6px;display:block}
 
 .field-chart{display:block;width:100%;height:auto;touch-action:none;background:#10161c;margin:8px 0}.results select{max-width:100%}
+
+/* INT03D: bounded embedded original XR workspace. */
+#immersive-pane{flex:none;min-width:0;margin:0 0 12px;border:1px solid var(--line);background:#121417;padding:10px}#immersive-pane .pane-head{height:auto;min-height:36px;margin-bottom:8px}#immersive-status{font-size:11px;color:var(--muted);margin:8px 0}.hosted-anatomy-frame{display:block;width:100%;height:clamp(420px,68vh,880px);border:0;background:#101418}.view-tools{flex-wrap:wrap}#campus-case-status{font-size:11px;color:var(--muted)}
