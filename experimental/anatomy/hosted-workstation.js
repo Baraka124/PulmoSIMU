@@ -61,7 +61,7 @@ function render(){
  if(wf?.normalized)for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
  $("assets").replaceChildren();
  for(const a of assets){const r=el("div",undefined,"asset-row"),label=el("span",a.name);label.title=a.sha256;r.append(label);
-  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name.endsWith("/region.json")||a.name==="interface.json"||a.name.endsWith("/node-index.json")||a.name==="coupled-preparation.json"||a.name==="field-review.json"||a.name==="sensitivity.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;inspect(a,data);}));r.append(b);}
+  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name.endsWith("/region.json")||a.name==="interface.json"||a.name.endsWith("/node-index.json")||a.name==="coupled-preparation.json"||a.name==="field-review.json"||a.name==="sensitivity.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;await inspect(a,data,run);}));r.append(b);}
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);$("assets").append(r);
  }
  $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job");
@@ -87,12 +87,17 @@ function scientificSummary(host,title,rows){
  for(const [name,value,unit] of rows){if(value===undefined||value===null)continue;let s=typeof value==="number"?Number.isInteger(value)?String(value):value.toPrecision(5):String(value);dl.append(el("dt",name),el("dd",s+(unit?" "+unit:"")));}
  host.append(dl);
 }
-function inspect(asset,data){
+async function inspect(asset,data,run=epoch){
  const host=$("result");host.replaceChildren();
  if(data.schema==="pulmo.hosted-field-review/1"){
-  const validated=PulmoHostedFields.validate(data,asset,assets);
+  const initial=PulmoHostedFields.validate(data,asset,assets);
+  const pubs=assets.filter(a=>a.group===asset.group&&a.name==="publication.json");
+  if(pubs.length!==1||pubs[0].bytes>1048576)throw Error("Verified experiment publication unavailable; refresh after backend update");
+  const publication=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(selected,pubs[0])));
+  if(run!==epoch||!client.valid())return;
+  const validated=PulmoHostedFields.lineage(initial,publication,assets);
   data={...data,fields:validated.fields};
-  host.append(el("p","Verified numerical sample structure · experiment "+validated.experimentId.slice(0,12)+" · independent overlay registration pending"));
+  host.append(el("p","Verified experiment lineage and numerical samples · experiment "+validated.experimentId.slice(0,12)+" · independent overlay registration pending"));
   const source=assets.find(a=>a.group===asset.group&&a.name===data.source_asset&&a.sha256===data.source_sha256);
   if(!source||data.coordinate_units!=="mm"||!Array.isArray(data.fields)||data.fields.length<1||data.fields.length>4)throw Error("Field source identity mismatch");
   const sel=el("select"),cv=el("canvas"),legend=el("p");cv.width=900;cv.height=480;cv.className="trace-chart";cv.style;cv.setAttribute("aria-label","Numerical scalar samples, drag to orbit");cv.className="field-chart";
