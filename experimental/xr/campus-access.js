@@ -5,8 +5,8 @@
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const hash=/^[0-9a-f]{64}$/;
 function create(client){
- let generation=0,current=null;
- function clear(){generation++;current=null;}
+ let generation=0,current=null,lease=null;
+ function clear(){generation++;current=null;lease=null;}
  function snapshot(){if(!client.valid()){clear();return null;}return current;}
  async function select(id){
   clear();const run=generation;
@@ -37,9 +37,12 @@ function create(client){
   const bytes=await client.asset(id,a);
   if(run!==generation||!client.valid()||current!==q)throw Error("Case selection expired");
   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==a.bytes)throw Error("Surface bytes mismatch");
-  return {bytes,evidence:Object.freeze({caseId:id,normalizedSourceSha256:q.sourceSha256,assetSha256:a.sha256,assetId:a.asset_id,artifactBytesVerified:true,sourceGeometryRegistrationVerified:false,clinicalValidated:false,CTLinkedBronchoscopyAllowed:false})};
+  const evidence=Object.freeze({caseId:id,normalizedSourceSha256:q.sourceSha256,assetSha256:a.sha256,assetId:a.asset_id,artifactBytesVerified:true,sourceGeometryRegistrationVerified:false,clinicalValidated:false,CTLinkedBronchoscopyAllowed:false});
+  lease=evidence;return {bytes,evidence};
  }
- return Object.freeze({select,snapshot,clear,loadAnatomy});
+ function anatomyEvidence(){const q=snapshot();return q&&lease&&q.caseId===lease.caseId&&q.sourceSha256===lease.normalizedSourceSha256&&q.assets.some(a=>a.asset_id===lease.assetId&&a.sha256===lease.assetSha256&&a.group==="anatomy"&&a.name==="airway-surface/airway.glb")?lease:null;}
+ function revokeAnatomy(){lease=null;}
+ return Object.freeze({select,snapshot,clear,loadAnatomy,anatomyEvidence,revokeAnatomy});
 }
 root.PulmoCampusAccess=Object.freeze({create});
 if(typeof module!=="undefined")module.exports=root.PulmoCampusAccess;
