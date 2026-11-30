@@ -1,0 +1,6 @@
+const test=require("node:test"),assert=require("node:assert/strict"),F=require("../../experimental/xr/hosted-spatial-frame.js");
+const source="a".repeat(64),mesh="b".repeat(64),e={artifactBytesVerified:true,normalizedSourceSha256:source,assetSha256:mesh};
+const meta={schema:"pulmo.hosted-spatial-frame/1",source_sha256:source,mesh_sha256:mesh,ras_units:"mm",model_units:"m",model_from_ras_mm:[[.001,0,0,.1],[0,0,.001,.2],[0,-.001,0,.3],[0,0,0,1]]};
+test("metric frame roundtrip and immutable declaration",()=>{const q=F.assess(e,meta),p=[12,-45,60],back=F.point(q.rasFromModel,F.point(q.modelFromRAS,p));assert.ok(back.every((x,i)=>Math.abs(x-p[i])<1e-8));assert.ok(Object.isFrozen(q.modelFromRAS[0]));assert.equal(q.fieldOverlayAllowed,false);assert.equal(q.sourceGeometryRegistrationVerified,false);});
+test("reject missing producer metadata and mismatched identities",()=>{assert.throws(()=>F.assess(e,null));assert.throws(()=>F.assess(e,{...meta,mesh_sha256:source}));assert.throws(()=>F.assess({...e,artifactBytesVerified:false},meta));assert.throws(()=>F.assess(e,{...meta,ras_units:"m"}));});
+test("reject singular, reflected and sheared model frames",()=>{for(const r of [[0,0,0,0],[-.001,0,0,0],[.001,.0004,0,0]]){const m=meta.model_from_ras_mm.map(x=>x.slice());m[0]=r;assert.throws(()=>F.assess(e,{...meta,model_from_ras_mm:m}));}});
