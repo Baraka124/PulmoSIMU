@@ -38,6 +38,12 @@ function engineeringRows(q){
  if(!q||q.source!=="MANUFACTURED_BENCHMARK"||q.clinicalValidated!==false||q.hardwareCommand!==false||!Object.hasOwn(names,q.kind)||!Array.isArray(q.rows)||q.rows.length!==3||!q.rows.every(r=>Array.isArray(r)&&r.length===2&&r.every(v=>typeof v==="string")))return ["MECHANICAL BENCHMARKS","Select a benchmark in the room console","No measured device properties"];
  return [names[q.kind],...q.rows.map(([k,v])=>k+"  "+v),"Manufactured mathematical fixture"];
 }
+// EQ05: only a fresh, successfully restored endoscopy render may be displayed.
+function interventionState(q){
+ const enabled=Boolean(q&&q.active===true&&q.zone==="intervention"&&q.mode==="procedure"&&q.tracking===true);
+ const live=enabled&&q.fresh===true&&q.status==="live"&&Number.isInteger(q.frames)&&q.frames>0;
+ return {live,status:!enabled?"PROCEDURE INACTIVE":live?"LIVE REFERENCE ENDOSCOPY":q.status==="unavailable"?"VIDEO UNAVAILABLE":"AWAITING FRESH FRAME",patient:enabled&&q.patient===true?"REFERENCE PATIENT ACTIVE":"REFERENCE PATIENT NOT ACTIVE",shaft:enabled&&typeof q.shaft==="string"?q.shaft:"UNAVAILABLE"};
+}
 function create(T,parent){
  const G=root.PulmoLaboratoryLayout.make(registry),group=new T.Group();group.name="Shared reference campus";group.visible=false;parent.add(group);
  const mat=c=>new T.MeshStandardMaterial({color:c,roughness:.85}),wall=mat(0xb5bec3),floor=mat(0x7b858a),ceiling=mat(0xa4adb1),bench=mat(0x46545c),top=mat(0x929fa6),trim=mat(0x465e6b),light=new T.MeshBasicMaterial({color:0xe7edf0});
@@ -48,7 +54,10 @@ function create(T,parent){
  for(const s of registry.spaces){const {x,z}=s.bounds,cx=(x[0]+x[1])/2,cz=(z[0]+z[1])/2,w=x[1]-x[0],d=z[1]-z[0];box(floor,cx,-.05,cz,w,.1,d);box(ceiling,cx,registry.ceilingM+.04,cz,w,.08,d);box(light,cx,registry.ceilingM-.03,cz,w*.6,.035,.15);if(s.portal){const p=s.portal.center;sign(s.name,p[0],2.47,p[2]+(p[2]<0?.09:-.09),p[2]<0?0:Math.PI);}}
  for(const b of G.furniture){box(bench,b.x,.4,b.z,b.w,.8,b.d);box(top,b.x,.84,b.z,b.w,.06,b.d);const s=registry.spaces.find(s=>s.id===b.zone);sign(s.name,b.x,1.65,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.32);sign(s.id==="intervention"?"REFERENCE BRONCHOSCOPY":s.id==="anatomy"?"REFERENCE ANATOMY":s.id==="physiology"?"REFERENCE PHYSIOLOGY TOOLS":"REFERENCE INSTRUMENT TOOLS",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23);}
  sign("PulmoSIMU  /  Scientific hub",0,2.35,-1.35,0,3.2,.32);
- const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[];
+ const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[],intScreens=[];
+ let intKey=null;
+ function updateIntervention(q,material){const state=interventionState(q),key=JSON.stringify(state);for(const {video,g,tex} of intScreens){video.visible=state.live&&Boolean(material);if(video.visible)video.material=material;if(key===intKey)continue;g.fillStyle='#101b23';g.fillRect(0,0,640,360);g.fillStyle='#91c8e3';g.font='600 28px system-ui';g.fillText(state.status,20,48,600);g.fillStyle='#e8eff4';g.font='24px system-ui';g.fillText(state.patient,20,125,600);g.fillText('Shaft: '+state.shaft,20,180,600);g.fillStyle='#8fa7b6';g.font='18px system-ui';g.fillText('REFERENCE / TRACHEAL ENTRY ONLY',20,338);tex.needsUpdate=true;}intKey=key;}
+
  let engKey=null;
  function updateEngineering(q){const rows=engineeringRows(q),key=JSON.stringify(rows);if(key===engKey)return;engKey=key;engScreens.forEach(({g,tex})=>{g.fillStyle='#101b23';g.fillRect(0,0,640,360);g.fillStyle='#91c8e3';g.font='600 30px system-ui';g.fillText(rows[0],20,42,600);g.fillStyle='#e8eff4';g.font='24px system-ui';rows.slice(1).forEach((v,j)=>g.fillText(v,20,94+j*48,600));g.fillStyle='#8fa7b6';g.font='18px system-ui';g.fillText('REFERENCE / NO HARDWARE OUTPUT',20,338);tex.needsUpdate=true;});}
 
@@ -61,6 +70,16 @@ function create(T,parent){
  for(const e of equipment){
   box(trim,e.x,e.y+.035,e.z,e.width,.07,e.depth);
   sign(e.id+" / "+e.label,e.x,e.y+.19,e.z+(e.z<0?.29:-.29),e.facing,e.width,.20);
+  if(e.zone==="intervention"){
+   const x=e.x,z=e.z,y=e.y;
+   // Fixed bench terminal, separate from the existing movable procedure tower.
+   box(bench,x,y+.18,z+.07,.40,.22,.32);
+   box(bench,x,y+.58,z+.07,1.48,.91,.10);
+   const c=document.createElement("canvas");c.width=640;c.height=360;const g=c.getContext("2d"),tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;
+   const status=new T.Mesh(new T.PlaneGeometry(1.36,.765),new T.MeshBasicMaterial({map:tex}));status.position.set(x,y+.58,z+.014);status.rotation.y=Math.PI;group.add(status);
+   const video=new T.Mesh(new T.PlaneGeometry(1.36,.765),new T.MeshBasicMaterial({color:0x101b23}));video.position.set(x,y+.58,z+.009);video.rotation.y=Math.PI;video.visible=false;group.add(video);
+   intScreens.push({video,g,tex});updateIntervention(null);
+  }
   if(e.zone==="engineering"){
    // Authored apparatus shell, not a measured test rig or animated solver geometry.
    const x=e.x,z=e.z,y=e.y;
@@ -77,10 +96,10 @@ function create(T,parent){
   if(e.zone==="anatomy"||e.zone==="physiology"){for(const dx of [-.40,.40]){box(bench,e.x+dx,e.y+.16,e.z-.07,.28,.18,.25);box(bench,e.x+dx,e.y+.46,e.z-.07,.76,.46,.08);const c=document.createElement("canvas");c.width=640;c.height=360;const g=c.getContext("2d"),tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const screen=new T.Mesh(new T.PlaneGeometry(.72,.405),new T.MeshBasicMaterial({map:tex}));screen.position.set(e.x+dx,e.y+.46,e.z-.022);group.add(screen);(e.zone==='anatomy'?anatomyScreens:physScreens).push({c,g,tex});}if(e.zone==='anatomy')updateAnatomy(null);else updatePhysiology(null);}
  }
  const dummy=new T.Object3D();for(const [m,records] of batches){const mesh=new T.InstancedMesh(unit,m,records.length);records.forEach(([x,y,z,w,h,d],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});group.add(mesh);}
- return {group,G,registry,equipment,updateAnatomy,updatePhysiology,updateEngineering};
+ return {group,G,registry,equipment,updateAnatomy,updatePhysiology,updateEngineering,updateIntervention};
 }
 function transfer(G,start,id){const target=registry.navigation.nodes.find(n=>n.id===id);if(!target||!["hub","anatomy","physiology","intervention","engineering"].includes(id)||!G.valid(start))return null;const p=[target.position[0],start[1],target.position[2]];return G.valid(p)?p:null;}
 function motion(G,start,forward,right,command){if(!G.valid(start))return null;if(command==="turn-left"||command==="turn-right")return {target:start.slice(),yaw:(command==="turn-left"?1:-1)*Math.PI/6};const axis=command==="forward"?forward:command==="back"?forward.map(x=>-x):command==="right"?right:command==="left"?right.map(x=>-x):null;if(!axis)return null;const p=G.step(start,axis[0]*.35,axis[2]*.35);return Math.hypot(p[0]-start[0],p[2]-start[2])>1e-6?{target:p,yaw:0}:null;}
 function procedureAllowed(G,p){return G.valid(p)&&G.zone(p)==="intervention";}
-root.PulmoReferenceCampus={registry,create,transfer,motion,procedureAllowed,equipmentPlan,anatomyRows,physiologyHistory,engineeringRows};if(typeof module!=="undefined")module.exports=root.PulmoReferenceCampus;
+root.PulmoReferenceCampus={registry,create,transfer,motion,procedureAllowed,equipmentPlan,anatomyRows,physiologyHistory,engineeringRows,interventionState};if(typeof module!=="undefined")module.exports=root.PulmoReferenceCampus;
 })(globalThis);
