@@ -24,6 +24,14 @@ function anatomyRows(q){
  if(!q||q.source!=="SYNTHETIC_REFERENCE"||q.clinicalValidated!==false||![q.lengthMm,q.proximalDiameterMm,q.distalDiameterMm,q.generation,q.children].every(Number.isFinite))return [["REFERENCE ANATOMY","Measurements unavailable"],["IMAGE REVIEW","No authenticated CT loaded"]];
  return [[String(q.name),"Generation "+q.generation,"Centreline  "+q.lengthMm.toFixed(2)+" mm","Proximal  "+q.proximalDiameterMm.toFixed(2)+" mm","Distal  "+q.distalDiameterMm.toFixed(2)+" mm"],["SOURCE GEOMETRY","Child branches  "+q.children,"Authored reference scale","No authenticated CT loaded"]];
 }
+// EQ03: sampled solver history, never generated waveform data.
+function physiologyHistory(previous,q,limit=120){
+ if(!q||q.source!=="ASSUMED_R3_LINEAR_RC"||q.clinicalValidated!==false||![q.timeS,q.pressurePa,q.flowLs,q.volumeMl,q.residualLs].every(Number.isFinite)||q.timeS<0)return [];
+ const sample={timeS:q.timeS,pressurePa:q.pressurePa,flowLs:q.flowLs,volumeMl:q.volumeMl,residualLs:q.residualLs};
+ const last=previous[previous.length-1];
+ const base=last&&sample.timeS<last.timeS?[]:last&&sample.timeS===last.timeS?previous.slice(0,-1):previous;
+ return [...base,sample].slice(-limit);
+}
 function create(T,parent){
  const G=root.PulmoLaboratoryLayout.make(registry),group=new T.Group();group.name="Shared reference campus";group.visible=false;parent.add(group);
  const mat=c=>new T.MeshStandardMaterial({color:c,roughness:.85}),wall=mat(0xb5bec3),floor=mat(0x7b858a),ceiling=mat(0xa4adb1),bench=mat(0x46545c),top=mat(0x929fa6),trim=mat(0x465e6b),light=new T.MeshBasicMaterial({color:0xe7edf0});
@@ -34,20 +42,23 @@ function create(T,parent){
  for(const s of registry.spaces){const {x,z}=s.bounds,cx=(x[0]+x[1])/2,cz=(z[0]+z[1])/2,w=x[1]-x[0],d=z[1]-z[0];box(floor,cx,-.05,cz,w,.1,d);box(ceiling,cx,registry.ceilingM+.04,cz,w,.08,d);box(light,cx,registry.ceilingM-.03,cz,w*.6,.035,.15);if(s.portal){const p=s.portal.center;sign(s.name,p[0],2.47,p[2]+(p[2]<0?.09:-.09),p[2]<0?0:Math.PI);}}
  for(const b of G.furniture){box(bench,b.x,.4,b.z,b.w,.8,b.d);box(top,b.x,.84,b.z,b.w,.06,b.d);const s=registry.spaces.find(s=>s.id===b.zone);sign(s.name,b.x,1.65,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.32);sign(s.id==="intervention"?"REFERENCE BRONCHOSCOPY":s.id==="anatomy"?"REFERENCE ANATOMY":s.id==="physiology"?"REFERENCE PHYSIOLOGY TOOLS":"REFERENCE INSTRUMENT TOOLS",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23);}
  sign("PulmoSIMU  /  Scientific hub",0,2.35,-1.35,0,3.2,.32);
- const equipment=equipmentPlan(G),anatomyScreens=[];
+ const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[];
+ let physHistory=[],physKey=null;
+ function updatePhysiology(q){physHistory=physiologyHistory(physHistory,q);const key=JSON.stringify(physHistory);if(key===physKey)return;physKey=key;const last=physHistory.at(-1);physScreens.forEach(({c,g,tex},i)=>{g.fillStyle='#101b23';g.fillRect(0,0,640,360);g.fillStyle='#91c8e3';g.font='600 28px system-ui';g.fillText(i===0?'R3 / LINEAR RC NETWORK':'SAMPLED SOLVER HISTORY',20,38);g.font='22px system-ui';g.fillStyle='#e8eff4';if(!last){g.fillText('Solver output unavailable',20,100);}else if(i===0){['Time  '+last.timeS.toFixed(2)+' s','Pressure  '+last.pressurePa.toFixed(2)+' Pa','Flow  '+last.flowLs.toFixed(3)+' L/s','Net volume  '+last.volumeMl.toFixed(2)+' mL','Residual  '+last.residualLs.toExponential(2)+' L/s'].forEach((v,j)=>g.fillText(v,20,85+j*43,600));}else{const fields=[['pressurePa','Pressure (Pa)','#91c8e3'],['flowLs','Flow (L/s)','#e4bd82'],['volumeMl','Net volume (mL)','#c3c9ee']];fields.forEach(([field,label,color],j)=>{const y=66+j*83,vals=physHistory.map(p=>p[field]),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1,t0=physHistory[0].timeS,dt=last.timeS-t0||1;g.fillStyle=color;g.font='17px system-ui';g.fillText(label+'  '+lo.toPrecision(3)+' / '+hi.toPrecision(3),20,y);g.strokeStyle=color;g.beginPath();physHistory.forEach((p,k)=>{const x=20+590*(p.timeS-t0)/dt,py=y+62-45*(p[field]-lo)/span;k?g.lineTo(x,py):g.moveTo(x,py);if(physHistory.length===1)g.lineTo(x+2,py);});g.stroke();});}g.fillStyle='#8fa7b6';g.font='17px system-ui';g.fillText('REFERENCE / NOT CFD / NOT PATIENT DATA',20,342);tex.needsUpdate=true;});}
+
  let anatomyKey=null;
  function updateAnatomy(q){const rows=anatomyRows(q),key=JSON.stringify(rows);if(key===anatomyKey)return;anatomyKey=key;anatomyScreens.forEach(({c,g,tex},i)=>{g.fillStyle='#101b23';g.fillRect(0,0,c.width,c.height);g.fillStyle='#91c8e3';g.font='600 32px system-ui';g.fillText(rows[i][0],24,48,592);g.fillStyle='#e8eff4';g.font='26px system-ui';rows[i].slice(1).forEach((v,j)=>g.fillText(v,24,100+j*45,592));g.fillStyle='#8fa7b6';g.font='20px system-ui';g.fillText('REFERENCE / NOT PATIENT DATA',24,326);tex.needsUpdate=true;});}
 
  for(const e of equipment){
   box(trim,e.x,e.y+.035,e.z,e.width,.07,e.depth);
   sign(e.id+" / "+e.label,e.x,e.y+.19,e.z+(e.z<0?.29:-.29),e.facing,e.width,.20);
-  if(e.zone==="anatomy"){for(const dx of [-.40,.40]){box(bench,e.x+dx,e.y+.16,e.z-.07,.28,.18,.25);box(bench,e.x+dx,e.y+.46,e.z-.07,.76,.46,.08);const c=document.createElement("canvas");c.width=640;c.height=360;const g=c.getContext("2d"),tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const screen=new T.Mesh(new T.PlaneGeometry(.72,.405),new T.MeshBasicMaterial({map:tex}));screen.position.set(e.x+dx,e.y+.46,e.z-.022);group.add(screen);anatomyScreens.push({c,g,tex});}updateAnatomy(null);}
+  if(e.zone==="anatomy"||e.zone==="physiology"){for(const dx of [-.40,.40]){box(bench,e.x+dx,e.y+.16,e.z-.07,.28,.18,.25);box(bench,e.x+dx,e.y+.46,e.z-.07,.76,.46,.08);const c=document.createElement("canvas");c.width=640;c.height=360;const g=c.getContext("2d"),tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const screen=new T.Mesh(new T.PlaneGeometry(.72,.405),new T.MeshBasicMaterial({map:tex}));screen.position.set(e.x+dx,e.y+.46,e.z-.022);group.add(screen);(e.zone==='anatomy'?anatomyScreens:physScreens).push({c,g,tex});}if(e.zone==='anatomy')updateAnatomy(null);else updatePhysiology(null);}
  }
  const dummy=new T.Object3D();for(const [m,records] of batches){const mesh=new T.InstancedMesh(unit,m,records.length);records.forEach(([x,y,z,w,h,d],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});group.add(mesh);}
- return {group,G,registry,equipment,updateAnatomy};
+ return {group,G,registry,equipment,updateAnatomy,updatePhysiology};
 }
 function transfer(G,start,id){const target=registry.navigation.nodes.find(n=>n.id===id);if(!target||!["hub","anatomy","physiology","intervention","engineering"].includes(id)||!G.valid(start))return null;const p=[target.position[0],start[1],target.position[2]];return G.valid(p)?p:null;}
 function motion(G,start,forward,right,command){if(!G.valid(start))return null;if(command==="turn-left"||command==="turn-right")return {target:start.slice(),yaw:(command==="turn-left"?1:-1)*Math.PI/6};const axis=command==="forward"?forward:command==="back"?forward.map(x=>-x):command==="right"?right:command==="left"?right.map(x=>-x):null;if(!axis)return null;const p=G.step(start,axis[0]*.35,axis[2]*.35);return Math.hypot(p[0]-start[0],p[2]-start[2])>1e-6?{target:p,yaw:0}:null;}
 function procedureAllowed(G,p){return G.valid(p)&&G.zone(p)==="intervention";}
-root.PulmoReferenceCampus={registry,create,transfer,motion,procedureAllowed,equipmentPlan,anatomyRows};if(typeof module!=="undefined")module.exports=root.PulmoReferenceCampus;
+root.PulmoReferenceCampus={registry,create,transfer,motion,procedureAllowed,equipmentPlan,anatomyRows,physiologyHistory};if(typeof module!=="undefined")module.exports=root.PulmoReferenceCampus;
 })(globalThis);
