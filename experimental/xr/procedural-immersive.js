@@ -1112,6 +1112,8 @@ function install(ctx){
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
     if(action==='dock-guide'||action==='monitor-guide'){if(mode!=='procedure')return;guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();contextActions++;paint();return;}
     if(action==='monitor-quality'){activate('station-video');return;}
+    if(action==='monitor-recenter'){if(mode==='procedure'){stopPanelEdit();positionPanels(true);paint();}return;}
+    if(action==='scope-center-tip'){if(mode==='procedure'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&!physicalControl?.snapshot().armed){scope.velocity=0;scopeSteering=null;scope.deflH=0;scope.deflV=0;scope.junctionPose=null;updateScope();grabFeedback='TIP CENTERED / REFERENCE AXIS / NO INSERTION';}paint();return;}
     if(action==='monitor-focus'){if(mode!=='procedure')return;monitorFocus=!monitorFocus;panelPinned.delete(scopeScreen);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
     if(action==='dock-open'){worldMenu.visible=true;compactDock.visible=false;positionPanels();paint();return;}
     if(action==='dock-mode'){setMode(mode==='anatomy'?'procedure':'anatomy');paint();return;}
@@ -1968,7 +1970,7 @@ function install(ctx){
   const monitorHousing=spatialGeometry.monitorHousing(THREE,monitorRoot);
   const monitorControlsCanvas=document.createElement('canvas');monitorControlsCanvas.width=1024;monitorControlsCanvas.height=128;const monitorControlsCtx=monitorControlsCanvas.getContext('2d'),monitorControlsTex=new THREE.CanvasTexture(monitorControlsCanvas);monitorControlsTex.encoding=THREE.sRGBEncoding;
   const monitorToolbar=new THREE.Mesh(new THREE.PlaneGeometry(.70,.078),new THREE.MeshBasicMaterial({map:monitorControlsTex}));monitorToolbar.name='endoscope-independent-control-shelf';monitorToolbar.position.set(0,-.395,.005);monitorRoot.add(monitorToolbar);
-  const monitorActions=[{id:'monitor-focus',label:'Focus image',u:.02,v:.10,w:.27,h:.80},{id:'monitor-quality',label:'Quality',u:.30,v:.10,w:.25,h:.80},{id:'monitor-guide',label:'Guide',u:.56,v:.10,w:.20,h:.80},{id:'monitor-station',label:'Settings',u:.77,v:.10,w:.21,h:.80}];
+  const monitorActions=[{id:'monitor-focus',label:'Focus',u:.015,v:.10,w:.18,h:.80},{id:'monitor-quality',label:'Quality',u:.21,v:.10,w:.18,h:.80},{id:'monitor-guide',label:'Guide',u:.405,v:.10,w:.18,h:.80},{id:'monitor-station',label:'Settings',u:.60,v:.10,w:.18,h:.80},{id:'monitor-recenter',label:'Recenter',u:.795,v:.10,w:.19,h:.80}];
   const monitorControlSurface=spatialGeometry.create(THREE,monitorToolbar,{width:.70,height:.078,radius:2.5,deckStart:0,depth:.017,texture:monitorControlsTex});
   function paintMonitorControls(){monitorControlsCtx.clearRect(0,0,1024,128);for(const a of monitorActions){const title=a.id==='monitor-focus'?(monitorFocus?'Restore layout':'Focus image'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Show guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.label;spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title,hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true});}monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);monitorControlsTex.needsUpdate=true;}
   // Keep anatomical source pixels clear: identification and instrument data
@@ -2095,10 +2097,10 @@ function install(ctx){
       ...branches,
       {id:'scope-back',label:'RETRACT',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.76,w:.43,h:.10},
       {id:'scope-forward',label:'ADVANCE',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.52,v:.76,w:.43,h:.10},
-      {id:'guide-prev',label:'PREVIOUS',disabled:guideStep===0,u:.04,v:.88,w:.20,h:.08},
-      {id:'guide-next',label:'NEXT STEP',disabled:guideStep===4,u:.27,v:.88,w:.20,h:.08},
-      {id:'guide-tool',label:'TOOL MODE',disabled:false,u:.50,v:.88,w:.21,h:.08},
-      {id:'guide-hide',label:'MINIMIZE',disabled:false,u:.74,v:.88,w:.22,h:.08}
+      {id:'scope-center-tip',label:'CENTER TIP',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.88,w:.25,h:.08},
+      {id:'guide-next',label:'NEXT STEP',disabled:guideStep===4,u:.31,v:.88,w:.20,h:.08},
+      {id:'guide-tool',label:'TOOL MODE',disabled:false,u:.53,v:.88,w:.20,h:.08},
+      {id:'guide-hide',label:'MINIMIZE',disabled:false,u:.75,v:.88,w:.21,h:.08}
     ];
     for(const a of guideHitboxes){
       const x=a.u*w,y=a.v*h,width=a.w*w,height=a.h*h;
@@ -2585,7 +2587,7 @@ function install(ctx){
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
-    procedureAnchor=null;station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
+    procedureAnchor=null;videoIntervalFloor=0;monitorBudget=instrument.videoCostGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
     ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();
