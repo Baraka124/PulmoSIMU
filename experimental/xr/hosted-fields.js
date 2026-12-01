@@ -26,7 +26,19 @@ function validate(data,asset,inventory){
   return Object.freeze({quantity,unit,location,time_s:f.time_s,range:Object.freeze([lo,hi]),positions_RAS_mm:Object.freeze(p.map(q=>Object.freeze(q.slice()))),values:Object.freeze(v.slice()),sample_count:v.length});
  });
  if(data.mode==="transient_fem"&&fields.some(f=>f.time_s!==fields[0].time_s))throw Error("Inconsistent solved time");
- return Object.freeze({schema:"pulmo.validated-field-review/1",mode:data.mode,experimentId:asset.group,fieldAssetSha256:asset.sha256,solverAssetSha256:data.source_sha256,fields:Object.freeze(fields),clinicalValidated:false,spatialOverlayAllowed:false});
+ const temporal=validateTemporal(data,fields);
+ return Object.freeze({schema:"pulmo.validated-field-review/1",temporal,mode:data.mode,experimentId:asset.group,fieldAssetSha256:asset.sha256,solverAssetSha256:data.source_sha256,fields:Object.freeze(fields),clinicalValidated:false,spatialOverlayAllowed:false});
+}
+function validateTemporal(data,fields){
+ if(data.temporal===undefined)return null;
+ const t=data.temporal,n=fields[0].sample_count;
+ if(data.mode!=="transient_fem"||t?.schema!=="pulmo.hosted-field-time/1"||t.interpolation!==false||!Number.isSafeInteger(t.solved_count)||t.solved_count<1||!Array.isArray(t.indices)||!Array.isArray(t.times_s)||!Array.isArray(t.pressure_Pa)||!Array.isArray(t.speed_m_s))throw Error("Invalid solved history");
+ const count=t.indices.length;
+ if(count<1||count>12||count>t.solved_count||count*2*n>100000||t.indices[0]!==0||t.indices[count-1]!==t.solved_count-1||[t.times_s,t.pressure_Pa,t.speed_m_s].some(x=>x.length!==count)||fields[1].sample_count!==n||fields[0].positions_RAS_mm.some((p,i)=>p.some((x,k)=>x!==fields[1].positions_RAS_mm[i][k])))throw Error("Invalid time snapshot dimensions");
+ for(let i=0;i<count;i++)if(!Number.isSafeInteger(t.indices[i])||t.indices[i]<0||!Number.isFinite(t.times_s[i])||t.times_s[i]<0||(i>0&&(t.indices[i]<=t.indices[i-1]||t.times_s[i]<=t.times_s[i-1])))throw Error("Invalid solved time sequence");
+ if(t.times_s[count-1]!==fields[0].time_s)throw Error("Final time mismatch");
+ const series=[t.pressure_Pa,t.speed_m_s].map((rows,j)=>{let lo=Infinity,hi=-Infinity;const values=rows.map(row=>{if(!Array.isArray(row)||row.length!==n)throw Error("Invalid history sample count");for(const v of row){if(!Number.isFinite(v)||(j===1&&v<0))throw Error("Invalid history sample");lo=Math.min(lo,v);hi=Math.max(hi,v);}return Object.freeze(row.slice());});if(values[count-1].some((v,i)=>v!==fields[j].values[i]))throw Error("Final snapshot mismatch");return Object.freeze({values:Object.freeze(values),range:Object.freeze([lo,hi])});});
+ return Object.freeze({solvedCount:t.solved_count,indices:Object.freeze(t.indices.slice()),times:Object.freeze(t.times_s.slice()),series:Object.freeze(series),interpolation:false});
 }
 function mapSamples(review,index,frame){
  if(!frame||frame.declaredFrameConsistent!==true||!frame.sourceGeometryRegistrationVerified||!frame.fieldOverlayAllowed||review.spatialOverlayAllowed!==true)throw Error("Scientific overlay registration not established");
