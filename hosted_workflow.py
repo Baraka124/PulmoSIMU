@@ -139,6 +139,27 @@ def run_case(case):
         if work.is_dir() and not work.is_symlink():
             shutil.rmtree(work,ignore_errors=True)
 
+def dispatch(pending,queued_jobs):
+    """Oldest durable request first across all stages, under the existing lock.
+    Storage-blocked requests may be bypassed; run at most one nonwaiting task.
+    Request file age is used rather than mutable case directory or state age.
+    """
+    tasks=[(case,None) for case in pending]+list(queued_jobs)
+    def key(item):
+        case,job=item
+        request=(job/"request.json") if job is not None else (case/"receipt.json")
+        return (request.stat().st_mtime_ns,case.name,job.name if job is not None else "")
+    for case,job in sorted(tasks,key=key):
+        if job is not None:
+            experiments.run_job(case,job)
+            if experiments.job_status(job)["state"]!="WAITING_STORAGE": return
+        else:
+            if status(case)["state"].startswith("ANATOMY_"):
+                anatomy.run_case(case)
+            else:
+                run_case(case)
+            if status(case)["state"] not in ("WAITING_STORAGE","ANATOMY_WAITING_STORAGE"): return
+
 def tick():
     cfg=cases.config()
     if cfg is None or os.getenv("PULMO_RESEARCH_NORMALIZATION")!="1":
@@ -165,16 +186,7 @@ def tick():
                     pending.append(case)
                 elif case.is_dir() and not case.is_symlink() and experiments.enabled() and status(case)["state"]=="ANATOMY_REVIEW_PENDING":
                     queued_jobs.extend((case,job) for job in experiments.pending(case))
-        # Do not let a storage-blocked case prevent all other cases being inspected.
-        for case in sorted(pending,key=lambda p:(p.stat().st_mtime,p.name)):
-            if status(case)["state"].startswith("ANATOMY_"):
-                anatomy.run_case(case)
-            else:
-                run_case(case)
-            if status(case)["state"] not in ("WAITING_STORAGE","ANATOMY_WAITING_STORAGE"): return
-        for case,job in queued_jobs:
-            experiments.run_job(case,job)
-            if experiments.job_status(job)["state"]!="WAITING_STORAGE": break
+        dispatch(pending,queued_jobs)
     finally:
         os.close(lock)
 

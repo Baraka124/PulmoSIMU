@@ -1,6 +1,7 @@
 """Tests exercise real NIfTI normalization on small manufactured test fixtures only."""
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +60,41 @@ class Workflow(unittest.TestCase):
         with patch.object(w,"WORK_RESERVE",10**15):
             w.run_case(self.case)
         self.assertEqual(w.status(self.case)["state"],"WAITING_STORAGE")
+
+class Dispatch(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root=Path(tmp.name)
+        self.case=root/"new-case"
+        self.case.mkdir()
+        (self.case/"receipt.json").touch()
+        self.old=root/"old-case"
+        self.old.mkdir()
+        self.job=self.old/"experiment"
+        self.job.mkdir()
+        (self.job/"request.json").touch()
+        os.utime(self.case/"receipt.json",ns=(2000000000,2000000000))
+        os.utime(self.job/"request.json",ns=(1000000000,1000000000))
+
+    def test_old_experiment_not_starved_by_new_intake(self):
+        with patch.object(w,"run_case") as normal, patch.object(w.experiments,"run_job") as execute, patch.object(w.experiments,"job_status",return_value={"state":"RESULT_REVIEW_PENDING"}):
+            w.dispatch([self.case],[(self.old,self.job)])
+            execute.assert_called_once_with(self.old,self.job)
+            normal.assert_not_called()
+
+    def test_storage_blocked_experiment_does_not_block_normalization(self):
+        with patch.object(w,"run_case") as normal, patch.object(w,"status",return_value={"state":"RECEIVED_UNVALIDATED"}), patch.object(w.experiments,"run_job") as execute, patch.object(w.experiments,"job_status",return_value={"state":"WAITING_STORAGE"}):
+            w.dispatch([self.case],[(self.old,self.job)])
+            execute.assert_called_once_with(self.old,self.job)
+            normal.assert_called_once_with(self.case)
+
+    def test_older_case_runs_before_new_experiment(self):
+        os.utime(self.case/"receipt.json",ns=(1,1))
+        with patch.object(w,"status",return_value={"state":"ANATOMY_QUEUED"}), patch.object(w.anatomy,"run_case") as anatomy_run, patch.object(w.experiments,"run_job") as execute:
+            w.dispatch([self.case],[(self.old,self.job)])
+            anatomy_run.assert_called_once_with(self.case)
+            execute.assert_not_called()
 
 if __name__=="__main__":
     unittest.main()

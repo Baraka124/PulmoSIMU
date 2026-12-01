@@ -38,7 +38,7 @@ pre{background:#13202a;color:#b7cdd5;white-space:pre-wrap;word-break:break-word;
 footer{border-top:1px solid var(--line);margin-top:25px;padding-top:20px;color:var(--quiet);font-size:11px}
 @media(max-width:760px){.wrap{padding:0 18px 42px}.shell{grid-template-columns:1fr;gap:4px}.hero{padding:40px 0 30px}.fields,.key{grid-template-columns:1fr}}
 </style>
-<script defer src="./xr/physical-instrument-bench.js"></script>
+<script defer src="./xr/physical-instrument-bench.js?v=R2-RM01"></script>
 <script defer src="./xr/instrument-bench.js?v=XR16-FINAL-ISOLATED-BENCH"></script>
 <script defer src="./xr/instrument-serial.js?v=XR16F-READONLY-SERIAL"></script>
 <script defer src="./xr/physical-calibration.js?v=XR18-FAIL-CLOSED-CALIBRATION"></script>
@@ -60,7 +60,7 @@ footer{border-top:1px solid var(--line);margin-top:25px;padding-top:20px;color:v
 <p class="desc">Upload one locally acquired JSON trace with independent reference measurements in millimetres, degrees and milliseconds. Quest controller motion alone is not bench evidence.</p>
 <input id="trace" type="file" accept=".json,application/json" aria-label="Select external instrument bench JSON">
 <div class="actions"><button id="evaluate" type="button">Evaluate instrument trace</button><button id="schema" type="button">Copy trace schema</button></div>
-<div class="note">The acceptance targets are preliminary engineering QA bounds, not clinical tolerances. Missing or malformed measurements fail closed. No files leave your browser.</div>
+<div class="note">The acceptance targets are preliminary engineering QA bounds, not clinical tolerances. Missing or malformed measurements fail closed. Each commanded axis must demonstrate a minimum excursion from its initial value (insertion 10 mm; horizontal and vertical tip 16° each; roll 24°). These are provisional QA coverage targets, not calibration or clinical tolerances. No files leave your browser.</div>
 <h3>Measured performance</h3>
 <pre id="benchReport" aria-live="polite">No physical instrument trace has been supplied.</pre>
 </section>
@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     (state.lastError?' · '+state.lastError:'')+' · READ ONLY / NO SCOPE COUPLING'}
  })||null;
  const checks=$('checks'),report=$('benchReport'),reviewReport=$('clinicalReport');
- let benchResult=null,clinicalResult=null;
+ let benchResult=null,clinicalResult=null,benchEpoch=0;
  if(liveBench){
   const showLive=()=>{$('packetReport').textContent=JSON.stringify(liveBench.snapshot(performance.now()),null,2)};
   $('inspectPacket').addEventListener('click',()=>{
@@ -241,13 +241,22 @@ document.addEventListener('DOMContentLoaded',()=>{
    bench:benchResult||{status:'NOT_ASSESSED',clinicalValidated:false}
   };
  }
+ function invalidateBench(){
+  benchEpoch++;benchResult=null;clinicalResult=null;
+  $('benchBadge').textContent='BENCH · AWAITING TRACE';
+  $('clinicalBadge').textContent='CLINICAL · RE-EVALUATE';
+  report.textContent='No evaluated physical instrument trace.';
+  reviewReport.textContent='Review must be re-evaluated with the current trace.';
+ }
+ $('trace').addEventListener('change',invalidateBench);
  async function evaluateBench(){
+  invalidateBench();const epoch=benchEpoch;
   const file=$('trace').files?.[0];
   if(!file){report.textContent='Select a real external bench trace first.';return}
   if(file.size>3500000){report.textContent='Trace rejected: limit 3.5 MB.';return}
   let input;
-  try{input=JSON.parse(await file.text());benchResult=bench.assess(input)}
-  catch(error){benchResult=null;report.textContent='Trace could not be evaluated: '+String(error?.message||error);return}
+  try{input=JSON.parse(await file.text());if(epoch!==benchEpoch)return;benchResult=bench.assess(input)}
+  catch(error){if(epoch!==benchEpoch)return;benchResult=null;report.textContent='Trace could not be evaluated: '+String(error?.message||error);return}
   report.textContent=summary(benchResult);
   $('benchBadge').textContent='BENCH · '+benchResult.status.replaceAll('_',' ');
   clinicalResult=null;$('clinicalBadge').textContent='CLINICAL · RE-EVALUATE';

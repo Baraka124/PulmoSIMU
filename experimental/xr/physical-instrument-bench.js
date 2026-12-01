@@ -10,7 +10,9 @@ const limit=Object.freeze({
  minSamples:50,minDurationMs:5000,maxSamples:30000,
  maxGapMs:250,
  // Initial engineering QA targets, NOT clinical tolerances.
- insertionP95Mm:5,tipP95Deg:8,rollP95Deg:12
+ insertionP95Mm:5,tipP95Deg:8,rollP95Deg:12,
+ // Minimum commanded span relative to the first sample, for nontrivial QA only.
+ insertionExcursionMm:10,tipExcursionDeg:16,rollExcursionDeg:24
 });
 const fields=Object.freeze([
  ['insertion','cmdInsertionMm','measInsertionMm','mm'],
@@ -45,6 +47,7 @@ function assess(trace){
  const errors=Object.fromEntries(fields.map(([id])=>[id,[]]));
  const timestamps=[];
  let longestGapMs=0,trackingLosses=0;
+ const excursions={insertion:0,tipH:0,tipV:0,roll:0};
  for(let i=0;i<samples.length;i++){
    const x=samples[i];
    if(!x||!finite(x.tMs)||x.tMs<0||x.tMs>3600000||
@@ -54,6 +57,7 @@ function assess(trace){
      if(!finite(x[c])||!finite(x[m])||Math.abs(x[c])>100000||Math.abs(x[m])>100000)
        return Object.freeze({status:'REJECTED',defects:['INVALID_'+name.toUpperCase()+'_AT_'+i],engineeringPassed:false,clinicalValidated:false,metrics:null});
      errors[name].push(name==='roll'?angleError(x[c],x[m]):normalError(x[c],x[m]));
+     excursions[name]=Math.max(excursions[name],name==='roll'?angleError(x[c],samples[0][c]):normalError(x[c],samples[0][c]));
    }
    if(typeof x.tracking!=='boolean')
      return Object.freeze({status:'REJECTED',defects:['TRACKING_FIELD_REQUIRED_AT_'+i],engineeringPassed:false,clinicalValidated:false,metrics:null});
@@ -64,6 +68,7 @@ function assess(trace){
  const durationMs=timestamps[timestamps.length-1]-timestamps[0];
  const metrics={
    sampleCount:samples.length,durationMs,longestGapMs,trackingLosses,
+   commandedExcursions:Object.freeze({...excursions}),
    insertionP95Mm:percent(errors.insertion,.95),
    tipHP95Deg:percent(errors.tipH,.95),
    tipVP95Deg:percent(errors.tipV,.95),
@@ -72,6 +77,10 @@ function assess(trace){
  if(durationMs<limit.minDurationMs)defects.push('INSUFFICIENT_DURATION');
  if(longestGapMs>limit.maxGapMs)defects.push('SAMPLE_GAPS_EXCEED_TARGET');
  if(trackingLosses)defects.push('TRACKING_LOSS_RECORDED');
+ if(excursions.insertion<limit.insertionExcursionMm)defects.push('INSUFFICIENT_INSERTION_EXCURSION');
+ if(excursions.tipH<limit.tipExcursionDeg)defects.push('INSUFFICIENT_TIP_H_EXCURSION');
+ if(excursions.tipV<limit.tipExcursionDeg)defects.push('INSUFFICIENT_TIP_V_EXCURSION');
+ if(excursions.roll<limit.rollExcursionDeg)defects.push('INSUFFICIENT_ROLL_EXCURSION');
  if(metrics.insertionP95Mm>limit.insertionP95Mm)defects.push('INSERTION_P95_OUTSIDE_ENGINEERING_TARGET');
  if(Math.max(metrics.tipHP95Deg,metrics.tipVP95Deg)>limit.tipP95Deg)
    defects.push('TIP_P95_OUTSIDE_ENGINEERING_TARGET');

@@ -123,3 +123,12 @@ test('the existing original-engine XR runtime integrates recovery and evidence c
  assert.ok(validation.includes('clinical-review-gate.js'));
  assert.ok(!validation.includes('fetch('),'Validation lab must be local only');
 });
+
+test('motionless or single-axis traces cannot pass dynamic bench targets',()=>{
+ const t=trace();for(const x of t.samples){x.cmdTipHDeg=0;x.measTipHDeg=0;x.cmdRollDeg=0;x.measRollDeg=0;}
+ const r=B.assess(t);assert.equal(r.engineeringPassed,false);assert.ok(r.defects.includes('INSUFFICIENT_TIP_H_EXCURSION'));assert.ok(r.defects.includes('INSUFFICIENT_ROLL_EXCURSION'));assert.equal(r.metrics.commandedExcursions.roll,0);assert.equal(r.clinicalValidated,false);
+});
+test('small roll motion across angle wrap is not a large commanded excursion',()=>{
+ const t=trace();for(let i=0;i<t.samples.length;i++){const x=t.samples[i];x.cmdRollDeg=i%2?179:-179;x.measRollDeg=x.cmdRollDeg;}
+ const r=B.assess(t);assert.equal(r.metrics.commandedExcursions.roll,2);assert.ok(r.defects.includes('INSUFFICIENT_ROLL_EXCURSION'));
+});
