@@ -4660,7 +4660,7 @@ function receiveHostedAnatomy(){
   if(received||closed||e.data.type!==(fieldOnly?'field':'geometry'))return;received=true;
   try{
    if(fieldOnly){
-    const {fieldBytes,publicationBytes,asset,inventory,index}=e.data;
+    const {fieldBytes,publicationBytes,asset,inventory,index,timeIndex}=e.data;
     if(patientData.loaded||rBro.xr.isPresenting||!Array.isArray(inventory)||inventory.length>5000||!Number.isSafeInteger(index)||index<0||!(fieldBytes instanceof ArrayBuffer)||fieldBytes.byteLength>16*1024*1024||!(publicationBytes instanceof ArrayBuffer)||publicationBytes.byteLength>1048576)throw Error('Invalid numerical handoff');
     const unique=(group,name)=>{const a=inventory.filter(x=>x.group===group&&x.name===name);if(a.length!==1)throw Error('Unique provenance artifact required');return a[0];};
     const field=unique(asset?.group,'field-review.json'),publication=unique(asset?.group,'publication.json');
@@ -4668,7 +4668,7 @@ function receiveHostedAnatomy(){
     const data=await verify(fieldBytes,field),pub=await verify(publicationBytes,publication);
     const F=window.PulmoHostedFields,review=F.lineage(F.validate(data,field,inventory),pub,inventory);
     if(closed)throw Error('Viewer closed');
-    cloud=window.PulmoHostedPointCloud.create(THREE,review,index);patientData.gltf=cloud.group;mGrp.add(cloud.group);patientData.loaded=true;
+    cloud=window.PulmoHostedPointCloud.create(THREE,review,index,timeIndex);patientData.gltf=cloud.group;mGrp.add(cloud.group);patientData.loaded=true;
     patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};patientData.sourceManifest=null;patientData.xrAudit=null;patientData.hostedNumericalReview=review;
     mmPerUnit=1000;setViewMode('research');_focusCameraOnGLB(cloud.group);
     function refreshLegend(f){const legend=f.quantity+' · '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s')+(f.timeCount>1?' · snapshot '+(f.timeIndex+1)+'/'+f.timeCount+' ('+f.solvedCount+' solved)':'');
