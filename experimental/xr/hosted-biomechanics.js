@@ -12,7 +12,7 @@ function analyze(model,candidate,params){
  check(model?.clinicalNavigationAllowed===false&&model.shaftClearanceVerified===false&&candidate?.status==="VOXEL_MODEL_CANDIDATE"&&candidate.clinicalNavigationAllowed===false&&candidate.shaftClearanceVerified===false&&candidate.actualLumenClearanceVerified===false,"Research passage candidate required");
  const path=candidate.path,edges=candidate.edges,required=candidate.requiredRadiusMM;
  check(Array.isArray(path)&&path.length>=2&&path.length<=100001&&Array.isArray(edges)&&edges.length===path.length-1&&finite(required)&&required>0,"Invalid candidate");
- const p=path.map(i=>{check(Number.isSafeInteger(i)&&i>=0&&i<model.nodes.length,"Invalid node");return model.nodes[i].map(x=>x/1000);});
+ const p=path.map(i=>{check(Number.isSafeInteger(i)&&i>=0&&i<model.nodes.length,"Invalid node");const q=model.nodes[i];check(Array.isArray(q)&&q.length===3&&q.every(finite)&&finite(model.nodeBounds[i])&&model.nodeBounds[i]>=required,"Invalid node or envelope bound");return q.map(x=>x/1000);});
  const ds=[];let min=Infinity;
  for(let i=0;i<edges.length;i++){
   const k=edges[i],e=model.edges[k];check(Number.isSafeInteger(k)&&e&&((e[0]===path[i]&&e[1]===path[i+1])||(e[1]===path[i]&&e[0]===path[i+1])),"Candidate edge mismatch");
@@ -28,7 +28,7 @@ function analyze(model,candidate,params){
   const row=Object.freeze({nodeId:path[i],arcMM:arc*1000,turnDeg:angle*180/Math.PI,supportMM:support*1000,curvaturePerM:curvature,momentNm:moment,bendingEnergyJ:localEnergy,exceedsDeclaredCurvature:curvature>limit});
   rows.push(row);energy+=localEnergy;turnPeak=Math.max(turnPeak,row.turnDeg);if(curvature>limit)exceed++;if(!peakRow||curvature>peak){peak=curvature;peakRow=row;}
  }
- check(Math.abs(turnPeak-candidate.maximumDiscreteTurnDeg)<=1e-5,"Candidate turn summary mismatch");
+ check(finite(energy)&&Math.abs(turnPeak-candidate.maximumDiscreteTurnDeg)<=1e-5,"Candidate turn summary mismatch");
  return Object.freeze({schema:"pulmo.prescribed-path-bending/1",model:"DISCRETE_TANGENT_ROTATION_OVER_DUAL_ARC_LENGTH",inputs:Object.freeze({...params}),lengthMM:length*1000,minimumVoxelBoundMM:min,peakCurvaturePerM:peak,peakMomentNm:EI*peak,energyJ:energy,exceedCount:exceed,peakNodeId:peakRow?.nodeId??null,rows:Object.freeze(rows),equilibriumSolved:false,contactSolved:false,shaftClearanceVerified:false,clinicalNavigationAllowed:false,hardwareCommand:false});
 }
 function benchmark(report,elements=24){
