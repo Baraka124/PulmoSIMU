@@ -96,7 +96,7 @@ function install(ctx){
   const insertedShaft=deviceLab.createShaft(THREE,mGrp);
   const channel=deviceLab.createChannel();
   const accessory=deviceLab.createAccessory(THREE,scene);
-  let opticsEnabled=true,shaftEvidence={state:'UNAVAILABLE'};
+  let opticsEnabled=false,shaftEvidence={state:'UNAVAILABLE'};
   const shaftClutch=global.PulmoXRVideoScope.createClutch();
   let deviceVisible=true,clutchAxis=null,clutchHeld=false;
   scene.add(videoScope.group);
@@ -477,6 +477,7 @@ function install(ctx){
     if(next==='anatomy'){scope.velocity=0;if(active&&physicalControl?.snapshot().armed&&previousMode==='procedure')physicalControl.stop('PROCEDURE_EXIT');}
     updateRouteOverlay();
     if(next==='procedure'){
+      if(previousMode!==next)procedureAnchor=null;
       camScope.fov=station.snapshot().fovDegrees;
       camScope.updateProjectionMatrix();
       positionPanels();
@@ -547,6 +548,7 @@ function install(ctx){
     positionPanels();paint();return true;
   }
   function frameGroup(distance=.76,width=.52){
+    if(mode==='procedure'){positionPanels(true);return true;}
     if(benchAligned){positionPanels();return true;}
     if(!viewerValid)return false;if(patientReturn){positionPanels();return true;}stopPanelEdit();panelPinned.clear();
     if(placed){finishViewChange();beginViewChange();}
@@ -622,8 +624,20 @@ function install(ctx){
   function stopPanelEdit(){if(panelEdit){panelPinned.add(panelEdit.object);panelEdit=null;panelMoves++;}}
   function startPanelEdit(i,object){if(!object?.visible||panelEdit||!viewerValid)return false;const grip=trackedController(i);if(!grip)return false;grip.updateWorldMatrix(true,false);object.updateWorldMatrix(true,false);panelEdit={i,object,relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(object.matrixWorld)};return true;}
   function updatePanelEdit(dt){if(!panelEdit)return;const {i,object,relative}=panelEdit;const grip=trackedController(i);if(!grip||!controllerSources[i]||!viewerValid){stopPanelEdit();return;}grip.updateWorldMatrix(true,false);const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();new THREE.Matrix4().multiplyMatrices(grip.matrixWorld,relative).decompose(p,q,s);const bounded=upgrade.boundedPanelPosition(head.toArray(),p.toArray());if(!bounded)return;const step=upgrade.limitedStep(object.position.toArray(),bounded,dt,1.8);if(step)object.position.set(...step);object.lookAt(head);object.updateWorldMatrix(true,false);}
-  function positionPanels(){
+  let procedureAnchor=null;
+  function positionPanels(recenter=false){
     if(!viewerValid)return;
+    if(mode==='procedure'){
+      if(!procedureAnchor||recenter){procedureAnchor={head:head.clone(),forward:forward.clone(),right:forward.clone().cross(new THREE.Vector3(0,1,0)).normalize()};panelPinned.clear();}
+      const a=procedureAnchor,layout=station.snapshot().layout;
+      const slots=instrument.procedureSlots({layout,focus:monitorFocus,reading:readingMode});
+      for(const [object,spec] of [[scopeScreen,slots.monitor],[guidePlane,slots.guide],[worldMenu,slots.console],[compactDock,slots.rail],[ebusScreen,slots.ebus]]){
+        if(!object||panelPinned.has(object))continue;
+        object.position.copy(a.head).addScaledVector(a.forward,spec.depth).addScaledVector(a.right,spec.right);object.position.y+=spec.y;object.scale.setScalar(spec.scale);object.lookAt(a.head);object.updateWorldMatrix(true,false);
+      }
+      return;
+    }
+    procedureAnchor=null;
     if(worldMenu&&!panelPinned.has(worldMenu)){
       // Independent world-space panel, placed only on intentional layout
       // changes or recenter. It does not follow the viewer every XR frame.
@@ -947,6 +961,7 @@ function install(ctx){
       {object:ebusScreen.visible?ebusFrame:null,actions:[],role:'ebus-monitor'}
     ]){
       if(!panel.object?.visible)continue;
+      let visible=true;for(let p=panel.object.parent;p;p=p.parent)if(!p.visible){visible=false;break;}if(!visible)continue;
       panel.object.updateWorldMatrix(true,false);
       const surface=panel.object.userData.spatialSurface;
       const physical=surface?surface.hit(r):null;
@@ -1153,12 +1168,12 @@ function install(ctx){
     if(action==='section-toggle'){toggleSection();paint();return;}
     if(action==='section-axis'){sectionAxis=['x','y','z'][(['x','y','z'].indexOf(sectionAxis)+1)%3];updateSection();paint();return;}
     if(action==='section-prev'||action==='section-next'){sectionFraction=safe(.05,.95,sectionFraction+(action==='section-next'?.1:-.1));updateSection();paint();return;}
-    if(action==='panel-shift'){panelPinned.delete(worldMenu);panelOffset=panelOffset===0?1.44:0;positionPanels();paint();return;}
+    if(action==='panel-shift'){if(mode==='procedure'){positionPanels(true);paint();return;}panelPinned.delete(worldMenu);panelOffset=panelOffset===0?1.44:0;positionPanels();paint();return;}
     if(action==='panel-edit-open'){panelTarget=mode==='procedure'?'monitor':'menu';menuPage='panel-edit';actionHitbox=panelLayouts['panel-edit'];paint();return;}
     if(action==='panel-select'){const targets=mode==='procedure'?(radialEnabled?['monitor','ebus','guide','menu']:['monitor','guide','menu']):['menu'];panelTarget=targets[(targets.indexOf(panelTarget)+1)%targets.length];paint();return;}
     if(action==='panel-size'){const object=selectedPanel();if(object?.visible){object.scale.setScalar(object.scale.x>=1.25?.75:Math.min(1.3,object.scale.x+.15));panelPinned.add(object);}paint();return;}
-    if(action==='panel-reset'){stopPanelEdit();panelPinned.clear();panelOffset=0;positionPanels();paint();return;}
-    if(action==='panel-compose'){if(panelEdit)return;positionPanels();grabFeedback='WORKSPACE ARRANGED / PINNED WINDOWS RETAINED';paint();return;}
+    if(action==='panel-reset'){stopPanelEdit();panelPinned.clear();panelOffset=0;positionPanels(true);paint();return;}
+    if(action==='panel-compose'){if(panelEdit)return;positionPanels(true);grabFeedback='WORKSPACE ARRANGED / PINNED WINDOWS RETAINED';paint();return;}
     if(action==='regional-toggle'){regionalDisplay=!regionalDisplay;regionalLast=-Infinity;paint();return;}
     if(action==='workspace-open'){menuPage='workspace';actionHitbox=panelLayouts.workspace;paint();return;}
     if(action==='workspace-options'){menuPage='workspace-options';actionHitbox=panelLayouts['workspace-options'];paint();return;}
@@ -1293,13 +1308,13 @@ function install(ctx){
       const key=action.split('-')[1];
       station.next(key==='video'?'video':key);
       const settings=station.snapshot();
-      if(key==='layout')positionPanels();
+      if(key==='layout'){panelPinned.clear();positionPanels();}
       if(key==='video'){
         scopeTarget.setSize(settings.capture.width,settings.capture.height);
         // Explicit video changes also re-arm a failed renderer and reset the
         // previous setting's CPU-cost samples.
         monitorStatus='not-started';monitorRetryAt=0;lastFeed=0;liveVideo.reset();monitorImage.visible=false;
-        monitorBudget=instrument.videoCostGovernor();
+        monitorBudget=instrument.videoCostGovernor();videoIntervalFloor=0;
       }
       if(key==='optics'){
         camScope.fov=settings.fovDegrees;camScope.updateProjectionMatrix();
@@ -1942,7 +1957,7 @@ function install(ctx){
   const opticalResponse=depthOpticsAvailable?deviceLab.opticalMaterial(THREE,scopeTarget):null;
   let monitorStatus='not-started',monitorError=null,monitorFrames=0;
   let monitorFailures=0,monitorRecoveries=0,monitorRetryAt=0;
-  let monitorBudget=instrument.videoCostGovernor();
+  let monitorBudget=instrument.videoCostGovernor(),videoIntervalFloor=0;
   const liveVideo=global.PulmoXRLiveVideo.create();let videoClock=0,videoChromeAt=-Infinity;
   const monitorRoot=new THREE.Group();
   const endoscopyTower=global.PulmoXRProcedureTower.create(THREE,scene),ultrasoundTower=global.PulmoXRProcedureTower.create(THREE,scene,{secondary:true});
@@ -2075,7 +2090,7 @@ function install(ctx){
     c.font='23px system-ui';
     const observed=procedureMetrics.snapshot();
     c.fillText('ROUTE '+Math.round(route.distanceMm)+' MM · VISITED '+observed.visitedSegments+'/'+observed.totalSegments+' SEGMENTS',42,378);
-    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / BLOCKED':Number.isFinite(candidates[i]?.entryPreviewMm)?' / '+candidates[i].entryPreviewMm.toFixed(1)+' MM ENTRY':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
+    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / '+(candidates[i].reason||'BLOCKED').replaceAll('_',' '):Number.isFinite(candidates[i]?.entryPreviewMm)?' / '+candidates[i].entryPreviewMm.toFixed(1)+' MM ENTRY':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
     guideHitboxes=[
       ...branches,
       {id:'scope-back',label:'RETRACT',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.76,w:.43,h:.10},
@@ -2106,7 +2121,7 @@ function install(ctx){
     if(mode!=='procedure')return;
     videoClock=now;
     if(monitorStatus==='unavailable'&&now<monitorRetryAt)return;
-    if(!liveVideo.shouldRender(now,station.snapshot().capture.intervalMs))return;
+    if(!liveVideo.shouldRender(now,Math.max(videoIntervalFloor,station.snapshot().capture.intervalMs)))return;
     lastFeed=now;
     const previousTarget=rBro.getRenderTarget();
     const previousXR=rBro.xr.enabled;
@@ -2570,7 +2585,7 @@ function install(ctx){
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
-    station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=true;procedureMetrics.reset(SEGS);
+    procedureAnchor=null;station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
     ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();
@@ -2748,11 +2763,8 @@ function install(ctx){
         if(monitorStatus==='live'&&monitorFrames>beforeFrames){
           const recommended=monitorBudget.note(monitorCpuMs,station.snapshot().video);
           if(recommended&&station.snapshot().video!==recommended){
-            station.set('video',recommended); // deterministic quality step
-            const video=station.snapshot().capture;
-            scopeTarget.setSize(video.width,video.height);
-            liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;lastFeed=0;
-            grabFeedback='VIDEO QUALITY ADAPTED / HIGH MEASURED CPU COST';
+            videoIntervalFloor=Math.min(80,Math.max(50,videoIntervalFloor+10));
+            grabFeedback='VIDEO FRAME RATE ADAPTED / RESOLUTION RETAINED';
             paint();
           }
         }
