@@ -22,11 +22,22 @@ def summarize_fields(out,mode):
     names={"fluid_fem":"stokes-fields.npz","transient_fem":"transient-fem-fields.npz","linear_solid":"elastic-fields.npz",
            "hyperelastic_solid":"hyperelastic-fields.npz","coupled_fsi":"coupled-fields.npz"}
     if mode not in names:return
-    source=out/names[mode];items=[]
+    source=out/names[mode];items=[];temporal=None
     with np.load(source,allow_pickle=False) as z:
         if mode in ("fluid_fem","transient_fem"):
             x=z["nodes_RAS_mm"];p=z["node_pressure_Pa"];u=z["node_velocity_RAS_m_s"];time=None
-            if mode=="transient_fem":time=float(z["times_s"][-1]);p=p[-1];u=u[-1]
+            if mode=="transient_fem":
+                times=np.asarray(z["times_s"],dtype=float)
+                if times.ndim!=1 or not len(times) or not np.isfinite(times).all() or times[0]<0 or np.any(np.diff(times)<=0) or p.shape!=(len(times),len(x)) or u.shape!=(len(times),len(x),3):
+                    raise ValueError("Invalid transient solver history")
+                # Retain exact solved snapshots, including both endpoints. Bound JSON size.
+                count=min(len(times),12,max(2,100000//max(1,2*len(x))))
+                indices=np.linspace(0,len(times)-1,count,dtype=int)
+                pressure=p[indices];speed=np.linalg.norm(u[indices],axis=2)
+                if not np.isfinite(pressure).all() or not np.isfinite(speed).all():raise ValueError("Nonfinite transient history")
+                temporal={"schema":"pulmo.hosted-field-time/1","solved_count":len(times),"indices":indices.tolist(),"times_s":times[indices].tolist(),
+                          "pressure_Pa":pressure.tolist(),"speed_m_s":speed.tolist(),"interpolation":False}
+                time=float(times[-1]);p=p[-1];u=u[-1]
             items=[field(x,p,"Pressure","Pa",time),field(x,np.linalg.norm(u,axis=1),"Speed","m/s",time)]
         elif mode in ("linear_solid","hyperelastic_solid"):
             x=z["nodes_RAS_mm"];u=z["node_displacement_RAS_mm"];t=z["tetrahedra"]
@@ -38,9 +49,11 @@ def summarize_fields(out,mode):
             x=z["fluid_nodes_deformed_RAS_mm"];u=z["fluid_node_velocity_RAS_m_s"];p=z["fluid_node_pressure_Pa"]
             y=z["solid_nodes_deformed_RAS_mm"];d=z["solid_node_displacement_RAS_mm"]
             items=[field(x,p,"Fluid pressure","Pa"),field(x,np.linalg.norm(u,axis=1),"Fluid speed","m/s"),field(y,np.linalg.norm(d,axis=1),"Solid displacement","mm")]
-    write(out/"field-review.json",{"schema":"pulmo.hosted-field-review/1","mode":mode,"source_asset":source.name,
+    result={"schema":"pulmo.hosted-field-review/1","mode":mode,"source_asset":source.name,
            "source_sha256":file_hash(source),"coordinate_units":"mm","fields":items,"review":"PENDING","clinical_navigation_allowed":False,
-           "interpretation":"Computed nodal/element samples, not interpolated contours; transient view is final solved time only."})
+           "interpretation":"Computed nodal/element samples, not interpolated contours; fields represent final solved time, optional temporal history contains exact selected solver snapshots."}
+    if temporal is not None:result["temporal"]=temporal
+    write(out/"field-review.json",result)
 
 def sensitivity(parent,out,cfg):
     parent=Path(parent);out=Path(out)
