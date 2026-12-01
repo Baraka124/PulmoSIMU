@@ -4,8 +4,43 @@ const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client);
 let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy';
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
-function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.kind==="numerical"){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&evidence.required.every(a=>q.assets.some(b=>b.asset_id===a.asset_id&&b.sha256===a.sha256&&b.name===a.name&&b.group===a.group));}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
+function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
 
+async function openCampusViewer(token,routeId,index=0,timeIndex){
+ if(refreshing||token!==epoch||!client.valid()||!selected)throw Error("Select an authorized case");
+ const id=selected,q=campusAccess.snapshot(),context=PulmoHostedCampus.routes(q,jobs);
+ const first=PulmoHostedCampus.route(context,routeId);
+ closeImmersive();$("immersive-pane").hidden=false;
+ let viewer=null;
+ const guard=()=>{if(token!==epoch||selected!==id||!client.valid()||!viewer||immersiveViewer!==viewer)throw Error("Case access ended");};
+ async function loadRoute(route,initial=false){
+  // Let open() assign the viewer before asynchronous loading proceeds.
+  await Promise.resolve();guard();
+  const current=campusAccess.snapshot(),inv=current?.assets;if(current?.caseId!==id||current.sourceSha256!==context.sourceSha256)throw Error("Case changed");
+  const unique=(g,n)=>{const a=inv.filter(x=>x.group===g&&x.name===n);if(a.length!==1)throw Error("Unique station artifact required");return a[0];};
+  const receipt=unique("anatomy","anatomy-receipt.json");if(receipt.sha256!==context.receiptSha256)throw Error("Anatomy changed");
+  let payload,required;
+  if(route.kind==="geometry"){
+   required=[receipt,unique("anatomy","airway-surface/airway.glb"),unique("anatomy","airway-surface/reconstruction.json")];
+   payload=await campusAccess.loadSpatialAnatomy(id);
+  }else{
+   const field=unique(route.id,"field-review.json"),pub=unique(route.id,"publication.json");
+   if(field.bytes>16*1024*1024||pub.bytes>1048576)throw Error("Station payload budget exceeded");
+   const [fieldBytes,publicationBytes]=await Promise.all([client.asset(id,field),client.asset(id,pub)]);
+   guard();const decode=b=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(b)),data=decode(fieldBytes),publication=decode(publicationBytes);
+   const v=PulmoHostedFields.lineage(PulmoHostedFields.validate(data,field,inv),publication,inv);
+   const solver=unique(route.id,data.source_asset),parent=inv.filter(a=>a.sha256===v.parentSha256&&a.group===(publication.request.parent_experiment_id??"anatomy")&&a.name===(["fluid_fem","transient_fem"].includes(v.mode)?"domain/domain.json":"coupled-preparation.json"));
+   if(parent.length!==1)throw Error("Station parent unavailable");
+   required=[receipt,field,pub,solver,parent[0]];
+   payload={fieldBytes,publicationBytes,asset:field,inventory:required,index:initial?index:0,timeIndex:initial?timeIndex:undefined};
+  }
+  guard();if(!await campusAccess.revalidate(id,required))throw Error("Station authorization changed");guard();
+  const evidence=Object.freeze({...payload.evidence,kind:route.kind==="field"?"numerical":"anatomy",caseId:id,required:Object.freeze(required)});
+  immersiveEvidence=evidence;return {...payload,evidence};
+ }
+ viewer=PulmoHostedAnatomyViewer.open({container:$("immersive-frame-host"),context,initialRoute:routeId,fieldOnly:first.kind==="field",load:()=>loadRoute(first,true),transition:route=>loadRoute(route),active:e=>token===epoch&&selected===id&&(!e?client.valid():immersiveValid(e)),status:t=>{$("immersive-status").textContent=t;},onFailure:()=>{if(immersiveViewer===viewer){closeImmersive();controls();}}});
+ immersiveViewer=viewer;try{await viewer.promise;guard();}catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
+}
 function renderCampusAccess(){const q=campusAccess.snapshot(),context=PulmoHostedCampus.describe(q,jobs),host=$("campus-stations");$("campus-case-status").textContent=context?"Scientific campus · case "+context.caseId.slice(0,8)+" · "+q.assets.length+" listed artifacts":"Scientific campus: no authorized case selected.";
  host.replaceChildren();if(!context)return;const labels={anatomy:"Anatomy",physiology:"Physiology",engineering:"Engineering",intervention:"Intervention"};const nav=el("div",undefined,"view-tools");
  for(const station of context.stations){const b=el("button",labels[station.id]);b.type="button";b.setAttribute("aria-pressed",String(campusStation===station.id));b.onclick=()=>{campusStation=station.id;renderCampusAccess();};nav.append(b);}host.append(nav);
@@ -137,23 +172,7 @@ async function inspect(asset,data,run=epoch){
   cv.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(drag.moved){yaw+=dx*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.01));drag.x=e.clientX;drag.y=e.clientY;paint();}});
   cv.addEventListener("pointerup",e=>{if(drag&&!drag.moved){const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*cv.width/b.width,y=(e.clientY-b.top)*cv.height/b.height;let best=100;picked=null;for(const q of projected){const d=(q[0]-x)**2+(q[1]-y)**2;if(d<=best){best=d;picked=q[3];}}if(picked===null)detail.textContent="No sample selected.";paint();}drag=null;});
   for(const event of ["pointercancel","lostpointercapture"])cv.addEventListener(event,()=>drag=null);
-  const plus=el("button","Zoom +"),minus=el("button","Zoom −"),reset=el("button","Reset");plus.onclick=()=>{zoom=Math.min(4,zoom*1.2);paint();};minus.onclick=()=>{zoom=Math.max(.25,zoom/1.2);paint();};reset.onclick=()=>{zoom=1;yaw=.55;pitch=.25;paint();};const launch=el("button","Open immersive numerical samples");launch.type="button";launch.addEventListener("click",()=>action(async token=>{
-   if(refreshing||run!==epoch||!client.valid()||!selected)throw Error("Refresh the authorized numerical case first");
-   const id=selected,index=Number(sel.value),timeIndex=validated.temporal?Number(times.value):0,q=campusAccess.snapshot();if(q?.caseId!==id)throw Error("Authorized case required");
-   const group=validated.experimentId,inv=q.assets,unique=(g,n)=>{const a=inv.filter(x=>x.group===g&&x.name===n);if(a.length!==1)throw Error("Unique provenance artifact required");return a[0];};
-   const fieldAsset=unique(group,"field-review.json"),pubAsset=unique(group,"publication.json"),solverAsset=unique(group,data.source_asset),receiptAsset=unique("anatomy","anatomy-receipt.json");
-   const parents=inv.filter(a=>a.sha256===validated.parentSha256&&a.name===(["fluid_fem","transient_fem"].includes(validated.mode)?"domain/domain.json":"coupled-preparation.json"));
-   if(parents.length!==1||fieldAsset.sha256!==validated.fieldAssetSha256||pubAsset.sha256!==validated.publicationSha256||solverAsset.sha256!==validated.solverAssetSha256||receiptAsset.sha256!==validated.anatomyReceiptSha256)throw Error("Experiment changed; inspect it again");
-   if(fieldAsset.bytes>16*1024*1024||pubAsset.bytes>1048576)throw Error("Numerical viewer payload budget exceeded");
-   const required=[fieldAsset,pubAsset,solverAsset,receiptAsset,parents[0]],evidence=Object.freeze({kind:"numerical",caseId:id,required:Object.freeze(required)});
-   closeImmersive();$("immersive-pane").hidden=false;immersiveEvidence=evidence;
-   const viewer=PulmoHostedAnatomyViewer.open({fieldOnly:true,container:$("immersive-frame-host"),active:()=>token===epoch&&immersiveEvidence===evidence&&immersiveValid(evidence),status:t=>{$("immersive-status").textContent=t;},load:async()=>{
-     const [fieldBytes,publicationBytes]=await Promise.all([client.asset(id,fieldAsset),client.asset(id,pubAsset)]);
-     if(token!==epoch||immersiveEvidence!==evidence||!immersiveValid(evidence))throw Error("Case access ended");
-     return {fieldBytes,publicationBytes,asset:fieldAsset,inventory:required,index,timeIndex,evidence};
-   }});
-   immersiveViewer=viewer;try{await viewer.promise;}catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
-  }));host.append(sel,times,plus,minus,reset,launch,frameLabel,cv,legend,detail);paint();return;
+  const plus=el("button","Zoom +"),minus=el("button","Zoom −"),reset=el("button","Reset");plus.onclick=()=>{zoom=Math.min(4,zoom*1.2);paint();};minus.onclick=()=>{zoom=Math.max(.25,zoom/1.2);paint();};reset.onclick=()=>{zoom=1;yaw=.55;pitch=.25;paint();};const launch=el("button","Open immersive numerical samples");launch.type="button";launch.addEventListener("click",()=>action(async token=>{if(run!==epoch)throw Error("Case changed");await openCampusViewer(token,validated.experimentId,Number(sel.value),validated.temporal?Number(times.value):0);}));host.append(sel,times,plus,minus,reset,launch,frameLabel,cv,legend,detail);paint();return;
  }
  if(data.schema==="pulmo.hosted-fsi-sensitivity/1"){
   const rows=data.runs;if(!Array.isArray(rows)||rows.length!==3)throw Error("Invalid sensitivity study");
@@ -231,14 +250,7 @@ $("export-evidence").addEventListener("click",()=>action(async run=>{
 }));
 $("retry-anatomy").addEventListener("click",()=>{if(!window.confirm("Retry the failed reconstruction using the same normalized input and model?"))return;action(async run=>{await client.retryAnatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;status("Reconstruction requeued.");await refresh();});});
 $("close-immersive").addEventListener("click",()=>{closeImmersive();controls();void refresh();});
-$("open-immersive").addEventListener("click",()=>action(async run=>{
- if(refreshing||!client.valid()||!selected)throw Error("Select an authorized reconstructed case");
- closeImmersive();const id=selected;$("immersive-pane").hidden=false;
- const viewer=PulmoHostedAnatomyViewer.open({container:$("immersive-frame-host"),load:async()=>{const p=await campusAccess.loadSpatialAnatomy(id);immersiveEvidence=p.evidence;return p;},active:e=>run===epoch&&selected===id&&immersiveValid(e),status:t=>{$("immersive-status").textContent=t;}});
- immersiveViewer=viewer;
- try{await viewer.promise;if(run!==epoch||immersiveViewer!==viewer)throw Error("Viewer closed");}
- catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
-}));
+$("open-immersive").addEventListener("click",()=>action(run=>openCampusViewer(run,"anatomy")));
 $("show-surface").addEventListener("click",()=>action(async run=>{
  const a=assets.find(a=>a.name==="airway-surface/airway.glb"&&a.group==="anatomy");if(!a)throw Error("Verified surface unavailable");
  status("Loading verified anatomical surface…");
@@ -291,7 +303,7 @@ $("parameter-template").addEventListener("click",()=>{
 });
 $("mode").addEventListener("change",()=>{parentOptions();$("parameters").value="";$("experiment-review").checked=false;controls();});
 for(const id of ["source","research","hu","anatomy-review","experiment-review","parameters","parent"])$(id).addEventListener("input",controls);
-async function verifyViewer(){if(viewerRecheck||!immersiveViewer||!immersiveEvidence)return;const v=immersiveViewer,e=immersiveEvidence,q=campusAccess.snapshot();viewerRecheck=true;try{const required=e.kind==="numerical"?e.required:q?.assets.filter(a=>a.group==="anatomy"&&["airway-surface/airway.glb","airway-surface/reconstruction.json","anatomy-receipt.json"].includes(a.name));const valid=immersiveValid(e)&&required?.length>0&&(e.kind==="numerical"||required.length===3)&&await campusAccess.revalidate(e.caseId,required);if(!valid&&immersiveViewer===v){closeImmersive();controls();status("Viewer closed: current case authorization or artifact identity could not be revalidated.");}}finally{viewerRecheck=false;}}
+async function verifyViewer(){if(viewerRecheck||!immersiveViewer||!immersiveEvidence)return;const v=immersiveViewer,e=immersiveEvidence,q=campusAccess.snapshot();viewerRecheck=true;try{const required=e.required??q?.assets.filter(a=>a.group==="anatomy"&&["airway-surface/airway.glb","airway-surface/reconstruction.json","anatomy-receipt.json"].includes(a.name));const valid=immersiveValid(e)&&required?.length>0&&(e.kind==="numerical"||required.length===3)&&await campusAccess.revalidate(e.caseId,required);if(!valid&&immersiveViewer===v){closeImmersive();controls();status("Viewer closed: current case authorization or artifact identity could not be revalidated.");}}finally{viewerRecheck=false;}}
 setInterval(()=>{if(!client.valid()&&!$("signout").hidden){reset();status("Session expired. Sign in again.");}else if(immersiveViewer&&immersiveEvidence){if(!immersiveValid(immersiveEvidence)){closeImmersive();controls();}else if(!busy)verifyViewer();}else if(client.valid()&&!busy&&!document.hidden&&!immersiveViewer)refresh();},6000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!busy&&immersiveViewer&&immersiveEvidence)verifyViewer();});
 window.addEventListener("pagehide",reset);
