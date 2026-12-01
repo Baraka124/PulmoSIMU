@@ -32,7 +32,7 @@ RESERVE=256*1024**2
 TIMEOUT=300
 ANATOMY_ASSETS={"geometry.json","airway.nii.gz","airway-surface/airway.glb","airway-surface/reconstruction.json","airway-surface/fidelity.json",
                 "airway-mask/topology.json","airway-mask/airway-skeleton.json","branches/branch-analysis.json",
-                "branches/branch-graph.json","branches/branch-morphometry.json","domain/domain.json","domain/surface.npz",
+                "branches/branch-graph.json","branches/branch-morphometry.json","branches/spatial-evidence.json","domain/domain.json","domain/surface.npz",
                 "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json","domain/boundary-face-index.json"}
 
 def w():
