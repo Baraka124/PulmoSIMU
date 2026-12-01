@@ -533,6 +533,18 @@ async function checkConnection(){
  }catch{if(!client.valid()){caps=null;status("Hosted service unavailable. Retrying automatically; local anatomy remains available.");controls();}}
  finally{checking=false;}
 }
+let reportVerificationEpoch=0;
+$("verify-report-file").addEventListener("change",()=>{reportVerificationEpoch++;$("verify-report-status").textContent="No report checked.";});
+$("verify-report").addEventListener("click",async()=>{
+ const token=++reportVerificationEpoch,file=$("verify-report-file").files[0],out=$("verify-report-status");
+ out.textContent="Checking local report digest…";
+ try{
+  if(!file||file.size>32*1024*1024)throw Error("Select a JSON report within 32 MiB");
+  const result=await PulmoScientificReport.verifySeal(JSON.parse(await file.text()));
+  if(token===reportVerificationEpoch)out.textContent="Digest matches · "+result.serverCount+" server entries · "+result.localCount+" local entries · SHA-256 "+result.sha256+". Authenticity and solver replay not verified.";
+ }catch(e){if(token===reportVerificationEpoch)out.textContent="Rejected: "+String(e.message).slice(0,160);}
+});
+window.addEventListener("pagehide",()=>{reportVerificationEpoch++;$("verify-report-file").value="";$("verify-report-status").textContent="No report checked.";});
 $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}

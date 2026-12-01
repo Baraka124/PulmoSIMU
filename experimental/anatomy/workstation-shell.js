@@ -272,4 +272,5 @@ observer.observe(caseInput,{attributes:true,attributeFilter:['disabled']});
 observer.observe($('case-cancel'),{attributes:true,attributeFilter:['hidden']});
 observer.observe($('study-export'),{attributes:true,attributeFilter:['disabled']});
 refresh();setTask('study');
+document.documentElement.dataset.workstationReady='true';
 })();

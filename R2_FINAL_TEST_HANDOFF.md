@@ -1,0 +1,9 @@
+# PulmoSIMU Release 2 — test handoff
+
+One authoritative main branch, one canonical entrance: https://pulmosimu.vercel.app/. This record describes the development scope, not deployment or clinical acceptance.
+
+ST01–ST03: fixed procedure-panel slots, HD/FHD selection, cadence-only adaptation, reference junction passage and scope exchange. SC01–SC02: measured consecutive upper-airway mask paths and snapshot-specific statistics. SC03–RM01: storage-aware age-based dispatch, commanded-axis coverage and stale bench-evidence invalidation. RM02: locally recheck exported report SHA-256, explicit integrity versus authenticity distinction, expanded public source identity checks. No independent solver replay, clinical certification, or inferred airway bridging.
+
+Release gate: exact revision model, laboratory, release and browser checks; hosted runtime checks for backend modifications; deploy to existing services only; compare canonical frontend bytes and backend capabilities. If any gate is pending or fails, preserve last verified production and report the gap. GitHub Pages is not the canonical production target.
+
+Manual sequence: (1) open canonical entrance, check launcher and desktop; (2) Quest reference procedure: monitor sharpness and placement, recenter, repeated UI selection, steering and 3.8 mm vs 2.8 mm junction behavior; (3) approved de-identified research CT intake, normalization and reconstructed geometry; (4) inspect actual solver fields and retained time snapshots, separate from anatomy; (5) local external bench trace and report digest recheck, including rejected modified inputs. Record commit, headset/browser, observed behavior and reproducible steps. Do not upload identifiable patient data or actuate hardware. Physical validation and actual source review remain separate experimental work.

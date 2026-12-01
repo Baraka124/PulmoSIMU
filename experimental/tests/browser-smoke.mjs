@@ -699,8 +699,8 @@ try {
   const samples=Array.from({length:110},(_,i)=>({
     tMs:i*60,
     cmdInsertionMm:i*.25,measInsertionMm:i*.25+.8,
-    cmdTipHDeg:15,measTipHDeg:16,
-    cmdTipVDeg:-10,measTipVDeg:-9,
+    cmdTipHDeg:15+25*Math.sin(i/15),measTipHDeg:16+25*Math.sin(i/15),
+    cmdTipVDeg:-10+25*Math.sin(i/17),measTipVDeg:-9+25*Math.sin(i/17),
     cmdRollDeg:i*3,measRollDeg:i*3+1,
     tracking:true
   }));
@@ -725,6 +725,9 @@ try {
   await validationPage.locator('#review').click();
   assert.match(await validationPage.locator('#clinicalReport').textContent(),/INCOMPLETE_REVIEW_PACKET/);
   assert.match(await validationPage.locator('#clinicalReport').textContent(),/"clinicalValidated": false/);
+  await validationPage.locator('#trace').setInputFiles([]);
+  assert.match(await validationPage.locator('#benchBadge').innerText(),/AWAITING TRACE/);
+  assert.match(await validationPage.locator('#clinicalBadge').innerText(),/RE-EVALUATE/);
   await validationPage.locator('#configureMapping').click();
   assert.match(await validationPage.locator('#mappingReport').textContent(),/AWAITING_INPUT/);
   await validationPage.locator('#armMapping').click();
@@ -938,6 +941,7 @@ try {
    await studio.locator('#modeSource').click();
    assert.equal(await studio.locator('#workspaceTitle').innerText(),'CT anatomical source inspector');
    const embeddedSource=studio.frameLocator('#workspaceFrame');
+   await embeddedSource.locator('html[data-workstation-ready="true"]').waitFor({state:'attached',timeout:45000});
    await embeddedSource.locator('.app-menu details').first().locator('summary').click({timeout:45000});
    await embeddedSource.locator('#menu-import-existing').click();
    await embeddedSource.locator('.manual-source[open]').waitFor({state:'visible',timeout:15000});
