@@ -34,13 +34,13 @@ function payload({caseId,sourceSha,artifacts,kind,settings,result,createdAt}){
  check(result&&result.clinicalNavigationAllowed===false,"Research-only result required");
  check(settings&&Object.keys(settings).length===stages[kind].length&&stages[kind].every(k=>Object.hasOwn(settings,k)),"Invalid parameter chain");
  const p={schema:"pulmo.local-instrument-evidence/1",caseId,sourceSha,kind,createdAt,artifacts:inventory(artifacts),implementation:{referenceCommit:release,gitBlobs:blobs,runtimeIdentityVerified:false},settings,result,publication:"LOCAL_UNPUBLISHED_RESEARCH",clinicalValidated:false,hardwareCommand:false};
- const body=canonical(p);check(body.length<=8*1024*1024,"Evidence record exceeds budget");return JSON.parse(body);
+ const body=canonical(p);check(body.length<=8*1024*1024-256,"Evidence record exceeds budget");return JSON.parse(body);
 }
 async function digest(v){const bytes=new TextEncoder().encode(canonical(v));const h=await root.crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,"0")).join("");}
-async function create(args){const p=payload(args);return {payload:p,sha256:await digest(p)};}
+async function create(args){const p=payload(args),record={payload:p,sha256:await digest(p)};check(new TextEncoder().encode(canonical(record)).length<=8*1024*1024,"Evidence record exceeds byte budget");return record;}
 async function verify(record,{caseId,sourceSha,artifacts,model}){
  check(record&&Object.keys(record).length===2&&sha(record.sha256)&&record.payload?.schema==="pulmo.local-instrument-evidence/1","Invalid evidence envelope");
- const p=record.payload;check(canonical(p).length<=8*1024*1024&&await digest(p)===record.sha256,"Evidence digest mismatch");
+ const p=record.payload;check(new TextEncoder().encode(canonical(record)).length<=8*1024*1024&&await digest(p)===record.sha256,"Evidence digest mismatch");
  check(p.caseId===caseId&&p.sourceSha===sourceSha&&canonical(p.artifacts)===canonical(inventory(artifacts)),"Case or source artifact identity changed");
  check(canonical(p)===canonical(payload({caseId,sourceSha,artifacts,kind:p.kind,settings:p.settings,result:p.result,createdAt:p.createdAt})),"Unsupported implementation or record metadata");
  const replay=execute(model,p.kind,p.settings),exact=canonical(replay)===canonical(p.result);
