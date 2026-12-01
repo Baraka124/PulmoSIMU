@@ -23,5 +23,14 @@ function solve(model,candidate,bending,params){
  check(Number.isFinite(sum)&&Number.isFinite(cap),"Nonfinite reaction summary");
  return Object.freeze({schema:"pulmo.local-channel-surrogate/1",model:"IDEAL_PLANAR_CIRCULAR_CHANNEL_FROM_DISCRETE_PATH",nodeIndex,nodeId:row.nodeId,sourceArcMM:row.arcMM,localSupportMM:row.supportMM,channelRadiusMM:R*1000,channelHalfWidthMM:w*1000,instrumentDiameterMM:diameterMM,inputs:Object.freeze(inputs),frictionCoefficient,normalReactionSumN:sum,coulombCapacitySumN:cap,activeNodes:result.activeNodes,minimumSampledGapMM:result.minSampledClearanceM*1000,maximumCompressionMM:result.maximumNodalCompressionM*1000,bendingEnergyJ:result.bendingEnergyJ,contactEnergyJ:result.contactEnergyJ,residual:result.scaledStationarityResidual,residualTolerance:result.residualTolerance,rows:Object.freeze(rows),localSurrogateEquilibriumSolved:true,anatomicalContactSolved:false,frictionSolved:false,shaftClearanceVerified:false,clinicalNavigationAllowed:false,hardwareCommand:false});
 }
-root.PulmoHostedContact=Object.freeze({solve});if(typeof module!=="undefined")module.exports=root.PulmoHostedContact;
+function friction(report,params){
+ check(report?.schema==="pulmo.local-channel-surrogate/1"&&report.localSurrogateEquilibriumSolved===true&&report.anatomicalContactSolved===false&&report.clinicalNavigationAllowed===false,"Solved local surrogate required");
+ const {axialRigidityN,tangentialStiffnessNPerM2,historyMM,parameterSource,sourceNote}=params||{};
+ check(Array.isArray(historyMM)&&historyMM.length>=2&&historyMM.length<=201&&historyMM.every(Number.isFinite),"Explicit displacement history required");
+ const profile={schema:"pulmo.fixed-normal-profile/1",source:"LOCAL_CIRCULAR_CHANNEL_SURROGATE",lengthM:report.inputs.lengthM,elements:report.inputs.elements,normalLoadsN:report.rows.map(r=>r.normalReactionMagnitudeN),anatomicalContactSolved:false,clinicalNavigationAllowed:false};
+ const result=root.PulmoInstrumentFriction.solveFixedNormal({axialRigidityN,tangentialStiffnessNPerM2,frictionCoefficient:report.frictionCoefficient,historyM:historyMM.map(v=>v/1000),parameterSource,sourceNote},profile);
+ check(result.coupling==="ONE_WAY_FIXED_NORMAL"&&result.steps.every(s=>Number.isFinite(s.driveForceN)&&s.incrementalDissipationJ>=0),"Invalid fixed-normal result");
+ return Object.freeze({schema:"pulmo.local-channel-friction/1",sourceNodeId:report.nodeId,model:result.model,coupling:result.coupling,steps:result.steps,totalDissipationJ:result.totalDissipationJ,peakAbsoluteDriveForceN:Math.max(...result.steps.map(s=>Math.abs(s.driveForceN))),peakResidualN:Math.max(...result.steps.map(s=>s.equilibriumResidualN)),anatomicalContactSolved:false,twoWayCouplingSolved:false,clinicalNavigationAllowed:false,hardwareCommand:false});
+}
+root.PulmoHostedContact=Object.freeze({solve,friction});if(typeof module!=="undefined")module.exports=root.PulmoHostedContact;
 })(globalThis);
