@@ -11,6 +11,7 @@ from segmentation_pipeline import prepare,load_source,sha
 from anatomy_fidelity import run as reconstruct
 from branch_geometry_workflow import run as branches
 from airway_spatial_evidence import run as spatial_evidence
+from airway_passage_bounds import run as passage_bounds
 from numerical_domain_workflow import run as domain
 from tetrahedral_domain import MAX_GRID,MAX_FOREGROUND
 from anatomical_branch_graph import MAX_VOXELS
@@ -88,6 +89,11 @@ def geometry(ct,mask,out):
         try:
             evidence=spatial_evidence(out,data,affine,report)
             report["branches"]["spatial_evidence"]="REVIEW_PENDING" if evidence["all_nodes_inside_mask"] and evidence["all_surface_vertices_match"] and evidence["all_sampled_edges_supported"] else "DISCREPANCIES"
+            try:
+                passage_bounds(out,data,affine,report,evidence)
+                report["branches"]["passage_bounds"]="REVIEW_PENDING"
+            except (ValueError,RuntimeError,KeyError,TypeError,OSError,np.linalg.LinAlgError):
+                report["branches"]["passage_bounds"]="UNAVAILABLE"
         except (ValueError,RuntimeError,KeyError,TypeError,OSError,np.linalg.LinAlgError):
             report["branches"]["spatial_evidence"]="UNAVAILABLE"
     if grid<=MAX_VOXELS and min(shape)>=3:
