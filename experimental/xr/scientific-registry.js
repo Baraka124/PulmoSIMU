@@ -8,10 +8,10 @@ const modes=Object.freeze({
  prepare_wall_domains:["engineering","anatomy","anatomy-receipt.json"],linear_solid:["engineering","prepare_wall_domains","coupled-preparation.json"],hyperelastic_solid:["engineering","prepare_wall_domains","coupled-preparation.json"],coupled_fsi:["engineering","prepare_wall_domains","coupled-preparation.json"],fsi_sensitivity:["engineering","prepare_wall_domains","coupled-preparation.json"]});
 const unique=(assets,group,name)=>{const a=assets.filter(x=>x.group===group&&x.name===name);check(a.length===1&&hash(a[0].sha256)&&hash(a[0].asset_id)&&Number.isSafeInteger(a[0].bytes)&&a[0].bytes>0,"Unique artifact required: "+name);return a[0];};
 function create(){
- let scope=null,local=new Map(),verified=new Map(),rows=[];
- function clear(){scope=null;local.clear();verified.clear();rows=[];}
+ let scope=null,local=new Map(),verified=new Map(),rows=[],generation=0;
+ function clear(){generation++;scope=null;local.clear();verified.clear();rows=[];}
  function sync(q,jobs){
-  if(!q||q.authorization!=="SERVER_CASE_READ_ACCEPTED"||q.workflowState!=="ANATOMY_REVIEW_PENDING"||!hash(q.sourceSha256)||!Array.isArray(q.assets)){clear();return;}
+  if(!q||q.authorization!=="SERVER_CASE_READ_ACCEPTED"||q.workflowState!=="ANATOMY_REVIEW_PENDING"||!hash(q.sourceSha256)||q.clinicalValidated!==false||!Array.isArray(q.assets)||!Array.isArray(jobs)){clear();return;}
   let receipt;try{receipt=unique(q.assets,"anatomy","anatomy-receipt.json");}catch{clear();return;}
   const key=q.caseId+":"+q.sourceSha256+":"+receipt.sha256;
   if(scope?.key!==key){clear();}
@@ -29,19 +29,19 @@ function create(){
   check(scope,"No authorized catalogue");const row=rows.find(r=>r.id===id);check(row?.publicationAsset,"Publication unavailable");const req=pub?.request,mode=modes[row.kind];
   check(pub.schema==="pulmo.hosted-publication/1"&&pub.experiment_id===id&&req?.schema==="pulmo.hosted-experiment-request/1"&&req.mode===row.kind&&req.review_attested===true&&req.anatomy_receipt_sha256===scope.receipt.sha256&&hash(req.parent_sha256)&&req.parameters&&typeof req.parameters==="object"&&!Array.isArray(req.parameters),"Publication lineage mismatch");
   const parentGroup=mode[1]==="anatomy"?"anatomy":req.parent_experiment_id;
-  check(mode[1]==="anatomy"?req.parent_experiment_id===null:scope.jobs.some(j=>j.experiment_id===parentGroup&&j.mode===mode[1]&&j.state==="RESULT_REVIEW_PENDING"),"Publication parent mismatch");
+  check(mode[1]==="anatomy"?req.parent_experiment_id===null:hash(parentGroup)&&scope.jobs.filter(j=>j.experiment_id===parentGroup&&j.mode===mode[1]&&j.state==="RESULT_REVIEW_PENDING").length===1,"Publication parent mismatch");
   const parent=unique(scope.assets,parentGroup,mode[2]);check(parent.sha256===req.parent_sha256,"Parent digest mismatch");
   check(pub.assets&&typeof pub.assets==="object"&&!Array.isArray(pub.assets)&&Object.keys(pub.assets).length>0&&Object.keys(pub.assets).length<=32,"Invalid publication inventory");
   const listed=scope.assets.filter(a=>a.group===id&&a.name!=="publication.json");check(listed.length===Object.keys(pub.assets).length,"Incomplete publication inventory");
   const required=[scope.receipt,parent,row.publicationAsset];
   for(const [name,meta] of Object.entries(pub.assets)){const a=unique(scope.assets,id,name);check(a.sha256===meta?.sha256&&a.bytes===meta.bytes,"Publication artifact mismatch");required.push(a);}
-  return {required:[...new Map(required.map(a=>[a.asset_id,a])).values()],parameters:req.parameters,assetCount:listed.length,parentSha256:parent.sha256,publicationSha256:row.publicationAsset.sha256};
+  return {scopeKey:scope.key,generation,required:[...new Map(required.map(a=>[a.asset_id,a])).values()],parameters:req.parameters,assetCount:listed.length,parentSha256:parent.sha256,publicationSha256:row.publicationAsset.sha256};
  }
- function markPublication(id,checked){check(scope&&rows.some(r=>r.id===id&&r.publicationAsset?.sha256===checked.publicationSha256)&&root.PulmoHostedCampus.contains(scope.assets,checked.required),"Publication no longer current");verified.set(id,checked);rows=rows.map(r=>r.id===id?{...r,status:"PUBLICATION_MANIFEST_CHECKED"}:r);}
+ function markPublication(id,checked){check(scope&&checked.scopeKey===scope.key&&checked.generation===generation&&rows.some(r=>r.id===id&&r.publicationAsset?.sha256===checked.publicationSha256)&&root.PulmoHostedCampus.contains(scope.assets,checked.required),"Publication no longer current");verified.set(id,checked);rows=rows.map(r=>r.id===id?{...r,status:"PUBLICATION_MANIFEST_CHECKED"}:r);}
  async function register(record,model,required){
-  check(scope&&root.PulmoHostedCampus.contains(scope.assets,required),"Current anatomy required");const key=scope.key;
+  check(scope&&root.PulmoHostedCampus.contains(scope.assets,required),"Current anatomy required");const key=scope.key,run=generation;
   const result=await root.PulmoHostedEvidence.verify(record,{caseId:scope.caseId,sourceSha:scope.sourceSha,artifacts:required,model});
-  check(result.exact&&scope?.key===key&&root.PulmoHostedCampus.contains(scope.assets,required),"Local exact replay required");
+  check(result.exact&&run===generation&&scope?.key===key&&root.PulmoHostedCampus.contains(scope.assets,required),"Local exact replay required");
   check(local.has(result.sha256)||local.size<50,"Local catalogue capacity (50 records)");
   const p=record.payload;local.set(result.sha256,{required:required.slice(),row:{id:result.sha256,kind:p.kind,domain:"instrument",origin:"LOCAL",status:"EXACT_REPLAY",createdAt:p.createdAt,clinicalValidated:false}});
   return result;
