@@ -71,14 +71,14 @@ function equipmentRegions(zone){
 function create(T,parent){
  const G=root.PulmoLaboratoryLayout.make(registry),group=new T.Group();group.name="Shared reference campus";group.visible=false;parent.add(group);
  const mat=c=>new T.MeshStandardMaterial({color:c,roughness:.85}),wall=mat(0xb5bec3),floor=mat(0x7b858a),ceiling=mat(0xa4adb1),bench=mat(0x46545c),top=mat(0x929fa6),trim=mat(0x465e6b),light=new T.MeshBasicMaterial({color:0xe7edf0});
- const unit=new T.BoxGeometry(1,1,1),batches=new Map();
+ const unit=new T.BoxGeometry(1,1,1),batches=new Map(),hostedLabels=[];
  function box(m,x,y,z,w,h,d){if(!batches.has(m))batches.set(m,[]);batches.get(m).push([x,y,z,w,h,d]);}
  function sign(text,x,y,z,rot,w=2.4,h=.28){const c=document.createElement("canvas");c.width=1024;c.height=160;const g=c.getContext("2d");g.fillStyle="#26343c";g.fillRect(0,0,1024,160);g.fillStyle="#ecf2f5";g.font="500 46px system-ui";g.textAlign="center";g.textBaseline="middle";g.fillText(text,512,80,980);const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));o.position.set(x,y,z);o.rotation.y=rot;group.add(o);return o;}
  for(const b of G.walls)box(b.kind==="lintel"?trim:wall,b.x,b.y,b.z,b.w,b.h,b.d);
  for(const s of registry.spaces){const {x,z}=s.bounds,cx=(x[0]+x[1])/2,cz=(z[0]+z[1])/2,w=x[1]-x[0],d=z[1]-z[0];box(floor,cx,-.05,cz,w,.1,d);box(ceiling,cx,registry.ceilingM+.04,cz,w,.08,d);box(light,cx,registry.ceilingM-.03,cz,w*.6,.035,.15);if(s.portal){const p=s.portal.center;sign(s.name,p[0],2.47,p[2]+(p[2]<0?.09:-.09),p[2]<0?0:Math.PI);}}
- for(const b of G.furniture){box(bench,b.x,.4,b.z,b.w,.8,b.d);box(top,b.x,.84,b.z,b.w,.06,b.d);const s=registry.spaces.find(s=>s.id===b.zone);sign(s.name,b.x,1.65,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.32);sign(s.id==="intervention"?"REFERENCE BRONCHOSCOPY":s.id==="anatomy"?"REFERENCE ANATOMY":s.id==="physiology"?"REFERENCE PHYSIOLOGY TOOLS":"REFERENCE INSTRUMENT TOOLS",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23);}
+ for(const b of G.furniture){box(bench,b.x,.4,b.z,b.w,.8,b.d);box(top,b.x,.84,b.z,b.w,.06,b.d);const s=registry.spaces.find(s=>s.id===b.zone);sign(s.name,b.x,1.65,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.32);const label=sign(s.id==="intervention"?"REFERENCE BRONCHOSCOPY":s.id==="anatomy"?"REFERENCE ANATOMY":s.id==="physiology"?"REFERENCE PHYSIOLOGY TOOLS":"REFERENCE INSTRUMENT TOOLS",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23),caseLabel=sign(s.id==="intervention"?"INDEPENDENT REFERENCE ONLY":"CASE-LINKED RESEARCH",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23);caseLabel.visible=false;hostedLabels.push([label,caseLabel]);}
  sign("PulmoSIMU  /  Scientific hub",0,2.35,-1.35,0,3.2,.32);
- const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[],intScreens=[],controls=[],hostedLabels=[];let hostedMode=false,hostedKey=null;
+ const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[],intScreens=[],controls=[];let hostedMode=false,hostedKey=null;
  let hubKey=null;
  const hc=document.createElement('canvas');hc.width=1024;hc.height=784;const hg=hc.getContext('2d'),ht=new T.CanvasTexture(hc);ht.encoding=T.sRGBEncoding;
  box(bench,hubTerminal.x,hubTerminal.y,-1.455,.98,.76,.05);
