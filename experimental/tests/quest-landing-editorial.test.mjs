@@ -5,8 +5,9 @@ const launcher=readFileSync(new URL('../../quest-short/index.html',import.meta.u
 const active=launcher.split('<dialog')[0];
 test('workstation launcher exposes two immersive choices and separate research destinations',()=>{
  assert.match(active,/<section class="launch-pane" aria-label="Launch a workspace">/);
- assert.equal((active.match(/class="launch-command"/g)||[]).length,9);
+ assert.equal((active.match(/class="launch-command"/g)||[]).length,10);
  assert.match(active,/Computational Respiratory Laboratory/);
+ assert.match(active,/experimental\/physiology-workstation\.html/);
  assert.match(active,/Reference procedure VR/);
  assert.match(active,/experimental\/hosted-workstation\.html/);
  assert.match(active,/Mixed reality/);

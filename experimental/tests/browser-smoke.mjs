@@ -641,7 +641,8 @@ try {
     await capabilityLauncher.setViewportSize({width,height:900});
     const q=await capabilityLauncher.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:innerWidth,links:[...document.querySelectorAll('.launch-command')].map(a=>({width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))}));
     assert.ok(q.scroll<=q.viewport+1,JSON.stringify(q));
-    assert.equal(q.links.length,9);
+    assert.equal(q.links.length,10);
+    assert.equal(await capabilityLauncher.locator('a.launch-command[href="../experimental/physiology-workstation.html"]').count(),1);
     assert.ok(q.links.every(a=>a.width>240&&a.height>=44));
   }
   await capabilityLauncher.screenshot({path:'/tmp/pulmosimu-ui01-launcher.png',fullPage:true});
