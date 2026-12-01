@@ -45,10 +45,16 @@ function create(){
   check(run===generation&&scope?.key===key&&root.PulmoHostedCampus.contains(scope.assets,required),"Local evidence authorization changed");
   if(!result.exact)return result;
   check(local.has(result.sha256)||local.size<50,"Local catalogue capacity (50 records)");
-  const p=record.payload;local.set(result.sha256,{required:required.slice(),row:{id:result.sha256,kind:p.kind,domain:"instrument",origin:"LOCAL",status:"EXACT_REPLAY",createdAt:p.createdAt,clinicalValidated:false}});
+  const p=record.payload;const canonical=root.PulmoHostedEvidence.canonical(record),bytes=new TextEncoder().encode(canonical).length;
+  check(bytes+Array.from(local.entries()).filter(([id])=>id!==result.sha256).reduce((sum,[,x])=>sum+x.bytes,0)<=24*1024*1024,"Local evidence retention budget (24 MiB)");
+  local.set(result.sha256,{record:JSON.parse(canonical),bytes,required:required.slice(),row:{id:result.sha256,kind:p.kind,domain:"instrument",origin:"LOCAL",status:"EXACT_REPLAY",createdAt:p.createdAt,clinicalValidated:false}});
   return result;
  }
- return Object.freeze({clear,sync,snapshot,publication,markPublication,register});
+ function reportSources(){
+  check(scope,"No authorized catalogue");
+  return {caseId:scope.caseId,sourceSha:scope.sourceSha,receipt:{...scope.receipt},rows:rows.map(r=>({...r})),localRecords:Array.from(local.values(),x=>JSON.parse(root.PulmoHostedEvidence.canonical(x.record))),required:[...new Map([scope.receipt,...Array.from(local.values()).flatMap(x=>x.required)].map(a=>[a.asset_id,a])).values()]};
+ }
+ return Object.freeze({clear,sync,snapshot,publication,markPublication,register,reportSources});
 }
 root.PulmoScientificRegistry=Object.freeze({create});if(typeof module!=="undefined")module.exports=root.PulmoScientificRegistry;
 })(globalThis);
