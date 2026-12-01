@@ -14,7 +14,7 @@
 <script src="./experimental/anatomy/reference-package.js?v=inf06"></script>
 <script src="./experimental/anatomy/hosted-surface.js"></script>
 <script src="./experimental/xr/hosted-spatial-frame.js?v=R2-INT03F"></script>
-<script src="./experimental/xr/hosted-fields.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04E"></script>
+<script src="./experimental/xr/hosted-campus.js?v=R2-INT05B"></script><script src="./experimental/xr/hosted-fields.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04E"></script>
 <script src="./experimental/anatomy/lobe-territories.js?v=A22-FISSURE-ATLAS"></script>
 <script src="./experimental/anatomy/nifti-source.js?v=E2-LOCAL-CT"></script>
 <script src="./experimental/xr/ct-spatial-mpr.js?v=E2-SOURCE-MPR"></script>
@@ -66,7 +66,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-EQ07"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-INT04E"></script>
+<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-EQ07"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-INT05B"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -4647,8 +4647,12 @@ function receiveHostedAnatomy(){
  const nonce=location.hash.slice(1),origin=location.origin,protocol='pulmo.hosted-anatomy/1';
  if(!/^[0-9a-f-]{36}$/.test(nonce))return;
  const fieldOnly=new URLSearchParams(location.search).get('hostedField')==='1';
- let closed=false,received=false,cloud=null,fieldControls=null;
- const reply=type=>window.parent.postMessage({protocol,nonce,type},origin);
+ let closed=false,received=false,cloud=null,fieldControls=null,stationControls=null,context=null,routeId=null,pending=null,sequence=0,loading=false;
+ const reply=(type,request=0)=>window.parent.postMessage({protocol,nonce,type,request},origin);
+ function stationUI(){if(!context)return;stationControls?.remove();const p=document.createElement('div');stationControls=p;p.setAttribute('role','group');p.setAttribute('aria-label','Case scientific stations');const select=document.createElement('select');select.setAttribute('aria-label','Destination scientific station');for(const r of context.routes){const o=document.createElement('option');o.value=r.id;o.textContent=r.station+' · '+r.label;select.append(o);}select.value=routeId;const b=document.createElement('button');b.type='button';b.textContent='Transfer station';b.onclick=()=>requestStation(select.value);p.append(select,b);document.getElementById('ct-source-warning').after(p);}
+ function snapshotStation(){return {caseId:context.caseId,routeId,routes:context.routes.map(r=>({...r})),pending:pending!==null||loading};}
+ function requestStation(id){if(closed||!context||pending!==null||loading||id===routeId)return false;window.PulmoHostedCampus.route(context,id);pending={id,request:++sequence};window.parent.postMessage({protocol,nonce,type:'station-request',routeId:id,request:sequence},origin);return true;}
+ function publishStation(){if(!context)return;patientData.hostedCampusControls=Object.freeze({snapshot:snapshotStation,request:requestStation});stationUI();}
  function dispose(){
   fieldControls?.remove();fieldControls=null;patientData.hostedNumericalControls=null;if(cloud){cloud.dispose();cloud=null;}
   const o=patientData.gltf;if(o){mGrp.remove(o);o.traverse(n=>{if(n.isMesh){n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:[n.material])m?.dispose();}});}
@@ -4656,21 +4660,26 @@ function receiveHostedAnatomy(){
  }
  window.addEventListener('message',async e=>{
   if(e.origin!==origin||e.source!==window.parent||e.data?.protocol!==protocol||e.data?.nonce!==nonce)return;
-  if(e.data.type==='close'){closed=true;try{await rBro.xr.getSession()?.end();}catch{}dispose();return;}
-  if(received||closed||e.data.type!==(fieldOnly?'field':'geometry'))return;received=true;
+  if(e.data.type==='close'||e.data.type==='station-error'){closed=true;try{await rBro.xr.getSession()?.end();}catch{}dispose();return;}
+  if(closed||loading||!['field','geometry'].includes(e.data.type))return;
+  const request=e.data.request??0,swapping=received;if(swapping&&(!pending||request!==pending.request||e.data.routeId!==pending.id))return;if(!swapping&&(request!==0||e.data.type!==(fieldOnly?'field':'geometry')))return;
+  loading=true;received=true;
   try{
-   if(fieldOnly){
+   if(e.data.context){const incoming=e.data.context,R=window.PulmoHostedCampus.route(incoming,e.data.routeId);if(R.kind!==e.data.type||swapping&&JSON.stringify(incoming)!==JSON.stringify(context))throw Error('Station context mismatch');context=incoming;routeId=R.id;}else if(swapping)throw Error('Missing station context');
+   if(swapping)dispose();
+   if(e.data.type==='field'){
     const {fieldBytes,publicationBytes,asset,inventory,index,timeIndex}=e.data;
-    if(patientData.loaded||rBro.xr.isPresenting||!Array.isArray(inventory)||inventory.length>5000||!Number.isSafeInteger(index)||index<0||!(fieldBytes instanceof ArrayBuffer)||fieldBytes.byteLength>16*1024*1024||!(publicationBytes instanceof ArrayBuffer)||publicationBytes.byteLength>1048576)throw Error('Invalid numerical handoff');
+    if(patientData.loaded||(!swapping&&rBro.xr.isPresenting)||!Array.isArray(inventory)||inventory.length>5000||!Number.isSafeInteger(index)||index<0||!(fieldBytes instanceof ArrayBuffer)||fieldBytes.byteLength>16*1024*1024||!(publicationBytes instanceof ArrayBuffer)||publicationBytes.byteLength>1048576)throw Error('Invalid numerical handoff');
     const unique=(group,name)=>{const a=inventory.filter(x=>x.group===group&&x.name===name);if(a.length!==1)throw Error('Unique provenance artifact required');return a[0];};
     const field=unique(asset?.group,'field-review.json'),publication=unique(asset?.group,'publication.json');
     const verify=async(b,a)=>{if(b.byteLength!==a.bytes||!(/^[a-f0-9]{64}$/.test(a.sha256)))throw Error('Numerical byte identity mismatch');const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');if(h!==a.sha256||closed)throw Error('Numerical hash mismatch');return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));};
     const data=await verify(fieldBytes,field),pub=await verify(publicationBytes,publication);
     const F=window.PulmoHostedFields,review=F.lineage(F.validate(data,field,inventory),pub,inventory);
+    if(context&&(review.experimentId!==routeId||review.anatomyReceiptSha256!==context.receiptSha256))throw Error('Station experiment mismatch');
     if(closed)throw Error('Viewer closed');
     cloud=window.PulmoHostedPointCloud.create(THREE,review,index,timeIndex);patientData.gltf=cloud.group;mGrp.add(cloud.group);patientData.loaded=true;
     patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};patientData.sourceManifest=null;patientData.xrAudit=null;patientData.hostedNumericalReview=review;
-    mmPerUnit=1000;setViewMode('research');_focusCameraOnGLB(cloud.group);
+    mmPerUnit=1000;if(meshMode!=='research')setViewMode('research');if(!rBro.xr.isPresenting)_focusCameraOnGLB(cloud.group);
     function refreshLegend(f){const legend=f.quantity+' · '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s')+(f.timeCount>1?' · snapshot '+(f.timeIndex+1)+'/'+f.timeCount+' ('+f.solvedCount+' solved)':'');
      document.getElementById('ct-source-warning').textContent=legend+' · independent numerical inspection · no anatomy overlay';
      document.getElementById('ext-label').textContent='NUMERICAL SAMPLES · '+legend+' · NO ANATOMY OVERLAY';return f;}
@@ -4678,10 +4687,11 @@ function receiveHostedAnatomy(){
     fieldControls=document.createElement('div');fieldControls.setAttribute('role','group');fieldControls.setAttribute('aria-label','Numerical field and solved time controls');
     for(const [label,fn] of [['Previous field',()=>patientData.hostedNumericalControls.field(-1)],['Next field',()=>patientData.hostedNumericalControls.field(1)],['Earlier solved time',()=>patientData.hostedNumericalControls.time(-1)],['Later solved time',()=>patientData.hostedNumericalControls.time(1)]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.className='vt-btn';b.disabled=label.includes('time')&&cloud.snapshot().timeCount<2;b.addEventListener('click',fn);fieldControls.append(b);}
     document.getElementById('ct-source-warning').after(fieldControls);refreshLegend(cloud.snapshot());
-    if(meshMode!=='research')throw Error('Research mode unavailable');reply('loaded');return;
+    if(meshMode!=='research')throw Error('Research mode unavailable');pending=null;loading=false;publishStation();if(swapping&&rBro.xr.isPresenting)xrProcedural?.refreshHostedSource?.();reply('loaded',request);return;
    }
    const {bytes,evidence,metadataBytes,metadataSha256,maskSha256}=e.data;
-   if(!evidence||evidence.artifactBytesVerified!==true||evidence.clinicalValidated!==false||evidence.CTLinkedBronchoscopyAllowed!==false||!(/^[a-f0-9]{64}$/.test(evidence.assetSha256))||!(bytes instanceof ArrayBuffer)||bytes.byteLength>128*1024*1024||patientData.loaded||rBro.xr.isPresenting)throw Error('Invalid hosted anatomy handoff');
+   if(!evidence||evidence.artifactBytesVerified!==true||evidence.clinicalValidated!==false||evidence.CTLinkedBronchoscopyAllowed!==false||!(/^[a-f0-9]{64}$/.test(evidence.assetSha256))||!(bytes instanceof ArrayBuffer)||bytes.byteLength>128*1024*1024||patientData.loaded||(!swapping&&rBro.xr.isPresenting))throw Error('Invalid hosted anatomy handoff');
+   if(context&&(evidence.caseId!==context.caseId||evidence.normalizedSourceSha256!==context.sourceSha256||!evidence.required?.some(a=>a.group==='anatomy'&&a.name==='anatomy-receipt.json'&&a.sha256===context.receiptSha256)))throw Error('Station anatomy mismatch');
    const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
    if(actual!==evidence.assetSha256||closed)throw Error('Hosted surface identity mismatch');
    if(!(metadataBytes instanceof ArrayBuffer)||metadataBytes.byteLength<2||metadataBytes.byteLength>1048576||!(/^[a-f0-9]{64}$/.test(metadataSha256)))throw Error('Missing reconstruction metadata');
@@ -4695,15 +4705,15 @@ function receiveHostedAnatomy(){
     try{if(closed){dispose();throw Error('Viewer closed');}
      patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};
      patientData.hostedSpatialFrame=frame;patientData.sourceManifest=metadata;
-     mmPerUnit=1000;setViewMode('research');_focusCameraOnGLB(patientData.gltf);
+     mmPerUnit=1000;if(meshMode!=='research')setViewMode('research');if(!rBro.xr.isPresenting)_focusCameraOnGLB(patientData.gltf);
      document.getElementById('ct-source-warning').textContent='Hosted airway surface · geometry and producer frame verified · independent CT registration pending · anatomy only';
      if(meshMode!=='research')throw Error('Research mode unavailable');resolve();
     }catch(err){reject(err);}
    },{deferFocus:true,onError:reject}));
-   if(!closed)reply('loaded');
-  }catch(err){dispose();reply('rejected');}
+   if(!closed){pending=null;loading=false;publishStation();if(swapping&&rBro.xr.isPresenting)xrProcedural?.refreshHostedSource?.();reply('loaded',request);}
+  }catch(err){loading=false;pending=null;dispose();stationControls?.remove();patientData.hostedCampusControls=null;reply('rejected',request);}
  });
- window.addEventListener('pagehide',()=>{closed=true;dispose();});
+ window.addEventListener('pagehide',()=>{closed=true;dispose();stationControls?.remove();patientData.hostedCampusControls=null;});
  setTimeout(()=>{if(!closed)reply('ready');},300);
 }
 receiveHostedAnatomy();
