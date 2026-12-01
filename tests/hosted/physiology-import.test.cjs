@@ -1,4 +1,4 @@
-const test=require("node:test"),assert=require("node:assert/strict");const P=require("../../experimental/anatomy/hosted-physiology-import.js");
+const test=require("node:test"),assert=require("node:assert/strict");let P;test.before(async()=>{await import("../../experimental/anatomy/hosted-physiology-import.js");P=globalThis.PulmoMeasuredPhysiology;});
 const header="Time,Pressure,Flow,V_tidal,InspInd,Chest,Abd";
 const csv=header+"\n0,0.2,0.1,0.02,1,920,810\n0.01,-0.1,-0.2,0.03,,921,811\n0.02,0.3,0.4,0.04,NaN,922,812\n";
 test("documented processed CPAP header, actual values, gaps and timing",()=>{const r=P.parse(csv);assert.equal(r.sampleCount,3);assert.equal(r.estimatedSampleRateHz,100);assert.deepEqual(r.values.flow,[.1,-.2,.4]);assert.deepEqual(r.values.insp,[1,null,null]);assert.equal(r.stats.insp.missing,2);assert.equal(r.sourceAuthenticityVerified,false);assert.equal(r.anatomyLinked,false);assert.equal(P.sensorCsv(r,"flow"),"time_s,raw_value\n0,0.1\n0.01,-0.2\n0.02,0.4\n");});
