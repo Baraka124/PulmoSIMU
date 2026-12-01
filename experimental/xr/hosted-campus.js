@@ -36,7 +36,7 @@ function roomRoutes(context,zone){
 function roomState(context,zone,field){
  const available=roomRoutes(context,zone),active=available.find(r=>r.id===context?.routeId),pending=context?.pending===true;
  const current=active&&!pending?active:null;
- const values=current?.kind==="field"&&field&&Number.isFinite(field.range?.[0])&&Number.isFinite(field.range?.[1])&&Number.isSafeInteger(field.sampleCount)?[String(field.quantity)+" · "+String(field.unit),field.range.map(x=>x.toPrecision(5)).join(" to "),field.sampleCount+" computed samples",field.time_s===null?"Static result":"Solved t = "+field.time_s+" s"]:[];
+ const values=current?.kind==="field"&&field&&Number.isFinite(field.range?.[0])&&Number.isFinite(field.range?.[1])&&Number.isSafeInteger(field.sampleCount)?[String(field.quantity)+" · "+String(field.unit),(field.sampleStatistics?"Sample range ":"Scale ")+(field.sampleStatistics?.range??field.range).map(x=>x.toPrecision(5)).join(" to "),field.sampleCount+" samples"+(field.sampleStatistics?" · median "+field.sampleStatistics.median.toPrecision(5):""),field.time_s===null?"Static result":"Solved t = "+field.time_s+" s"]:[];
  return {zone,available:available.length,active:current?.id??null,ready:Boolean(current),pending,rows:zone==="intervention"?["INDEPENDENT REFERENCE ONLY","No case-linked procedure available"]:pending?["VERIFYING CASE ARTIFACTS"]:current?[current.label,...values]:available.length?["SELECT CASE EXPERIMENT",available.length+" authorized routes listed"]:["NO CASE RESULT AVAILABLE"],referenceSeparate:true};
 }
 function roomActionAllowed(context,zone,action,state){

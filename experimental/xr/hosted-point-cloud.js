@@ -16,11 +16,14 @@ function prepare(review){
 function create(THREE,review,index=0,initialTime){
  const data=prepare(review),f=data.fields[index];if(!f)throw Error("Invalid field selection");
  const timeCount=review.temporal?.times.length??1;if(initialTime!==undefined&&(!Number.isSafeInteger(initialTime)||initialTime<0||initialTime>=timeCount))throw Error('Invalid solved time selection');
- let fieldIndex=index,timeIndex=initialTime??timeCount-1,disposed=false;
+ let fieldIndex=index,timeIndex=initialTime??timeCount-1,disposed=false,statistics=null;
  const group=new THREE.Group(),g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(f.positions,3));g.setAttribute("color",new THREE.BufferAttribute(f.colors,3));
  g.computeBoundingSphere();const material=new THREE.PointsMaterial({size:.0025,vertexColors:true,sizeAttenuation:true});const points=new THREE.Points(g,material);group.add(points);group.name="independent-numerical-samples";
- function snapshot(){const field=data.fields[fieldIndex],history=review.temporal;return Object.freeze({quantity:field.quantity,unit:field.unit,range:history?history.series[fieldIndex].range:field.range,time_s:history?history.times[timeIndex]:field.time_s,sampleCount:field.sampleCount,index:fieldIndex,fieldCount:data.fields.length,timeIndex,timeCount:history?history.times.length:1,solvedCount:history?history.solvedCount:1});}
+ function snapshot(){const field=data.fields[fieldIndex],history=review.temporal;return Object.freeze({quantity:field.quantity,unit:field.unit,range:history?history.series[fieldIndex].range:field.range,time_s:history?history.times[timeIndex]:field.time_s,sampleCount:field.sampleCount,sampleStatistics:statistics,index:fieldIndex,fieldCount:data.fields.length,timeIndex,timeCount:history?history.times.length:1,solvedCount:history?history.solvedCount:1});}
  function update(){if(disposed)throw Error("Numerical viewer closed");const field=data.fields[fieldIndex],history=review.temporal;let colors=field.colors;
+  const values=history?history.series[fieldIndex].values[timeIndex]:review.fields[fieldIndex].values;
+  const sorted=values.slice().sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
+  statistics=Object.freeze({range:Object.freeze([sorted[0],sorted.at(-1)]),median:sorted.length%2?sorted[mid]:sorted[mid-1]/2+sorted[mid]/2,weighting:"UNWEIGHTED_RETAINED_SAMPLES"});
   if(history){const series=history.series[fieldIndex],values=series.values[timeIndex],[lo,hi]=series.range;colors=new Float32Array(values.length*3);for(let i=0;i<values.length;i++)colors.set(color(values[i],lo,hi),3*i);}
   g.dispose();g.setAttribute("position",new THREE.BufferAttribute(field.positions,3));g.setAttribute("color",new THREE.BufferAttribute(colors,3));g.computeBoundingBox();g.computeBoundingSphere();return snapshot();}
  function stepField(delta=1){fieldIndex=(fieldIndex+(delta<0?-1:1)+data.fields.length)%data.fields.length;return update();}

@@ -24,7 +24,25 @@ function review(m,mask,verifiedHash){
  while(head<tail){const i=queue[head++],x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/plane);if(x>0)visit(i-1);if(x<nx-1)visit(i+1);if(y>0)visit(i-nx);if(y<ny-1)visit(i+nx);if(z>0)visit(i-plane);if(z<nz-1)visit(i+plane);}
  const landmarks=labels.map((name,i)=>({name,voxel:ls[name].slice(),rasMm:ls[name].map((v,j)=>o[j]+v*s[j]),connectedToOralEntry:seen[ids[i]]===1}));
  const connected=landmarks.every(v=>v.connectedToOralEntry);
- return {schema:"pulmo.upper-airway-review/1",state:connected?"LANDMARK_CONNECTIVITY_PRESENT":"DISCONNECTED_LANDMARKS",maskSha256:verifiedHash,declaredSourceImageSha256:m.sourceImageSha256,sourceImageBytesVerified:false,modality:m.modality,dimensions:d.slice(),spacingMm:s.slice(),landmarks,foregroundVoxels:voxels,oralComponentVoxels:tail,oralComponentVolumeMm3:tail*s[0]*s[1]*s[2],segmentationValidated:false,landmarkAnatomyValidated:false,orderedPathValidated:false,scopeClearanceValidated:false,mannequinRegistrationAvailable:false,clinicalNavigationAllowed:false};
+ // Each consecutive pair is searched in the original binary mask, excluding
+ // all other declared landmarks. Minimum face-step path, not a centerline,
+ // shortest metric geodesic, or proof of a traversable anatomical route.
+ const steps=[-1,1,-nx,nx,-plane,plane],weights=[s[0],s[0],s[1],s[1],s[2],s[2]];
+ function segment(a,b){
+  seen.fill(0);head=0;let count=1;queue[0]=a;seen[a]=7;
+  const blocked=new Set(ids.filter(i=>i!==a&&i!==b));
+  while(head<count&&!seen[b]){
+   const i=queue[head++],x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/plane);
+   const valid=[x>0,x<nx-1,y>0,y<ny-1,z>0,z<nz-1];
+   for(let k=0;k<6;k++){if(!valid[k])continue;const j=i+steps[k];if(mask[j]!==1||seen[j]||blocked.has(j))continue;seen[j]=k+1;queue[count++]=j;}
+  }
+  if(!seen[b])return {faceSteps:null,voxelPathLengthMm:null};
+  let i=b,faceSteps=0,length=0;while(i!==a){const k=seen[i]-1;i-=steps[k];faceSteps++;length+=weights[k];}
+  return {faceSteps,voxelPathLengthMm:length};
+ }
+ const landmarkSegments=labels.slice(1).map((to,i)=>({from:labels[i],to,...(connected?segment(ids[i],ids[i+1]):{faceSteps:null,voxelPathLengthMm:null})}));
+ const allConsecutivePairsFound=landmarkSegments.every(v=>v.faceSteps!==null);
+ return {schema:"pulmo.upper-airway-review/1",state:connected?"LANDMARK_CONNECTIVITY_PRESENT":"DISCONNECTED_LANDMARKS",maskSha256:verifiedHash,declaredSourceImageSha256:m.sourceImageSha256,sourceImageBytesVerified:false,modality:m.modality,dimensions:d.slice(),spacingMm:s.slice(),landmarks,foregroundVoxels:voxels,oralComponentVoxels:tail,oralComponentVolumeMm3:tail*s[0]*s[1]*s[2],landmarkSegments,allConsecutivePairsFound,routeMeasurement:"MINIMUM_FACE_STEPS_EXCLUDING_OTHER_LANDMARKS",segmentationValidated:false,landmarkAnatomyValidated:false,orderedPathValidated:false,scopeClearanceValidated:false,mannequinRegistrationAvailable:false,clinicalNavigationAllowed:false};
 }
 async function sha256(bytes){check(root.crypto?.subtle,"SHA-256 unavailable");return Array.from(new Uint8Array(await root.crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");}
 root.PulmoUpperAirwayReview={review,sha256,labels};if(typeof module!=="undefined")module.exports=root.PulmoUpperAirwayReview;

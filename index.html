@@ -14,7 +14,7 @@
 <script src="./experimental/anatomy/reference-package.js?v=inf06"></script>
 <script src="./experimental/anatomy/hosted-surface.js"></script>
 <script src="./experimental/xr/hosted-spatial-frame.js?v=R2-INT03F"></script>
-<script src="./experimental/xr/hosted-campus.js?v=R2-INT05C"></script><script src="./experimental/xr/hosted-fields.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-airway.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-passage.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-biomechanics.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-rod.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-rod-view.js?v=R2-INT06G"></script>
+<script src="./experimental/xr/hosted-campus.js?v=R2-INT05C-SC02"></script><script src="./experimental/xr/hosted-fields.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04E-SC02"></script><script src="./experimental/xr/hosted-airway.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-passage.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-biomechanics.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-rod.js?v=R2-INT06G"></script><script src="./experimental/xr/hosted-rod-view.js?v=R2-INT06G"></script>
 <script src="./experimental/anatomy/lobe-territories.js?v=A22-FISSURE-ATLAS"></script>
 <script src="./experimental/anatomy/nifti-source.js?v=E2-LOCAL-CT"></script>
 <script src="./experimental/xr/ct-spatial-mpr.js?v=E2-SOURCE-MPR"></script>
@@ -66,7 +66,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-INT05C"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-FINAL-QUALITY-B"></script>
+<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-INT05C"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-FINAL-QUALITY-B-SC02"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -4698,8 +4698,8 @@ function receiveHostedAnatomy(){
     cloud=window.PulmoHostedPointCloud.create(THREE,review,index,timeIndex);patientData.gltf=cloud.group;mGrp.add(cloud.group);patientData.loaded=true;
     patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};patientData.sourceManifest=null;patientData.xrAudit=null;patientData.hostedNumericalReview=review;
     mmPerUnit=1000;if(meshMode!=='research')setViewMode('research');if(!rBro.xr.isPresenting)_focusCameraOnGLB(cloud.group);
-    function refreshLegend(f){const legend=f.quantity+' · '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s')+(f.timeCount>1?' · snapshot '+(f.timeIndex+1)+'/'+f.timeCount+' ('+f.solvedCount+' solved)':'');
-     document.getElementById('ct-source-warning').textContent=legend+' · independent numerical inspection · no anatomy overlay';
+    function refreshLegend(f){const legend=f.quantity+' · color scale '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s')+(f.timeCount>1?' · snapshot '+(f.timeIndex+1)+'/'+f.timeCount+' ('+f.solvedCount+' solved)':'');
+     document.getElementById('ct-source-warning').textContent=legend+(f.sampleStatistics?' · snapshot range '+f.sampleStatistics.range.map(x=>x.toPrecision(5)).join(' to ')+' · sample median '+f.sampleStatistics.median.toPrecision(5)+' '+f.unit:'')+' · independent numerical inspection · no anatomy overlay';
      document.getElementById('ext-label').textContent='NUMERICAL SAMPLES · '+legend+' · NO ANATOMY OVERLAY';return f;}
     patientData.hostedNumericalControls=Object.freeze({snapshot:()=>cloud.snapshot(),field:d=>refreshLegend(cloud.stepField(d)),time:d=>refreshLegend(cloud.stepTime(d))});
     fieldControls=document.createElement('div');fieldControls.setAttribute('role','group');fieldControls.setAttribute('aria-label','Numerical field and solved time controls');
