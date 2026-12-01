@@ -49,7 +49,7 @@ function renderCampusAccess(){const q=campusAccess.snapshot(),context=PulmoHoste
  if(station.id==="intervention")host.append(el("p","Reference procedures remain separate from this authenticated case."));
 }
 const surface=PulmoHostedSurface.create($("surface"),$("surface-caption"));
-let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,branchHighlight=null,unsupportedEdges=null,yaw=.55,pitch=.2,drag=null;
+let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,branchHighlight=null,unsupportedEdges=null,rodPreview=null,yaw=.55,pitch=.2,drag=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
@@ -70,7 +70,7 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;$("result").replaceChildren();draw();}
+function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
 function clearCase(){campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
@@ -129,7 +129,7 @@ function scientificSummary(host,title,rows){
  host.append(dl);
 }
 async function inspect(asset,data,run=epoch){
- const host=$("result");host.replaceChildren();
+ const host=$("result");host.replaceChildren();rodPreview=null;draw();
  if(data.schema==="pulmo.hosted-field-review/1"){
   const initial=PulmoHostedFields.validate(data,asset,assets);
   const pubs=assets.filter(a=>a.group===asset.group&&a.name==="publication.json");
@@ -210,7 +210,7 @@ async function inspect(asset,data,run=epoch){
   if(run!==epoch||selected!==id||!client.valid())return;
   const audit=PulmoHostedAirway.lineage(data,analysis,geometry,receipt,q.assets,q.sourceSha256);
   if(!await campusAccess.revalidate(id,[graphAsset,analysisAsset,geometryAsset,receiptAsset,unique("airway.nii.gz")]))throw Error("Graph authorization changed");if(run!==epoch||selected!==id)return;
-  graph=data;branchHighlight=null;unsupportedEdges=null;$("surface-pane").hidden=true;$("graph-pane").hidden=false;draw();
+  graph=data;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("surface-pane").hidden=true;$("graph-pane").hidden=false;draw();
   scientificSummary(host,"Source-linked airway topology",[["Nodes",audit.nodes],["Edges",audit.edges],["Components",audit.components],["Cycle rank",audit.cycles],["Isolated nodes",audit.isolated],["Branch chains",audit.branches.length],["Total skeleton length",audit.totalLengthMM,"mm"]]);
   host.append(el("p","Producer lineage and graph arithmetic checked. Cycles and fragments retained. EDT radii are voxel-based proxies; lumen occupancy and clinical navigation are not validated."));
   const spatialAsset=q.assets.filter(a=>a.group==="anatomy"&&a.name==="branches/spatial-evidence.json");
@@ -244,12 +244,27 @@ async function inspect(asset,data,run=epoch){
         if(token!==run||selected!==id||graph!==data||!client.valid()||!currentCandidate||Object.entries(inputs).some(([k,i])=>!i.value.trim()||Number(i.value)!==passageInputs[k]))throw Error("Re-evaluate the current authorized passage first");
         const candidate=currentCandidate,values={parameterSource:provenance.value,sourceNote:note.value.trim()};for(const [k,i] of Object.entries(mechInputs)){if(!i.value.trim()||!i.checkValidity())throw Error("Enter explicit "+k);values[k]=Number(i.value);}
         if(!await campusAccess.revalidate(id,required)||token!==epoch||selected!==id||graph!==data||candidate!==currentCandidate||Object.entries(mechInputs).some(([k,i])=>!i.value.trim()||Number(i.value)!==values[k])||provenance.value!==values.parameterSource||note.value.trim()!==values.sourceNote)throw Error("Mechanical inputs or authorization changed");
-        const m=PulmoHostedBiomechanics.analyze(model,candidate,values);mechanicsResult.replaceChildren();scientificSummary(mechanicsResult,"Prescribed bending demand",[["Peak discrete curvature",m.peakCurvaturePerM,"1/m"],["Peak equivalent bending moment",m.peakMomentNm,"N·m"],["Discrete bending energy",m.energyJ,"J"],["Nodes above comparison limit",m.exceedCount],["Peak-demand node",m.peakNodeId]]);
+        const m=PulmoHostedBiomechanics.analyze(model,candidate,values);rodPreview=null;draw();mechanicsResult.replaceChildren();scientificSummary(mechanicsResult,"Prescribed bending demand",[["Peak discrete curvature",m.peakCurvaturePerM,"1/m"],["Peak equivalent bending moment",m.peakMomentNm,"N·m"],["Discrete bending energy",m.energyJ,"J"],["Nodes above comparison limit",m.exceedCount],["Peak-demand node",m.peakNodeId]]);
         try{const b=PulmoHostedBiomechanics.benchmark(m);scientificSummary(mechanicsResult,"Independent planar pure-moment benchmark",[["Status",b.status],["Solved curvature",b.solvedCurvaturePerM,"1/m"],["Solved angle",b.solvedAngleRad,"rad"],["Stationarity residual",b.residual]]);}catch(e){mechanicsResult.append(el("p","Independent benchmark unavailable: "+e.message));}
         mechanicsResult.append(el("p","No anatomical equilibrium, shaft clearance, wall contact, torsion or device calibration established."));
         const local=el("section"),fields=el("div",undefined,"metric-grid"),output=el("div"),ci={};
         local.append(el("h3","Local channel contact and friction"),el("p","Equivalent planar circular channel derived from one discrete bend and adjacent conservative voxel bounds. Explicit assumed or reported loads and stiffness; not an actual reconstructed wall."));
         function numberField(target,store,key,label,min,max,step="any"){const l=el("label",label),i=el("input");i.type="number";i.min=String(min);i.max=String(max);i.step=step;i.required=true;l.append(i);target.append(l);store[key]=i;return i;}
+        const rod=el("section"),rf=el("div",undefined,"metric-grid"),ro=el("div"),ri={};
+        rod.append(el("h3","Three-dimensional bounded centreline equilibrium"),el("p","Fixed endpoint research window, discrete elastic energy and conservative graph-centred displacement balls. This is not a geometrically exact rod, wall-contact simulation or insertion model."));
+        numberField(rf,ri,"startIndex","First path index",0,candidate.path.length-3,"1");
+        numberField(rf,ri,"endIndex","Last path index (maximum 96 edges from first)",2,candidate.path.length-1,"1");
+        numberField(rf,ri,"axialRigidityN","Axial rigidity EA (N)",.001,1e8);
+        const rp=el("select");for(const [v,t] of [["","Select axial property provenance"],["ASSUMED","Assumed research property"],["OPERATOR_REPORTED_MEASUREMENT","Operator-reported measurement"]]){const o=el("option",t);o.value=v;rp.append(o);}const rl=el("label","Axial property provenance");rl.append(rp);rf.append(rl);const rn=el("textarea"),rnl=el("label","Axial property source note");rn.maxLength=300;rnl.append(rn);rf.append(rnl);
+        const rb=el("button","Solve bounded 3D equilibrium");rb.type="button";rb.disabled=candidate.path.length<3;rb.onclick=()=>action(async token=>{
+          if(token!==run||!rod.isConnected||candidate!==currentCandidate||selected!==id||graph!==data||!client.valid())throw Error("Re-evaluate authorized bending demand");
+          const p={...readInputs(ri),parameterSource:rp.value,sourceNote:rn.value.trim()};
+          if(!await campusAccess.revalidate(id,required)||token!==epoch||!rod.isConnected||candidate!==currentCandidate||selected!==id||graph!==data||Object.entries(ri).some(([k,i])=>!i.value.trim()||Number(i.value)!==p[k])||rp.value!==p.parameterSource||rn.value.trim()!==p.sourceNote)throw Error("Rod inputs or authorization changed");
+          rodPreview=null;ro.replaceChildren();draw();const r=PulmoHostedRod.solve(model,candidate,m,p);
+          scientificSummary(ro,"Bounded 3D model",[["Status",r.status],["Projected residual",r.projectedResidual],["Residual tolerance",r.residualTolerance],["Iterations",r.iterations],["Initial energy",r.initialEnergyJ,"J"],["Final total energy",r.totalEnergyJ,"J"],["Bending energy",r.bendingEnergyJ,"J"],["Axial energy",r.axialEnergyJ,"J"],["Maximum displacement",r.maximumDisplacementMM,"mm"],["Maximum axial strain",r.maxAbsAxialStrain],["Minimum remaining bound",r.minimumRemainingBoundMM,"mm"],["Active interior constraints",r.activeInteriorConstraints]]);
+          if(r.equilibriumSolved){rodPreview=r.rows;branchHighlight=candidate.path.slice(p.startIndex,p.endIndex+1);draw();ro.append(el("p","Amber: original graph window. Cyan: computed stationary centreline in the same RAS frame. Active constraints are mathematical displacement limits, not anatomical contact forces."));}
+          else ro.append(el("p","No converged geometry published."));ro.append(el("p","Stationarity does not prove a global or local minimum, actual lumen clearance, torsion, self-contact or clinical suitability."));
+        });for(const x of [...Object.values(ri),rp,rn])x.addEventListener("input",()=>{ro.replaceChildren();rodPreview=null;draw();});rod.append(rf,rb,ro);mechanicsResult.append(rod);
         numberField(fields,ci,"nodeIndex","Interior path index (1 to "+(candidate.path.length-2)+")",1,candidate.path.length-2,"1");
         numberField(fields,ci,"wallStiffnessNPerM2","Surrogate normal foundation stiffness (N/m²)",0,1e8);
         numberField(fields,ci,"tipMomentNm","Applied tip moment (N·m)",-10,10);
@@ -278,14 +293,14 @@ async function inspect(asset,data,run=epoch){
           });for(const i of [...Object.values(fi),history,fn])i.addEventListener("input",()=>fo.replaceChildren());fp.append(ff,fb,fo);output.append(fp);
         });for(const i of [...Object.values(ci),cp,cn])i.addEventListener("input",()=>output.replaceChildren());local.append(fields,cb,output);mechanicsResult.append(local);
 
-      });mech.append(mechanicsForm,mechButton,mechanicsResult);for(const i of [...Object.values(mechInputs),provenance,note])i.addEventListener("input",()=>mechanicsResult.replaceChildren());
-      for(const i of Object.values(inputs))i.addEventListener("input",()=>{currentCandidate=null;passageInputs=null;mech.hidden=true;mechanicsResult.replaceChildren();result.replaceChildren();branchHighlight=null;draw();});
+      });mech.append(mechanicsForm,mechButton,mechanicsResult);for(const i of [...Object.values(mechInputs),provenance,note])i.addEventListener("input",()=>{mechanicsResult.replaceChildren();rodPreview=null;draw();});
+      for(const i of Object.values(inputs))i.addEventListener("input",()=>{currentCandidate=null;passageInputs=null;mech.hidden=true;mechanicsResult.replaceChildren();result.replaceChildren();branchHighlight=null;rodPreview=null;draw();});
       const result=el("div"),button=el("button","Evaluate candidate passage");button.type="button";button.onclick=()=>action(async token=>{
         if(token!==run||selected!==id||graph!==data||!client.valid())throw Error("Reopen the authorized airway graph");
         const values={};for(const [k,input] of Object.entries(inputs)){if(!input.value.trim()||!input.checkValidity())throw Error("Enter valid explicit "+k);values[k]=Number(input.value);}
         if(!await campusAccess.revalidate(id,required)||token!==epoch||selected!==id||graph!==data)throw Error("Passage evidence authorization changed");
         if(Object.entries(inputs).some(([k,i])=>!i.value.trim()||Number(i.value)!==values[k]))throw Error("Passage inputs changed during verification");
-        const candidate=PulmoHostedPassage.search(model,values);result.replaceChildren();mechanicsResult.replaceChildren();currentCandidate=candidate.status==="VOXEL_MODEL_CANDIDATE"?candidate:null;passageInputs=currentCandidate?{...values}:null;mech.hidden=!currentCandidate;
+        const candidate=PulmoHostedPassage.search(model,values);result.replaceChildren();mechanicsResult.replaceChildren();rodPreview=null;currentCandidate=candidate.status==="VOXEL_MODEL_CANDIDATE"?candidate:null;passageInputs=currentCandidate?{...values}:null;mech.hidden=!currentCandidate;
         branchHighlight=candidate.path??null;draw();
         scientificSummary(result,"Voxel-model passage evaluation",[["Status",candidate.status.replaceAll("_"," ")],["Required envelope radius",candidate.requiredRadiusMM,"mm"],["Candidate length",candidate.lengthMM,"mm"],["Minimum conservative bound",candidate.minimumBoundMM,"mm"],["Maximum discrete turn",candidate.maximumDiscreteTurnDeg,"degrees"],["Node count",candidate.path?.length]]);
         result.append(el("p","No result authorizes insertion, clinical navigation or instrument actuation. A missing candidate does not prove anatomical obstruction."));
@@ -296,12 +311,12 @@ async function inspect(asset,data,run=epoch){
   }else host.append(el("p","Spatial evidence unavailable for this reconstruction; no occupancy or surface correspondence claimed."));
   const select=el("select");select.setAttribute("aria-label","Inspect candidate airway branch");const all=el("option","All candidate branches");all.value="";select.append(all);
   const cap=Math.min(audit.branches.length,2000);for(let j=0;j<cap;j++){const b=audit.branches[j],o=el("option","Branch "+b.id+" · "+b.lengthMM.toFixed(2)+" mm"+(b.closed?" · closed":""));o.value=String(b.id);select.append(o);}
-  const detail=el("div");select.onchange=()=>{detail.replaceChildren();const b=select.value===""?null:audit.branches[Number(select.value)];branchHighlight=b?.path??null;draw();if(b)scientificSummary(detail,"Candidate chain "+b.id,[["Component",b.component],["Length",b.lengthMM,"mm"],["Minimum EDT radius",b.minRadiusMM,"mm"],["Mean EDT radius",b.meanRadiusMM,"mm"],["Start node",b.start],["End node",b.end],["Closed chain",b.closed?"Yes":"No"]]);};
+  const detail=el("div");select.onchange=()=>{detail.replaceChildren();const b=select.value===""?null:audit.branches[Number(select.value)];branchHighlight=b?.path??null;rodPreview=null;draw();if(b)scientificSummary(detail,"Candidate chain "+b.id,[["Component",b.component],["Length",b.lengthMM,"mm"],["Minimum EDT radius",b.minRadiusMM,"mm"],["Mean EDT radius",b.meanRadiusMM,"mm"],["Start node",b.start],["End node",b.end],["Closed chain",b.closed?"Yes":"No"]]);};
   host.append(select,detail);if(cap<audit.branches.length)host.append(el("p","Branch selector lists the first "+cap+" chains; full graph and topology counts retained."));return;
  }
  if(asset.name.endsWith("branch-graph.json")){
   if(data.schema!=="pulmo.anatomical-branch-graph/1"||!Array.isArray(data.nodes_ras_mm)||data.nodes_ras_mm.length>100000||!data.nodes_ras_mm.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Array.isArray(data.branches)||!Array.isArray(data.edges)||data.edges.length>300000||!data.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(i=>Number.isInteger(i)&&i>=0&&i<data.nodes_ras_mm.length)))throw Error("Invalid branch graph");
-  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;unsupportedEdges=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
+  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;unsupportedEdges=null;rodPreview=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
  }
  if(asset.name==="steady-flow.json"){
   if(data.schema!=="pulmo.steady-network/1"||!Array.isArray(data.edges)||data.edges.length>100000)throw Error("Invalid flow result");
@@ -330,8 +345,9 @@ function draw(){
  const points=graph.nodes_ras_mm,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
  for(const p of points)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
  const center=lo.map((v,i)=>(v+hi[i])/2),scale=Math.min(c.width,c.height)*.78/Math.max(1,...hi.map((v,i)=>v-lo[i]));
- const projected=points.map(p=>{let [x,y,z]=p.map((v,i)=>v-center[i]);let X=x*Math.cos(yaw)-y*Math.sin(yaw),Y=x*Math.sin(yaw)+y*Math.cos(yaw);return [c.width/2+X*scale,c.height/2-(z*Math.cos(pitch)-Y*Math.sin(pitch))*scale];});
+ const project=p=>{let [x,y,z]=p.map((v,i)=>v-center[i]);let X=x*Math.cos(yaw)-y*Math.sin(yaw),Y=x*Math.sin(yaw)+y*Math.cos(yaw);return [c.width/2+X*scale,c.height/2-(z*Math.cos(pitch)-Y*Math.sin(pitch))*scale];};const projected=points.map(project);
  ctx.strokeStyle="#a6b8c5";ctx.lineWidth=1.5;ctx.beginPath();for(const e of graph.edges){const p=projected[e[0]],q=projected[e[1]];ctx.moveTo(...p);ctx.lineTo(...q);}ctx.stroke();if(unsupportedEdges?.length){ctx.strokeStyle="#ed7776";ctx.lineWidth=2.5;ctx.beginPath();for(const i of unsupportedEdges){const e=graph.edges[i];if(!e)continue;ctx.moveTo(...projected[e[0]]);ctx.lineTo(...projected[e[1]]);}ctx.stroke();}if(branchHighlight?.length>1){ctx.strokeStyle="#efbd72";ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<branchHighlight.length;i++){const p=projected[branchHighlight[i]];if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}ctx.stroke();}
+ if(rodPreview?.length>1){ctx.strokeStyle="#66d8ee";ctx.lineWidth=2.5;ctx.beginPath();rodPreview.forEach((v,i)=>{const p=project(v.deformedRASmm);if(i)ctx.lineTo(...p);else ctx.moveTo(...p);});ctx.stroke();for(const v of rodPreview.filter(v=>v.constraintActive)){const p=project(v.deformedRASmm);ctx.fillStyle="#66d8ee";ctx.beginPath();ctx.arc(p[0],p[1],3,0,Math.PI*2);ctx.fill();}}
  // A flow result is displayed in the table; do not paint an unrelated graph.
 }
 $("graph").addEventListener("pointerdown",e=>{if(!graph)return;drag=[e.clientX,e.clientY];$("graph").setPointerCapture(e.pointerId);});
