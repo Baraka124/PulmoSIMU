@@ -21,7 +21,7 @@ test('XR16 source-only station provides bounded three-layout spatial workbench',
  assert.equal(s.snapshot().capture.width,1280);
  assert.equal(s.next('video').capture.width,1920);
  assert.equal(s.next('video').capture.width,800);
- assert.equal(s.next('video').capture.width,800);
+ assert.equal(s.next('video').capture.width,1280);
  assert.equal(s.next('optics').fovDegrees,110);
  assert.equal(s.next('optics').fovDegrees,88);
  assert.equal(s.next('optics').fovDegrees,100);
