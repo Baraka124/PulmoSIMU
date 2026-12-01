@@ -86,9 +86,28 @@ test('XR16 uses original clinical engine and independent world-space displays',(
   "getMeshMode()==='patient'",
   'camScope.fov=originalScopeFov'
  ])assert.ok(xr.includes(token),'XR-16 implementation missing: '+token);
- assert.match(original,/bronchoscopy-station\.js\?v=R2-HD/);
+ assert.match(original,/bronchoscopy-station\.js\?v=R2-FINAL-QUALITY/);
  assert.ok(/procedural-immersive\.js\?v=[\w-]+/.test(original));
  assert.ok(original.includes('vec3 vD=normalize(cameraPosition-vWP)'),
   'Mucosa illumination must follow the actual camera, not the scene origin');
  assert.ok(!source.includes('fetch('),'Station must not fetch or transmit CT data');
+});
+
+test('stable procedure slots do not overlap at the authored viewing anchor',()=>{
+ const envSource=readFileSync(new URL('../xr/spatial-experience.js',import.meta.url),'utf8');
+ runInNewContext(envSource,sandbox);
+ const G=sandbox.window.PulmoXRSpatialExperience,ds={monitor:[1.03,.69,.12],guide:[.9,.60,0],console:[.82,.48,0],rail:[.76,.112,0],ebus:[.66,.7,.09]};
+ for(const layout of ['stacked','side','focus'])for(const focus of [false,true])for(const reading of [false,true]){
+   const slots=S.procedureSlots({layout,focus,reading}),env=Object.entries(slots).map(([k,p])=>[k,G.panelEnvelope(p,...ds[k])]);
+   for(let i=0;i<env.length;i++)for(let j=i+1;j<env.length;j++)assert.equal(G.overlap(env[i][1],env[j][1]),0,layout+' '+env[i][0]+'/'+env[j][0]);
+ }
+});
+test('controller duplicate events and sustained source-render cost preserve selected resolution',()=>{
+ const gate=S.triggerGate();assert.equal(gate.accept(1000),true);assert.equal(gate.accept(1010),false);assert.equal(gate.accept(1150),true);
+ gate.reset();assert.equal(gate.accept(0),true);
+ const station=S.create(),governor=S.videoCadenceGovernor();station.set('video','detail');
+ let interval=station.snapshot().capture.intervalMs;
+ for(let i=0;i<64;i++){const next=governor.note(25,interval);if(next)interval=next;}
+ assert.equal(interval,80);assert.equal(station.snapshot().capture.width,1920);assert.equal(governor.snapshot().automaticResolutionChanges,0);
+ assert.ok(xr.includes('selectGates[i].accept(performance.now())'));assert.ok(xr.includes('positionPanels(true)'));assert.ok(xr.includes('scope-center-tip'));
 });

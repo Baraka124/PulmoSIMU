@@ -77,6 +77,8 @@ try{
  await page.locator('#ct-file').setInputFiles({
    name:'synthetic-test-ct.nii',mimeType:'application/octet-stream',buffer:nii});
  await page.waitForFunction(()=>window.PulmoAnatomyInspector?.status?.sourceMatched,{},{timeout:45000});
+ await page.locator('#nav-anatomy').click();
+ await page.locator('#clip-toggle').waitFor({state:'visible'});
  assert.equal(await page.locator('#clip-toggle').isDisabled(),false);
  let before=await page.evaluate(()=>window.PulmoAnatomyInspector.status);
  assert.equal(before.sourceMeshesVisible,1);

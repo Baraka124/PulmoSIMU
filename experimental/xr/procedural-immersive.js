@@ -102,6 +102,7 @@ function install(ctx){
   scene.add(videoScope.group);
   let mrReticle=null,originalModelVisibility=true,mrMenuPositioned=false;
   const instrument=global.PulmoXRBronchoscopyStation;
+  const selectGates=[instrument.triggerGate(),instrument.triggerGate()];
   const originalScopeFov=camScope.fov;
   // External instrument inputs are evidence only, never scope control.
   const physicalBench=global.PulmoXRInstrumentTelemetry?.create?.()||null;
@@ -1056,7 +1057,7 @@ function install(ctx){
   function onTrigger(i){
     const sideNow=controllerSide[i]||controllerSources[i]?.handedness;
     if(sideNow==='right'&&(spatialCal.snapshot().armed||performance.now()-calibrationCaptureAt<450))return;
-    if(!active||!rayFrom(i)||panelEdit)return;
+    if(!active||!rayFrom(i)||panelEdit||!selectGates[i].accept(performance.now()))return;
     const chosen=choosePointer(i);
     const side=controllerSide[i]||controllerSources[i]?.handedness||'unknown';
     if(chosen.choice.kind==='panel'){
@@ -1316,7 +1317,7 @@ function install(ctx){
         // Explicit video changes also re-arm a failed renderer and reset the
         // previous setting's CPU-cost samples.
         monitorStatus='not-started';monitorRetryAt=0;lastFeed=0;liveVideo.reset();monitorImage.visible=false;
-        monitorBudget=instrument.videoCostGovernor();videoIntervalFloor=0;
+        monitorBudget=instrument.videoCadenceGovernor();videoIntervalFloor=0;
       }
       if(key==='optics'){
         camScope.fov=settings.fovDegrees;camScope.updateProjectionMatrix();
@@ -1959,7 +1960,7 @@ function install(ctx){
   const opticalResponse=depthOpticsAvailable?deviceLab.opticalMaterial(THREE,scopeTarget):null;
   let monitorStatus='not-started',monitorError=null,monitorFrames=0;
   let monitorFailures=0,monitorRecoveries=0,monitorRetryAt=0;
-  let monitorBudget=instrument.videoCostGovernor(),videoIntervalFloor=0;
+  let monitorBudget=instrument.videoCadenceGovernor(),videoIntervalFloor=0;
   const liveVideo=global.PulmoXRLiveVideo.create();let videoClock=0,videoChromeAt=-Infinity;
   const monitorRoot=new THREE.Group();
   const endoscopyTower=global.PulmoXRProcedureTower.create(THREE,scene),ultrasoundTower=global.PulmoXRProcedureTower.create(THREE,scene,{secondary:true});
@@ -2345,7 +2346,7 @@ function install(ctx){
     deviceLab:{depthOpticsAvailable,opticsEnabled,opticsApplied:Boolean(depthOpticsAvailable&&opticsEnabled),shaft:shaftEvidence,channel:channel.snapshot()},
     instrumentInputs:{tipH:scope.deflH,tipV:scope.deflV,shaftRollRad:scope.roll},
     videoCapture:{width:scopeTarget.width,height:scopeTarget.height,
-      requestedIntervalMs:station.snapshot().capture.intervalMs,
+      requestedIntervalMs:Math.max(videoIntervalFloor,station.snapshot().capture.intervalMs),
       framesRendered:monitorFrames},
     sessionType:xrPresentation==='ar'?'mixed-reality-passthrough-preview':'immersive-vr',
     xrCapabilityEvidence:endedXRGeometry?.xrCapabilityEvidence||xrCapabilities.snapshot(),
@@ -2587,7 +2588,7 @@ function install(ctx){
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
-    procedureAnchor=null;videoIntervalFloor=0;monitorBudget=instrument.videoCostGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
+    procedureAnchor=null;selectGates.forEach(g=>g.reset());videoIntervalFloor=0;monitorBudget=instrument.videoCadenceGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
     ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();
@@ -2614,7 +2615,7 @@ function install(ctx){
     contactMarkers.forEach(m=>m.visible=false);
     monitorStatus='not-started';monitorError=null;monitorFrames=0;liveVideo.reset();videoChromeAt=-Infinity;
     monitorFailures=0;monitorRecoveries=0;monitorRetryAt=0;
-    monitorBudget=instrument.videoCostGovernor();
+    monitorBudget=instrument.videoCadenceGovernor();
     monitorImage.visible=false;
     originalModelVisibility=mGrp.visible;
     saved={position:mGrp.position.clone(),quaternion:mGrp.quaternion.clone(),
@@ -2763,9 +2764,9 @@ function install(ctx){
         // Only consider actual offscreen source renders, not skipped frames.
         // This is the measured CPU submission cost, never GPU frame time.
         if(monitorStatus==='live'&&monitorFrames>beforeFrames){
-          const recommended=monitorBudget.note(monitorCpuMs,station.snapshot().video);
-          if(recommended&&station.snapshot().video!==recommended){
-            videoIntervalFloor=Math.min(80,Math.max(50,videoIntervalFloor+10));
+          const recommended=monitorBudget.note(monitorCpuMs,Math.max(videoIntervalFloor,station.snapshot().capture.intervalMs));
+          if(recommended){
+            videoIntervalFloor=recommended;
             grabFeedback='VIDEO FRAME RATE ADAPTED / RESOLUTION RETAINED';
             paint();
           }

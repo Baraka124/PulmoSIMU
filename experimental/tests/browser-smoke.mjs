@@ -1071,6 +1071,9 @@ try {
    assert.ok(lumenEvidence.triangles>1000&&lumenEvidence.triangles<=240000);
    assert.ok(lumenEvidence.tests.length>10);
    assert.ok(lumenEvidence.tests.every(t=>t.wallHits===0),'Actual source junctions are obstructed: '+JSON.stringify(lumenEvidence.tests));
+   const junctionAudit=await legacy.evaluate(()=>{const field=referenceEnvelope();return SEGS.filter(s=>s.children.length).flatMap(parent=>window.PulmoXRJunction.choices({segment:parent,segments:SEG_MAP,curves:pathCurves,diameterMm:3.8,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:pathCurves[parent.id].getTangent(1).toArray(),field}).map(r=>({parent:parent.id,child:r.id,available:r.available,reason:r.reason,entry:r.entryPreviewMm})));});
+   assert.equal(junctionAudit.length,lumenEvidence.tests.length);assert.ok(junctionAudit.every(r=>r.available&&r.entry>0),'Standard reference scope junctions: '+JSON.stringify(junctionAudit));
+   console.log('PASS source-linked certified entry preview for '+junctionAudit.length+' authored junctions');
    console.log('PASS XR22 actual reference lumen: '+lumenEvidence.triangles+' triangles / '+lumenEvidence.tests.length+' open junction paths / step '+lumenEvidence.step);
    const instrumentEvidence=await legacy.evaluate(()=>{
      const THREE=window.THREE,M=window.PulmoXRVideoScope;
