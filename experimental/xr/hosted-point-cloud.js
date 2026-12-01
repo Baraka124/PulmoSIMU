@@ -13,17 +13,18 @@ function prepare(review){
  return {positions,colors,quantity:f.quantity,unit:f.unit,range:f.range,time_s:f.time_s,sampleCount:f.sample_count};});
  return {centerRASmm:center,extentMM:hi.map((x,k)=>x-lo[k]),fields};
 }
-function create(THREE,review,index=0){
+function create(THREE,review,index=0,initialTime){
  const data=prepare(review),f=data.fields[index];if(!f)throw Error("Invalid field selection");
- let fieldIndex=index,timeIndex=review.temporal?review.temporal.times.length-1:0,disposed=false;
+ const timeCount=review.temporal?.times.length??1;if(initialTime!==undefined&&(!Number.isSafeInteger(initialTime)||initialTime<0||initialTime>=timeCount))throw Error('Invalid solved time selection');
+ let fieldIndex=index,timeIndex=initialTime??timeCount-1,disposed=false;
  const group=new THREE.Group(),g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(f.positions,3));g.setAttribute("color",new THREE.BufferAttribute(f.colors,3));
  g.computeBoundingSphere();const material=new THREE.PointsMaterial({size:.0025,vertexColors:true,sizeAttenuation:true});const points=new THREE.Points(g,material);group.add(points);group.name="independent-numerical-samples";
  function snapshot(){const field=data.fields[fieldIndex],history=review.temporal;return Object.freeze({quantity:field.quantity,unit:field.unit,range:history?history.series[fieldIndex].range:field.range,time_s:history?history.times[timeIndex]:field.time_s,sampleCount:field.sampleCount,index:fieldIndex,fieldCount:data.fields.length,timeIndex,timeCount:history?history.times.length:1,solvedCount:history?history.solvedCount:1});}
  function update(){if(disposed)throw Error("Numerical viewer closed");const field=data.fields[fieldIndex],history=review.temporal;let colors=field.colors;
   if(history){const series=history.series[fieldIndex],values=series.values[timeIndex],[lo,hi]=series.range;colors=new Float32Array(values.length*3);for(let i=0;i<values.length;i++)colors.set(color(values[i],lo,hi),3*i);}
-  g.setAttribute("position",new THREE.BufferAttribute(field.positions,3));g.setAttribute("color",new THREE.BufferAttribute(colors,3));g.computeBoundingBox();g.computeBoundingSphere();return snapshot();}
+  g.dispose();g.setAttribute("position",new THREE.BufferAttribute(field.positions,3));g.setAttribute("color",new THREE.BufferAttribute(colors,3));g.computeBoundingBox();g.computeBoundingSphere();return snapshot();}
  function stepField(delta=1){fieldIndex=(fieldIndex+(delta<0?-1:1)+data.fields.length)%data.fields.length;return update();}
- function stepTime(delta=1){if(review.temporal){const count=review.temporal.times.length;timeIndex=(timeIndex+(delta<0?-1:1)+count)%count;}return update();}
+ function stepTime(delta=1){if(review.temporal){const count=review.temporal.times.length;timeIndex=Math.max(0,Math.min(count-1,timeIndex+(delta<0?-1:1)));}return update();}
  update();return {group,data,get field(){return snapshot();},snapshot,stepField,stepTime,dispose(){if(disposed)return;disposed=true;group.remove(points);g.dispose();material.dispose();}};
 }
 root.PulmoHostedPointCloud=Object.freeze({prepare,create});if(typeof module!=="undefined")module.exports=root.PulmoHostedPointCloud;
