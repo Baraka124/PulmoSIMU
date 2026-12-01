@@ -233,6 +233,32 @@ async function inspect(asset,data,run=epoch){
       const required=[graphAsset,analysisAsset,geometryAsset,receiptAsset,spatialAsset[0],passageAsset[0],unique("airway.nii.gz"),unique("airway-surface/airway.glb"),unique("airway-surface/reconstruction.json")];
       if(!await campusAccess.revalidate(id,required))throw Error("Passage authorization changed");
       if(run!==epoch||selected!==id||!client.valid())return;
+      const E=PulmoHostedEvidence;
+      const live=()=>run===epoch&&selected===id&&graph===data&&client.valid();
+      async function evidenceAuthorized(){if(!live()||!await campusAccess.revalidate(id,required)||!live())throw Error("Scientific evidence authorization changed");}
+      function addEvidenceExport(target,kind,settings,output){
+        const captured=JSON.parse(E.canonical(settings)),saved=JSON.parse(E.canonical(output)),button=el("button","Export "+kind+" reproducibility record");button.type="button";
+        button.onclick=()=>action(async token=>{
+          if(token!==run||!button.isConnected)throw Error("Recompute the current experiment");
+          await evidenceAuthorized();if(!button.isConnected)throw Error("Experiment changed");
+          const replay=E.execute(model,kind,captured);if(E.canonical(replay)!==E.canonical(saved))throw Error("Experiment replay differs; export rejected");
+          const record=await E.create({caseId:id,sourceSha:q.sourceSha256,artifacts:required,kind,settings:captured,result:saved,createdAt:new Date().toISOString()});
+          if(!live()||!button.isConnected)throw Error("Experiment changed");
+          const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-"+kind+"-"+record.sha256.slice(0,12)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          status("Local unpublished "+kind+" reproducibility record exported; not a signed server publication.");
+        });target.append(button);
+      }
+      const evidencePanel=el("section"),file=el("input"),checkButton=el("button","Verify and replay local evidence"),replayOutput=el("div");
+      evidencePanel.append(el("h3","Scientific reproducibility records"),el("p","Export local research results with exact source identities and parameters. Records include an opaque case ID and operator-entered notes; do not include identifying information. Files do not contain the source volume or credentials. A digest detects record changes, not authorship."));
+      file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Import local scientific evidence record");checkButton.type="button";
+      file.addEventListener("change",()=>replayOutput.replaceChildren());
+      checkButton.onclick=()=>action(async token=>{
+        const chosen=file.files?.[0];if(token!==run||!checkButton.isConnected||!chosen||chosen.size>8*1024*1024)throw Error("Select a local evidence JSON within the 8 MiB budget");
+        await evidenceAuthorized();const record=JSON.parse(await chosen.text());if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
+        const result=await E.verify(record,{caseId:id,sourceSha:q.sourceSha256,artifacts:required,model});
+        if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
+        replayOutput.replaceChildren();scientificSummary(replayOutput,"Local evidence replay",[["Result",result.status],["Experiment",result.kind],["Record SHA-256",result.sha256],["Exact result equality",result.exact?"Yes":"No"]]);replayOutput.append(el("p","Unpublished local research record. Exact replay is not clinical validation or proof of the executable runtime's identity."));
+      });evidencePanel.append(file,checkButton,replayOutput);host.append(evidencePanel);
       const panel=el("section");panel.append(el("h3","Research passage candidate"),el("p","Explicit graph endpoints and spherical instrument-envelope parameters. This model cannot establish actual lumen or flexible shaft clearance. A discrete turn limit is not a measured bend radius."));
       const form=el("div",undefined,"metric-grid"),inputs={};
       for(const [key,label,min,max,step] of [["start","Start node ID",0,audit.nodes-1,1],["end","End node ID",0,audit.nodes-1,1],["diameterMM","Envelope diameter (mm)",.01,30,.01],["marginMM","Additional radial margin (mm)",0,10,.01],["maxTurnDeg","Maximum discrete turn (degrees)",.1,180,.1]]){const l=el("label",label),input=el("input");input.type="number";input.min=String(min);input.max=String(max);input.step=String(step);input.required=true;l.append(input);inputs[key]=input;form.append(l);}
@@ -246,6 +272,7 @@ async function inspect(asset,data,run=epoch){
         if(!await campusAccess.revalidate(id,required)||token!==epoch||selected!==id||graph!==data||candidate!==currentCandidate||Object.entries(mechInputs).some(([k,i])=>!i.value.trim()||Number(i.value)!==values[k])||provenance.value!==values.parameterSource||note.value.trim()!==values.sourceNote)throw Error("Mechanical inputs or authorization changed");
         const m=PulmoHostedBiomechanics.analyze(model,candidate,values);rodPreview=null;draw();mechanicsResult.replaceChildren();scientificSummary(mechanicsResult,"Prescribed bending demand",[["Peak discrete curvature",m.peakCurvaturePerM,"1/m"],["Peak equivalent bending moment",m.peakMomentNm,"N·m"],["Discrete bending energy",m.energyJ,"J"],["Nodes above comparison limit",m.exceedCount],["Peak-demand node",m.peakNodeId]]);
         try{const b=PulmoHostedBiomechanics.benchmark(m);scientificSummary(mechanicsResult,"Independent planar pure-moment benchmark",[["Status",b.status],["Solved curvature",b.solvedCurvaturePerM,"1/m"],["Solved angle",b.solvedAngleRad,"rad"],["Stationarity residual",b.residual]]);}catch(e){mechanicsResult.append(el("p","Independent benchmark unavailable: "+e.message));}
+        addEvidenceExport(mechanicsResult,"bending",{passage:{...passageInputs},bending:values},m);
         mechanicsResult.append(el("p","No anatomical equilibrium, shaft clearance, wall contact, torsion or device calibration established."));
         const local=el("section"),fields=el("div",undefined,"metric-grid"),output=el("div"),ci={};
         local.append(el("h3","Local channel contact and friction"),el("p","Equivalent planar circular channel derived from one discrete bend and adjacent conservative voxel bounds. Explicit assumed or reported loads and stiffness; not an actual reconstructed wall."));
@@ -262,10 +289,11 @@ async function inspect(asset,data,run=epoch){
           if(!await campusAccess.revalidate(id,required)||token!==epoch||!rod.isConnected||candidate!==currentCandidate||selected!==id||graph!==data||Object.entries(ri).some(([k,i])=>!i.value.trim()||Number(i.value)!==p[k])||rp.value!==p.parameterSource||rn.value.trim()!==p.sourceNote)throw Error("Rod inputs or authorization changed");
           rodPreview=null;ro.replaceChildren();draw();const r=PulmoHostedRod.solve(model,candidate,m,p);
           scientificSummary(ro,"Bounded 3D model",[["Status",r.status],["Projected residual",r.projectedResidual],["Residual tolerance",r.residualTolerance],["Iterations",r.iterations],["Initial energy",r.initialEnergyJ,"J"],["Final total energy",r.totalEnergyJ,"J"],["Bending energy",r.bendingEnergyJ,"J"],["Axial energy",r.axialEnergyJ,"J"],["Maximum displacement",r.maximumDisplacementMM,"mm"],["Maximum axial strain",r.maxAbsAxialStrain],["Minimum remaining bound",r.minimumRemainingBoundMM,"mm"],["Active interior constraints",r.activeInteriorConstraints]]);
+          addEvidenceExport(ro,"rod",{passage:{...passageInputs},bending:values,rod:p},r);
           if(r.equilibriumSolved){rodPreview=r.rows;branchHighlight=candidate.path.slice(p.startIndex,p.endIndex+1);draw();const launch=el("button","Inspect stationary centreline in XR");launch.type="button";const settings=Object.freeze({passage:Object.freeze({...passageInputs}),bending:Object.freeze({...values}),rod:Object.freeze({...p})});launch.onclick=()=>action(async token=>{
             if(token!==run||!launch.isConnected||candidate!==currentCandidate||selected!==id||graph!==data||!client.valid()||rodPreview!==r.rows)throw Error("Recompute the current authorized rod result");
             closeImmersive();$("immersive-pane").hidden=false;let viewer=null;
-            const guard=()=>token===epoch&&selected===id&&client.valid()&&immersiveViewer===viewer&&launch.isConnected&&candidate===currentCandidate&&graph===data&&rodPreview===r.rows;
+            const guard=()=>token===epoch&&selected===id&&client.valid()&&(!viewer||immersiveViewer===viewer)&&launch.isConnected&&candidate===currentCandidate&&graph===data&&rodPreview===r.rows;
             viewer=PulmoHostedAnatomyViewer.open({container:$("immersive-frame-host"),rodOnly:true,active:e=>guard()&&(!e||immersiveValid(e)),status:t=>{$("immersive-status").textContent=t;},load:async()=>{
               await Promise.resolve();if(!guard())throw Error("Case changed");
               const names=PulmoHostedRodView.names,docs=names.map(n=>unique(n));if(docs.some(a=>a.bytes>16*1024*1024)||docs.reduce((sum,a)=>sum+a.bytes,0)>24*1024*1024)throw Error("Rod replay exceeds evidence budget");
@@ -289,6 +317,7 @@ async function inspect(asset,data,run=epoch){
           if(!await campusAccess.revalidate(id,required)||token!==epoch||!local.isConnected||candidate!==currentCandidate||graph!==data||selected!==id||Object.entries(ci).some(([k,i])=>!i.value.trim()||Number(i.value)!==p[k])||cp.value!==p.parameterSource||cn.value.trim()!==p.sourceNote)throw Error("Contact parameters or authorization changed");
           const c=PulmoHostedContact.solve(model,candidate,m,p);output.replaceChildren();
           scientificSummary(output,"Solved local circular-channel surrogate",[["Graph node",c.nodeId],["Local support",c.localSupportMM,"mm"],["Equivalent channel radius",c.channelRadiusMM,"mm"],["Conservative channel half-width",c.channelHalfWidthMM,"mm"],["Active contact nodes",c.activeNodes],["Sum of normal reaction magnitudes",c.normalReactionSumN,"N"],["Minimum sampled gap",c.minimumSampledGapMM,"mm"],["Maximum model compression",c.maximumCompressionMM,"mm"],["Sum of Coulomb capacities",c.coulombCapacitySumN,"N"],["Scaled stationarity residual",c.residual],["Residual tolerance",c.residualTolerance]]);
+          addEvidenceExport(output,"contact",{passage:{...passageInputs},bending:values,contact:p},c);
           const fp=el("section"),ff=el("div",undefined,"metric-grid"),fo=el("div"),fi={};
           fp.append(el("h3","One-way axial friction"),el("p","Fixed normal reactions from this solved surrogate. Enter explicit axial properties and a displacement history starting at zero, within 5% of the local support length."));
           numberField(ff,fi,"axialRigidityN","Axial rigidity EA (N)",.001,1e8);numberField(ff,fi,"tangentialStiffnessNPerM2","Tangential foundation stiffness (N/m²)",.000001,1e9);
@@ -299,6 +328,7 @@ async function inspect(asset,data,run=epoch){
             const raw=history.value,source=fn.value.trim(),v={...readInputs(fi),historyMM:JSON.parse(raw),parameterSource:cp.value,sourceNote:source};
             if(!await campusAccess.revalidate(id,required)||t!==epoch||!fp.isConnected||candidate!==currentCandidate||selected!==id||graph!==data||history.value!==raw||fn.value.trim()!==source||Object.entries(fi).some(([k,i])=>!i.value.trim()||Number(i.value)!==v[k]))throw Error("Friction inputs or authorization changed");
             const f=PulmoHostedContact.friction(c,v);fo.replaceChildren();scientificSummary(fo,"Fixed-normal friction equilibrium",[["History steps",f.steps.length],["Peak absolute axial drive force",f.peakAbsoluteDriveForceN,"N"],["Total friction dissipation",f.totalDissipationJ,"J"],["Peak residual",f.peakResidualN,"N"]]);
+            addEvidenceExport(fo,"friction",{passage:{...passageInputs},bending:values,contact:p,friction:v},f);
             const table=el("table"),head=el("tr");for(const label of ["Step","Base (mm)","Tip (mm)","Drive (N)","Sliding nodes","Dissipation (J)"])head.append(el("th",label));table.append(head);
             for(const row of f.steps){const tr=el("tr");for(const x of [row.index,row.baseDisplacementM*1000,row.tipDisplacementM*1000,row.driveForceN,row.slidingNodes,row.cumulativeDissipationJ])tr.append(el("td",Number(x).toPrecision(5)));table.append(tr);}fo.append(table,el("p","One-way fixed normal model; no two-way anatomical contact or physical device actuation."));
           });for(const i of [...Object.values(fi),history,fn])i.addEventListener("input",()=>fo.replaceChildren());fp.append(ff,fb,fo);output.append(fp);
@@ -314,6 +344,7 @@ async function inspect(asset,data,run=epoch){
         const candidate=PulmoHostedPassage.search(model,values);result.replaceChildren();mechanicsResult.replaceChildren();rodPreview=null;currentCandidate=candidate.status==="VOXEL_MODEL_CANDIDATE"?candidate:null;passageInputs=currentCandidate?{...values}:null;mech.hidden=!currentCandidate;
         branchHighlight=candidate.path??null;draw();
         scientificSummary(result,"Voxel-model passage evaluation",[["Status",candidate.status.replaceAll("_"," ")],["Required envelope radius",candidate.requiredRadiusMM,"mm"],["Candidate length",candidate.lengthMM,"mm"],["Minimum conservative bound",candidate.minimumBoundMM,"mm"],["Maximum discrete turn",candidate.maximumDiscreteTurnDeg,"degrees"],["Node count",candidate.path?.length]]);
+        addEvidenceExport(result,"passage",{passage:values},candidate);
         result.append(el("p","No result authorizes insertion, clinical navigation or instrument actuation. A missing candidate does not prove anatomical obstruction."));
       });panel.append(form,button,result,mech);host.append(panel);
     }catch(e){if(run!==epoch||selected!==id||!client.valid())return;host.append(el("p","Passage evidence rejected: "+e.message));}}
