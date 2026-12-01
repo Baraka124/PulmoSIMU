@@ -224,6 +224,29 @@ async function inspect(asset,data,run=epoch){
     unsupportedEdges=spatial.unsupportedEdges;draw();
     scientificSummary(host,"Mask–skeleton–surface correspondence",[["Sampled status",spatial.allSampledChecksPass?"All sampled checks passed":"Discrepancies detected"],["Skeleton nodes inside original mask",spatial.nodesInside+" / "+spatial.nodeCount],["Edges below sampled 0.5 isovalue",spatial.unsupportedEdges.length+" / "+spatial.edgeCount],["Junction voxel candidates",spatial.junctionCandidates],["GLB vertices outside tolerance",spatial.surfaceFailures+" / "+spatial.surfaceVertices],["Maximum surface isovalue error",spatial.surfaceMaxError],["Minimum sampled edge occupancy",spatial.edgeMinimum]]);
     host.append(el("p","Unsupported sampled edges are marked red. Nine occupancy probes per edge and per-vertex surface checks are not a continuous lumen or instrument-clearance certificate."));
+    const passageAsset=q.assets.filter(a=>a.group==="anatomy"&&a.name==="branches/passage-bounds.json");
+    if(passageAsset.length===1){try{
+      if(passageAsset[0].bytes>16*1024*1024)throw Error("Passage evidence exceeds budget");
+      const bounds=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,passageAsset[0])));
+      if(run!==epoch||selected!==id||!client.valid())return;
+      const model=PulmoHostedPassage.validate(data,audit,spatial,bounds,receipt,q.assets);
+      const required=[graphAsset,analysisAsset,geometryAsset,receiptAsset,spatialAsset[0],passageAsset[0],unique("airway.nii.gz"),unique("airway-surface/airway.glb"),unique("airway-surface/reconstruction.json")];
+      if(!await campusAccess.revalidate(id,required))throw Error("Passage authorization changed");
+      if(run!==epoch||selected!==id||!client.valid())return;
+      const panel=el("section");panel.append(el("h3","Research passage candidate"),el("p","Explicit graph endpoints and spherical instrument-envelope parameters. This model cannot establish actual lumen or flexible shaft clearance. A discrete turn limit is not a measured bend radius."));
+      const form=el("div",undefined,"metric-grid"),inputs={};
+      for(const [key,label,min,max,step] of [["start","Start node ID",0,audit.nodes-1,1],["end","End node ID",0,audit.nodes-1,1],["diameterMM","Envelope diameter (mm)",.01,30,.01],["marginMM","Additional radial margin (mm)",0,10,.01],["maxTurnDeg","Maximum discrete turn (degrees)",.1,180,.1]]){const l=el("label",label),input=el("input");input.type="number";input.min=String(min);input.max=String(max);input.step=String(step);input.required=true;l.append(input);inputs[key]=input;form.append(l);}
+      const result=el("div"),button=el("button","Evaluate candidate passage");button.type="button";button.onclick=()=>action(async token=>{
+        if(token!==run||selected!==id||graph!==data||!client.valid())throw Error("Reopen the authorized airway graph");
+        const values={};for(const [k,input] of Object.entries(inputs)){if(!input.value.trim()||!input.checkValidity())throw Error("Enter valid explicit "+k);values[k]=Number(input.value);}
+        if(!await campusAccess.revalidate(id,required)||token!==epoch||selected!==id||graph!==data)throw Error("Passage evidence authorization changed");
+        const candidate=PulmoHostedPassage.search(model,values);result.replaceChildren();
+        branchHighlight=candidate.path??null;draw();
+        scientificSummary(result,"Voxel-model passage evaluation",[["Status",candidate.status.replaceAll("_"," ")],["Required envelope radius",candidate.requiredRadiusMM,"mm"],["Candidate length",candidate.lengthMM,"mm"],["Minimum conservative bound",candidate.minimumBoundMM,"mm"],["Maximum discrete turn",candidate.maximumDiscreteTurnDeg,"degrees"],["Node count",candidate.path?.length]]);
+        result.append(el("p","No result authorizes insertion, clinical navigation or instrument actuation. A missing candidate does not prove anatomical obstruction."));
+      });panel.append(form,button,result);host.append(panel);
+    }catch(e){if(run!==epoch||selected!==id||!client.valid())return;host.append(el("p","Passage evidence rejected: "+e.message));}}
+    else host.append(el("p","Passage bounds unavailable for this reconstruction."));
    }catch(e){if(run!==epoch||selected!==id||!client.valid())return;host.append(el("p","Spatial evidence rejected: "+e.message));}
   }else host.append(el("p","Spatial evidence unavailable for this reconstruction; no occupancy or surface correspondence claimed."));
   const select=el("select");select.setAttribute("aria-label","Inspect candidate airway branch");const all=el("option","All candidate branches");all.value="";select.append(all);
