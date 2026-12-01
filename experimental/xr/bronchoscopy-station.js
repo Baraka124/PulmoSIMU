@@ -108,7 +108,23 @@ function videoCostGovernor(){
     measurement:'CPU_SUBMISSION_TIME_ONLY_NO_GPU_TIMING'});}
  });
 }
+// A controller select can arrive through WebXR and the gamepad poll.
+function triggerGate(){
+ let last=-Infinity;
+ return Object.freeze({accept(now){if(!finite(now)||now-last<150)return false;last=now;return true;},reset(){last=-Infinity;}});
+}
+// Keep the selected pixel dimensions; reduce only offscreen submissions.
+function videoCadenceGovernor(){
+ let samples=[],adjustments=0,lastMeanMs=null;
+ return Object.freeze({note(ms,interval){
+  if(!finite(ms)||ms<0||ms>500||!finite(interval)||interval<10)return null;
+  samples.push(ms);if(samples.length<16)return null;
+  lastMeanMs=samples.reduce((a,b)=>a+b,0)/samples.length;samples=[];
+  if(lastMeanMs>17&&interval<80){adjustments++;return Math.min(80,Math.max(50,interval+10));}
+  return null;
+ },snapshot(){return {cadenceAdjustments:adjustments,meanVideoCpuMs:lastMeanMs,measurement:"CPU_SUBMISSION_TIME_ONLY_NO_GPU_TIMING",automaticResolutionChanges:0};}});
+}
 root.PulmoXRBronchoscopyStation=Object.freeze({
- create:make,procedureSlots,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
+ create:make,procedureSlots,triggerGate,videoCadenceGovernor,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
 });
 })(typeof window!=='undefined'?window:globalThis);
