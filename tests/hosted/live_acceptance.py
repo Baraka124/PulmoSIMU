@@ -1,5 +1,6 @@
 """Live, read-only deployment contract check. No credentials or patient data."""
 import json
+import hashlib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -9,6 +10,9 @@ FRONT="https://pulmosimu.vercel.app"
 BACK="https://pulmosimu-production.up.railway.app"
 WORKSTATION="/experimental/hosted-workstation.html"
 LIMIT=2*1024*1024
+ROOT=Path(__file__).resolve().parents[2]
+# Release-critical frontend source files, not private clinical data.
+INTEGRATION_FILES=("experimental/hosted-workstation.html","experimental/anatomy/hosted-workstation.js","experimental/anatomy/hosted-anatomy-viewer.js","experimental/xr/hosted-campus.js","experimental/xr/hosted-airway.js","experimental/xr/hosted-passage.js","experimental/xr/hosted-rod-view.js","experimental/xr/hosted-evidence.js","experimental/xr/scientific-registry.js","experimental/xr/scientific-report.js","experimental/xr/procedural-immersive.js","index.html")
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -60,6 +64,18 @@ def main():
     code,_,body=request(BACK+"/v1/cases",headers={"Origin":FRONT})
     expected=401 if data.get("research_intake_configured") is True else 503
     require(code==expected,"Unauthenticated case access is rejected")
+    if "--source-match" in sys.argv:
+        failures=[]
+        for rel in INTEGRATION_FILES:
+            status,_,served=request(FRONT+"/"+rel)
+            expected=hashlib.sha256((ROOT/rel).read_bytes()).hexdigest()
+            actual=hashlib.sha256(served).hexdigest()
+            if status==200 and actual==expected:
+                print("PASS: deployed source identity",rel,actual,flush=True)
+            else:
+                failures.append(rel)
+                print("MISMATCH:",rel,"HTTP",status,"expected",expected,"served",actual,flush=True)
+        require(not failures,"All integration-critical frontend files match the checked-out revision")
     print("LIVE_DEPLOYMENT_ACCEPTANCE=PASSED",flush=True)
     print("MODEL_MANIFEST_SHA256="+digest,flush=True)
     print("RESEARCH_INTAKE_CONFIGURED="+str(data.get("research_intake_configured") is True).lower(),flush=True)
