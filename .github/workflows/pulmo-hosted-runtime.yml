@@ -17,7 +17,9 @@ jobs:
       - name: Build scientific runtime
         run: docker build -t pulmosimu-runtime .
       - name: Mask skeleton surface correspondence regression
-        run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest discover -s /app/experimental/anatomy -p test_airway_spatial_evidence.py
+        run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest discover -s /app/experimental/anatomy -p 'test_airway_*evidence.py'
+      - name: Voxel-union passage bounds regression
+        run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest discover -s /app/experimental/anatomy -p test_airway_passage_bounds.py
       - name: HTTP acceptance
         run: |
           docker run -d --name pulmo-runtime -p 127.0.0.1:8001:8001 pulmosimu-runtime
