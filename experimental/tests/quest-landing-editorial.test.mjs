@@ -10,7 +10,7 @@ test('workstation launcher exposes two immersive choices and separate research d
  assert.match(active,/Reference procedure VR/);
  assert.match(active,/experimental\/hosted-workstation\.html/);
  assert.match(active,/Mixed reality/);
- assert.match(active,/id="library-launch"/);
+ assert.match(active,/id="library-launch"/);assert.match(active,/id="hosted-launch"/);assert.match(active,/id="vr-launch"/);
  assert.ok(!active.includes('not verified tabletop anchoring'));
  assert.match(launcher,/<dialog id="help-dialog" aria-labelledby="help-title">/);
  assert.match(launcher,/help\.showModal\(\)/);
