@@ -115,7 +115,7 @@ test('XR17C source-only integration preserves exact original medical engine',()=
   'scopeScreen.visible=next===\'procedure\'',
   'enterBranch(current.branches[index].index)',
   'getMeshMode()==='+"'patient'",
-  "station.set('video',recommended)"
+  "videoIntervalFloor=recommended"
  ])assert.ok(xr.includes(marker),'XR17C missing existing engine or trace boundary: '+marker);
  assert.ok(caps.includes("'hand-tracking','layers'"));
  const src=get('../xr/instrument-replay.js');

@@ -55,7 +55,7 @@ test('XR16-FINAL module is source-isolated, never streams or actuates the scope'
  const bench=readFileSync(new URL('../validation-lab.html',import.meta.url),'utf8');
  assert.ok(root.includes('instrument-bench.js?v=XR16-FINAL-ISOLATED-BENCH'));
  assert.ok(xr.includes('const physicalBench=global.PulmoXRInstrumentTelemetry?.create?.()||null'));
- assert.ok(xr.includes("station.set('video',recommended)"));
+ assert.ok(xr.includes("videoIntervalFloor=recommended"));
  assert.ok(xr.includes('physicalInstrumentBench:physicalBench?.snapshot'));
  for(const keyword of ['fetch(', 'WebSocket(', 'navigator.serial.requestPort(', 'navigator.bluetooth.requestDevice('])
    assert.ok(!source.includes(keyword),'Bench must not perform remote IO or hardware pairing: '+keyword);
