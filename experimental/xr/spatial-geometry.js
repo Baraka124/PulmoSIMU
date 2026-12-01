@@ -17,9 +17,9 @@ function sides(T,{u=0,v=0,w=1,h=1,width,height,radius=1.8,front=0,back=-.025,seg
 function create(T,mesh,{width,height,radius=1.8,deckStart=.54,footerStart=1,depth=.027,texture}){
  const opts={width,height,radius};
  const face=new T.MeshBasicMaterial({map:texture,side:T.DoubleSide,transparent:false,depthTest:true,depthWrite:true,toneMapped:false});
- const deck=new T.MeshStandardMaterial({color:0x20262b,roughness:.8,metalness:.15,side:T.DoubleSide});
- const casing=new T.MeshStandardMaterial({color:0x3e494f,roughness:.57,metalness:.42,side:T.DoubleSide});
- const back=new T.MeshStandardMaterial({color:0x20262a,roughness:.78,metalness:.18,side:T.DoubleSide});
+ const deck=new T.MeshStandardMaterial({color:0x20262b,roughness:1,metalness:0,envMapIntensity:0,side:T.DoubleSide});
+ const casing=new T.MeshStandardMaterial({color:0x3e494f,roughness:.97,metalness:0,envMapIntensity:0,side:T.DoubleSide});
+ const back=new T.MeshStandardMaterial({color:0x20262a,roughness:1,metalness:0,envMapIntensity:0,side:T.DoubleSide});
  const oldGeometry=mesh.geometry,oldMaterial=mesh.material;
  mesh.geometry=patch(T,{...opts});mesh.material=deck;mesh.renderOrder=0;
  oldGeometry?.dispose();oldMaterial?.dispose();
@@ -55,8 +55,8 @@ function create(T,mesh,{width,height,radius=1.8,deckStart=.54,footerStart=1,dept
  const api={setActions,hit,update,press,root:mesh,snapshot:()=>({kind:'CURVED_EXTRUDED_SPATIAL_SURFACE',controls:records.length,depthM:depth,radiusM:radius})};mesh.userData.spatialSurface=api;return api;
 }
 function monitorHousing(T,root,{width=1,height=.665,depth=.047}={}){
- const metal=new T.MeshStandardMaterial({color:0x384249,metalness:.45,roughness:.56});
- const dark=new T.MeshStandardMaterial({color:0x20272d,metalness:.18,roughness:.8});
+ const metal=new T.MeshStandardMaterial({color:0x384249,metalness:0,roughness:.97,envMapIntensity:0});
+ const dark=new T.MeshStandardMaterial({color:0x20272d,metalness:0,roughness:1,envMapIntensity:0});
  const box=(w,h,d,x,y,z,mat,name)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),mat);o.name=name;o.position.set(x,y,z);root.add(o);return o;};
  const shape=new T.Shape(),w=width+.022,h=height+.022,r=.021;
  shape.moveTo(-w/2+r,-h/2);shape.lineTo(w/2-r,-h/2);shape.quadraticCurveTo(w/2,-h/2,w/2,-h/2+r);shape.lineTo(w/2,h/2-r);shape.quadraticCurveTo(w/2,h/2,w/2-r,h/2);shape.lineTo(-w/2+r,h/2);shape.quadraticCurveTo(-w/2,h/2,-w/2,h/2-r);shape.lineTo(-w/2,-h/2+r);shape.quadraticCurveTo(-w/2,-h/2,-w/2+r,-h/2);
@@ -71,19 +71,21 @@ function monitorHousing(T,root,{width=1,height=.665,depth=.047}={}){
 }
 function createLaboratory(T,room){
  const root=new T.Group();root.name='pulmosimu-architectural-laboratory';room.add(root);
+ // Authored, bounded diffuse appearance for the architectural shell only.
+ // Fixed face shading on instanced boxes avoids spill from the original
+ // high-intensity anatomical lights and never changes the source renderer.
+ const matte=(hex)=>new T.MeshBasicMaterial({color:new T.Color(hex).convertSRGBToLinear(),vertexColors:true,toneMapped:false});
+ const diffuser=(hex)=>new T.MeshBasicMaterial({color:new T.Color(hex).convertSRGBToLinear(),toneMapped:false});
  const materials={
- porcelain:new T.MeshStandardMaterial({color:0x9da5a7,roughness:.86,metalness:0}),
- wall:new T.MeshStandardMaterial({color:0x555d61,roughness:.94,metalness:0}),
- floor:new T.MeshStandardMaterial({color:0x51585a,roughness:.88,metalness:0}),
- ceiling:new T.MeshStandardMaterial({color:0x50575b,roughness:.92}),
- graphite:new T.MeshStandardMaterial({color:0x292f33,roughness:.8,metalness:.12}),
- titanium:new T.MeshStandardMaterial({color:0x879399,roughness:.48,metalness:.36}),
- textile:new T.MeshStandardMaterial({color:0x727d82,roughness:1}),
- glass:new T.MeshStandardMaterial({color:0x34454e,roughness:.31,metalness:.25}),
- luminous:new T.MeshBasicMaterial({color:0xd8e1e3,toneMapped:false}),
- seam:new T.MeshBasicMaterial({color:0x3c4549,toneMapped:false})
+ porcelain:matte(0xb8c0c6),wall:matte(0x78858e),floor:matte(0x606e78),
+ ceiling:matte(0xa1aeb7),graphite:matte(0x38454f),titanium:matte(0x76848d),
+ textile:matte(0x7d8b94),glass:matte(0x40535f),
+ luminous:diffuser(0xb7c7d1),seam:diffuser(0x56636d)
  };
  const span=6.95,half=span/2,height=2.75,unit=new T.BoxGeometry(1,1,1),groups=new Map(),dummy=new T.Object3D();
+ const normal=unit.attributes.normal,shade=[];
+ for(let i=0;i<normal.count;i++){const f=normal.getY(i)>.5?1:normal.getY(i)<-.5?.72:normal.getZ(i)>.5?.90:normal.getZ(i)<-.5?.82:.86;shade.push(f,f,f);}
+ unit.setAttribute('color',new T.Float32BufferAttribute(shade,3));
  function block(mat,x,y,z,w,h,d){if(!groups.has(mat))groups.set(mat,[]);groups.get(mat).push([x,y,z,w,h,d]);}
  block('floor',0,-.035,0,span,.06,span);block('ceiling',0,height,0,span,.07,span);
  for(const s of [-1,1]){
@@ -92,8 +94,8 @@ function createLaboratory(T,room){
   // Broad, flush wall panels with a recessed shadow gap.
   for(let k=-2;k<=2;k++){block('porcelain',k*1.30,1.50,s*(half-.055),1.275,2.27,.035);block('porcelain',s*(half-.055),1.50,k*1.30,.035,2.27,1.275);}
   block('graphite',0,height-.14,s*(half-.07),span-.15,.16,.09);block('graphite',s*(half-.07),height-.14,0,.09,.16,span-.15);
-  block('luminous',0,height-.215,s*(half-.125),span-.25,.025,.045);block('luminous',s*(half-.125),height-.215,0,.045,.025,span-.25);
-  for(const x of [-1.72,1.72]){block('graphite',x,height-.08,s*1.35,.34,.075,1.95);block('luminous',x,height-.123,s*1.35,.27,.014,1.86);}
+  // Broad recessed diffuser surfaces, no emissive light strip or local hotspot.
+  for(const x of [-1.58,1.58]){block('graphite',x,height-.065,s*1.35,.94,.06,1.95);block('luminous',x,height-.101,s*1.35,.84,.012,1.82);}
  }
  // Subtle floor material joins instead of a tracking grid.
  for(let i=-2;i<=2;i++){block('seam',i*1.16,.001,0,.002,.002,span-.15);block('seam',0,.001,i*1.16,span-.15,.002,.002);}
@@ -102,6 +104,8 @@ function createLaboratory(T,room){
  for(const s of [-1,1]){
   const z=s*3.24;
   block('graphite',-1.69,.10,z,2.36,.16,.45);
+  // Flush service rail and muted access covers remain behind the work zone.
+  block('graphite',-1.69,1.18,s*3.395,2.36,.16,.075);for(let i=0;i<5;i++)block('titanium',-2.56+i*.43,1.18,s*3.347,.13,.075,.018);
   block('porcelain',-1.69,.49,z,2.32,.65,.42);
   block('titanium',-1.69,.84,z,2.44,.05,.48);
   for(let i=0;i<4;i++){const x=-2.56+i*.58;block('seam',x,.49,s*3.022,.006,.61,.012);block('titanium',x+.23,.72,s*3.015,.16,.018,.024);}
@@ -124,10 +128,10 @@ function createLaboratory(T,room){
  for(const [key,records] of groups){const mesh=new T.InstancedMesh(unit,materials[key],records.length);mesh.name='architecture-'+key;records.forEach(([x,y,z,w,h,d],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=false;root.add(mesh);instances+=records.length;}
  // A single identification plaque, physically flush with the wall.
  const labelCanvas=document.createElement('canvas');labelCanvas.width=1024;labelCanvas.height=256;const c=labelCanvas.getContext('2d');
- c.fillStyle='#262d31';c.fillRect(0,0,1024,256);c.fillStyle='#ebeeeb';c.font='500 70px system-ui';c.fillText('PulmoSIMU',45,104);c.fillStyle='#c4d0d4';c.font='400 26px system-ui';c.fillText('RESPIRATORY ENGINEERING LABORATORY',48,163);c.fillStyle='#92a4ad';c.font='400 21px system-ui';c.fillText('PROCEDURAL SIMULATION  /  COMPUTATIONAL RESEARCH',48,209);
+ c.fillStyle='#262d31';c.fillRect(0,0,1024,256);c.fillStyle='#ebeeeb';c.font='500 70px system-ui';c.fillText('PulmoSIMU',45,104);c.fillStyle='#c4d0d4';c.font='400 26px system-ui';c.fillText('INTEGRATED INTERVENTIONAL SUITE',48,163);c.fillStyle='#92a4ad';c.font='400 21px system-ui';c.fillText('PROCEDURAL SIMULATION  /  COMPUTATIONAL RESEARCH',48,209);
  const texture=new T.CanvasTexture(labelCanvas);texture.encoding=T.sRGBEncoding;
  const sign=new T.Mesh(new T.PlaneGeometry(1.54,.385),new T.MeshBasicMaterial({map:texture,toneMapped:false}));sign.name='physical-wall-identification';sign.position.set(0,2.25,-half+.089);root.add(sign);
- return {root,snapshot:()=>({kind:'AUTHORED_VIRTUAL_LABORATORY',spanM:span,heightM:height,physicalRoomReconstructed:false,finish:'PORCELAIN_GRAPHITE_TITANIUM',instancedDetails:true,architectureInstances:instances,architectureBatches:groups.size+1,perimeterCasework:true,operableDoors:false,physicalCollisionValidated:false,additionalSceneLights:0})};
+ return {root,snapshot:()=>({kind:'AUTHORED_VIRTUAL_LABORATORY',spanM:span,heightM:height,physicalRoomReconstructed:false,finish:'MATTE_CLINICAL_NEUTRAL',architecturalShading:'STATIC_DIFFUSE_FACE_SHADING',architecturalSpecular:false,sourceLightingModified:false,diffuserPanels:4,workingZonePerimeterClearanceM:3,roomCount:1,headsetGlareVerified:false,instancedDetails:true,architectureInstances:instances,architectureBatches:groups.size+1,perimeterCasework:true,operableDoors:false,physicalCollisionValidated:false,additionalSceneLights:0})};
 }
 root.PulmoXRSpatialGeometry=Object.freeze({point,patch,sides,create,monitorHousing,createLaboratory});
 })(typeof window!=='undefined'?window:globalThis);

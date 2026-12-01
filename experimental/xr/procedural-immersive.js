@@ -47,7 +47,7 @@ function install(ctx){
   const replay=global.PulmoXRInstrumentReplay.create({
     assess:global.PulmoXRInstrumentBench.assess
   });
-  const measuredReplay=global.PulmoMeasuredReplay.create();let measuredLoadEpoch=0;
+  const measuredReplay=global.PulmoMeasuredReplay.create();let measuredLoadEpoch=0,measuredReturnPage='research';
   const displayPath=global.PulmoXRDisplayPath.create({
     bindingConstructor:global.XRWebGLBinding||null
   });
@@ -1226,7 +1226,7 @@ function install(ctx){
     if(action.startsWith('campus-')&&campusActive){campusTransfer(action.slice(7));paint();return;}
     if(action==='view'){
       const modeNext=stage.snapshot().mode==='studio'?'focus':'studio';
-      stage.setMode(modeNext);stage.root.getObjectByName('xr-architectural-datums').visible=false;laboratory.root.visible=modeNext==='studio';if(patientReturn)plinth.visible=false;chamber.visible=modeNext==='focus';floor.material.opacity=modeNext==='focus'?.25:0;
+      stage.setMode(modeNext);stage.root.getObjectByName('xr-architectural-datums').visible=false;laboratory.root.visible=modeNext==='studio'&&!campusActive;if(patientReturn)plinth.visible=false;chamber.visible=modeNext==='focus';floor.material.opacity=modeNext==='focus'?.25:0;
       grabFeedback=modeNext==='focus'?'FOCUS WORKSPACE / MINIMAL CONTEXT':
         'SPATIAL STUDIO / ARCHITECTURAL CONTEXT';
       paint();return;
@@ -1279,8 +1279,10 @@ function install(ctx){
     if(action==='haptic-arm'){if(mode!=='procedure'||xrPresentation!=='vr'||!physicalControl?.snapshot().armed||!sensorObserver.snapshot(performance.now()).motion){grabFeedback='FRESH CALIBRATED LOCAL INSTRUMENT REQUIRED';paint();return;}hapticDryRun.arm();grabFeedback='LOCAL DRY RUN / RELEASE LEFT GRIP FIRST';paint();return;}
     if(action==='haptic-stop'){hapticDryRun.stop();paint();return;}
     if(action==='haptic-back'){menuPage='trace';actionHitbox=panelLayouts.trace;paint();return;}
-    if(action==='measured-open'){measuredReplay.pause(performance.now());menuPage='measured';actionHitbox=panelLayouts.measured;hoverPanels.fill(null);grabFeedback='LOCAL MEASURED RESPIRATION / NO GEOMETRY COUPLING';paint();return;}
-    if(action==='measured-back'){measuredReplay.pause(performance.now());menuPage=currentCampusZone()==='physiology'?'campus-physiology-science':'research';actionHitbox=panelLayouts[menuPage];paint();return;}
+    if(action==='suite-open'){menuPage='suite-science';actionHitbox=panelLayouts[menuPage];hoverPanels.fill(null);grabFeedback='IN-ROOM SCIENTIFIC CONSOLE / PROCEDURE RETAINED';paint();return;}
+    if(action==='suite-back'){menuPage='station';actionHitbox=panelLayouts.station;hoverPanels.fill(null);paint();return;}
+    if(action==='measured-open'){measuredReplay.pause(performance.now());measuredReturnPage=['suite-science','campus-physiology-science','research'].includes(menuPage)?menuPage:'research';menuPage='measured';actionHitbox=panelLayouts.measured;hoverPanels.fill(null);grabFeedback='LOCAL MEASURED RESPIRATION / NO GEOMETRY COUPLING';paint();return;}
+    if(action==='measured-back'){measuredReplay.pause(performance.now());menuPage=measuredReturnPage;actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='measured-play'){if(measuredReplay.snapshot().playing)measuredReplay.pause(performance.now());else measuredReplay.play(performance.now());paint();return;}
     if(action==='measured-prev'||action==='measured-next'){measuredReplay.step(action==='measured-next'?1:-1);paint();return;}
     if(action==='measured-clear'){measuredLoadEpoch++;measuredReplay.clear();paint();return;}
@@ -1606,7 +1608,7 @@ function install(ctx){
     if(patientZoneLast!==patientZone.state){patientZoneLast=patientZone.state;grabFeedback=patientZone.allowed?'REFERENCE PATIENT / OPERATOR ZONE':'APPROACH HEAD OF BED / MOTION BLOCKED';paint();}
   }
   const plinth=new THREE.Mesh(new THREE.CylinderGeometry(.72,.78,.055,64),
-    new THREE.MeshStandardMaterial({color:0x253742,metalness:.16,roughness:.86,
+    new THREE.MeshStandardMaterial({color:0x253742,metalness:0,roughness:1,envMapIntensity:0,
       transparent:true,opacity:.45}));
   plinth.position.set(0,.03,0);room.add(plinth);
   const stage=global.PulmoXRStagePresence.create(THREE,room,{floor,grid,plinth,rings:spatialRings});
@@ -1634,7 +1636,7 @@ function install(ctx){
   }
   chamber.visible=false;grid.material.opacity=0;ringMaterial.opacity=0;floor.material.transparent=true;floor.material.opacity=0;
   stage.root.getObjectByName('xr-architectural-datums').visible=false;
-  const plinthSkirt=new THREE.Mesh(new THREE.CylinderGeometry(.755,.775,.038,64),new THREE.MeshStandardMaterial({color:0x404a50,metalness:.32,roughness:.56}));plinthSkirt.position.y=-.024;plinthSkirt.name='machined-plinth-skirt';plinth.add(plinthSkirt);
+  const plinthSkirt=new THREE.Mesh(new THREE.CylinderGeometry(.755,.775,.038,64),new THREE.MeshStandardMaterial({color:0x404a50,metalness:0,roughness:.97,envMapIntensity:0}));plinthSkirt.position.y=-.024;plinthSkirt.name='machined-plinth-skirt';plinth.add(plinthSkirt);
   plinth.material.color.setHex(0x727c80);plinth.material.opacity=1;plinth.material.transparent=false;
   // Surface target from a real per-frame hit test. Not room reconstruction.
   mrReticle=new THREE.Mesh(
@@ -1736,7 +1738,7 @@ function install(ctx){
       {id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}
     ],
     station:[
-      {id:'station-layout',label:'LAYOUT',u:.05,v:.54,w:.43,h:.095},
+      {id:'suite-open',label:'SCIENCE / LAYOUT',u:.05,v:.54,w:.43,h:.095},
       {id:'station-video',label:'VIDEO DETAIL',u:.52,v:.54,w:.43,h:.095},
       {id:'scope-setup',label:'SCOPE / OPTICS',u:.05,v:.65,w:.43,h:.095},
       {id:'station-control',label:'FINE CONTROL',u:.52,v:.65,w:.43,h:.095},
@@ -1745,6 +1747,7 @@ function install(ctx){
       {id:'channel-open',label:'WORKING CHANNEL',u:.05,v:.87,w:.43,h:.095},
       {id:'back-expert',label:'BACK',u:.52,v:.87,w:.43,h:.095}
     ],
+    'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'station-layout',label:'DISPLAY LAYOUT',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12}],
     'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
     patient:[{id:'patient-toggle',label:'PATIENT STATION',u:.05,v:.54,w:.43,h:.12},{id:'patient-view',label:'PATIENT VIEW',u:.52,v:.54,w:.43,h:.12},{id:'device-visible',label:'VIRTUAL SCOPE',u:.05,v:.69,w:.43,h:.12},{id:'hand-procedure',label:'HAND PROCEDURE',u:.52,v:.69,w:.43,h:.12},{id:'patient-back',label:'BACK TO STATION',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     channel:[
@@ -1813,7 +1816,7 @@ function install(ctx){
     const clearance=mode==='procedure'?clearanceState():null;
     spatialUI.frame(c,w,h);
     const pageTitle=rod?'Instrument mechanics research':menuPage==='session-review'?'Reference motion review':menuPage==='haptic-lab'?'Instrument contact laboratory':menuPage==='spatial-cal'?'Spatial bench calibration':menuPage==='patient'?'Reference patient station':menuPage==='ebus'?'EBUS instrument research':menuPage==='research'?'Source research evidence':menuPage==='mr'?'Mixed reality placement':
-      menuPage==='measured'?'Measured respiratory physiology':menuPage==='trace'?'Physical instrument trace':
+      menuPage==='suite-science'?'Integrated scientific console':menuPage==='measured'?'Measured respiratory physiology':menuPage==='trace'?'Physical instrument trace':
       menuPage==='station'?'Bronchoscopy workstation':menuPage==='scope-setup'?'Reference scope and optics':
       menuPage==='channel'?'Working channel':
       menuPage==='imaging'?'Imaging laboratory':
@@ -1903,6 +1906,13 @@ function install(ctx){
     if(menuPage==='hosted-room'&&hosted){const zone=currentCampusZone(),state=global.PulmoHostedCampus.roomState(hosted,zone,numerical),destination=global.PulmoHostedCampus.roomRoutes(hosted,zone).find(r=>r.id===hostedDestination);c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,'Case '+hosted.caseId.slice(0,8)+' / '+String(zone||'outside floor').toUpperCase(),42,166,w-84,{size:25,min:17});spatialUI.text(c,'Selected: '+(destination?.label||'No case result'),42,208,w-84,{size:25,min:17});spatialUI.text(c,state.rows[0],42,257,w-84,{size:22,min:16,color:spatialUI.C.accent});spatialUI.text(c,'RESEARCH ONLY / NO ANATOMICAL OVERLAY OR CASE PROCEDURE',42,299,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     if(menuPage==='hosted-stations'&&hosted){const current=hosted.routes.find(x=>x.id===hosted.routeId),destination=hosted.routes.find(x=>x.id===hostedDestination);c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,'Case '+hosted.caseId.slice(0,8)+' · '+(current?.label||'Source'),42,166,w-84,{size:25,min:18});spatialUI.text(c,'Destination: '+(destination?.station||'')+' / '+(destination?.label||''),42,208,w-84,{size:25,min:17});spatialUI.text(c,hosted.pending?'VERIFYING AUTHORIZED ARTIFACTS…':'SEPARATE ANATOMY AND NUMERICAL VIEWS',42,257,w-84,{size:22,min:16,color:spatialUI.C.accent});spatialUI.text(c,'NO CASE-LINKED PROCEDURE OR REGISTERED OVERLAY',42,299,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     if(menuPage==='numerical'&&numerical){const f=numerical;c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,f.quantity+' · '+f.sampleCount+' computed samples',42,165,w-84,{size:26,min:18});spatialUI.text(c,f.timeCount>1?'Solved t = '+f.time_s+' s · '+(f.timeIndex+1)+'/'+f.timeCount+' retained ('+f.solvedCount+' solved)':f.time_s===null?'Static field · no time history':'Final solved t = '+f.time_s+' s',42,201,w-84,{size:22,min:16});const g=c.createLinearGradient(42,0,w-42,0);['#1f47cc','#21c4d9','#f0d42e','#d9291f'].forEach((v,i)=>g.addColorStop(i/3,v));c.fillStyle=g;c.fillRect(42,218,w-84,18);spatialUI.text(c,'Color scale '+f.range[0].toPrecision(5)+' — '+f.range[1].toPrecision(5)+' '+f.unit,42,254,w-84,{size:25,min:18});if(f.sampleStatistics)spatialUI.text(c,'Sample range '+f.sampleStatistics.range.map(x=>x.toPrecision(4)).join(' — ')+' · median '+f.sampleStatistics.median.toPrecision(4)+' '+f.unit,42,279,w-84,{size:20,min:15});spatialUI.text(c,'SAMPLES ONLY · NO INTERPOLATION OR ANATOMY OVERLAY',42,305,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
+    if(menuPage==='suite-science'){
+      const q=campusScience?.physiology(physicsSnapshot),m=measuredReplay.snapshot();c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);
+      spatialUI.text(c,'ONE OPERATING SUITE · REFERENCE PROCEDURE RETAINED',42,165,w-84,{size:23,min:17,color:spatialUI.C.accent});
+      spatialUI.text(c,q?'Assumed R3 · flow '+q.flowLs.toFixed(3)+' L/s · pressure '+q.pressurePa.toFixed(2)+' Pa':'Assumed R3 reference unavailable',42,204,w-84,{size:23,min:17});
+      spatialUI.text(c,m.loaded?'Measured recording · '+m.total+' samples ready for replay':'Measured recording · import CSV in desktop Session tools',42,246,w-84,{size:22,min:16});
+      spatialUI.text(c,'SEPARATE MEASURED AND COMPUTED VALUES · NO COUPLING',42,298,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();
+    }
     if(menuPage==='measured'){
       const m=measuredReplay.snapshot(),f=v=>Number.isFinite(v)?v.toFixed(3):'—';
       c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);

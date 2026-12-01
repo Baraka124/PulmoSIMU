@@ -16,7 +16,8 @@ function supportPose({screen,normal,scale,floor,room,head,patient=null,halfHeigh
 }
 function create(THREE,scene,{secondary=false}={}){
  const g=new THREE.Group();g.name=secondary?'ui09-ultrasound-equipment-stand':'ui09-endoscopy-equipment-tower';scene.add(g);g.visible=false;
- const graphite=new THREE.MeshStandardMaterial({color:0x30383d,roughness:.72,metalness:.18}),metal=new THREE.MeshStandardMaterial({color:0x7d8a90,roughness:.48,metalness:.35}),porcelain=new THREE.MeshStandardMaterial({color:0xa0aaae,roughness:.8}),dark=new THREE.MeshStandardMaterial({color:0x141a1e,roughness:.92});
+ const matte=color=>new THREE.MeshStandardMaterial({color,roughness:.97,metalness:0,envMapIntensity:0});
+ const graphite=matte(0x30383d),metal=matte(0x7d8a90),porcelain=matte(0xa0aaae),dark=matte(0x141a1e);
  const box=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o);return o;};
  const baseWidth=secondary?.40:.52,baseDepth=secondary?.38:.46;
  box(baseWidth,.055,baseDepth,0,.071,0,graphite);
@@ -43,7 +44,7 @@ function create(THREE,scene,{secondary=false}={}){
   moduleGroup.position.y=Math.max(.14,Math.min(.42,pose.height-.35));moduleGroup.visible=!secondary&&pose.height>.68;
   g.visible=true;state='AUTHORED_FLOOR_SUPPORT';return true;
  }
- return {group:g,update,hide,snapshot:()=>({state,secondary,physicalCollisionValidated:false,operableHardware:false})};
+ return {group:g,update,hide,snapshot:()=>({state,secondary,physicalCollisionValidated:false,operableHardware:false,finish:'MATTE_LOW_SPECULAR'})};
 }
 root.PulmoXRProcedureTower=Object.freeze({supportPose,create});
 })(typeof window!=='undefined'?window:globalThis);
