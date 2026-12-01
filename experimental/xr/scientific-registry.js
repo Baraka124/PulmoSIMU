@@ -18,10 +18,11 @@ function create(){
   scope={key,caseId:q.caseId,sourceSha:q.sourceSha256,receipt,assets:q.assets.slice(),jobs:jobs.slice()};
   rows=jobs.filter(j=>hash(j.experiment_id)&&Object.hasOwn(modes,j.mode)&&jobs.filter(x=>x.experiment_id===j.experiment_id).length===1).map(j=>{
    let pub=null;try{if(j.state==="RESULT_REVIEW_PENDING")pub=unique(scope.assets,j.experiment_id,"publication.json");}catch{}
-   const old=verified.get(j.experiment_id);const ok=pub&&old&&root.PulmoHostedCampus.contains(scope.assets,old.required);
+   const old=verified.get(j.experiment_id);const ok=pub&&old&&old.publicationSha256===pub.sha256&&root.PulmoHostedCampus.contains(scope.assets,old.required);
    if(!ok)verified.delete(j.experiment_id);
-   return {id:j.experiment_id,kind:j.mode,domain:modes[j.mode][0],origin:"SERVER",status:ok?"PUBLICATION_MANIFEST_CHECKED":pub?"PUBLICATION_LISTED":j.state,publicationAsset:pub,clinicalValidated:false};
+   return {id:j.experiment_id,kind:j.mode,domain:modes[j.mode][0],origin:"SERVER",status:ok?"PUBLICATION_MANIFEST_CHECKED":pub?"PUBLICATION_LISTED":j.state==="RESULT_REVIEW_PENDING"?"PUBLICATION_UNAVAILABLE":j.state,publicationAsset:pub,clinicalValidated:false};
   });
+  for(const id of verified.keys())if(!rows.some(r=>r.id===id&&r.status==="PUBLICATION_MANIFEST_CHECKED"))verified.delete(id);
   for(const [id,r] of local)if(!root.PulmoHostedCampus.contains(scope.assets,r.required))local.delete(id);
  }
  function snapshot(){return scope?{caseId:scope.caseId,sourceSha:scope.sourceSha,rows:[...rows.map(r=>({...r})),...Array.from(local.values(),x=>({...x.row}))]}:null;}
@@ -41,7 +42,8 @@ function create(){
  async function register(record,model,required){
   check(scope&&root.PulmoHostedCampus.contains(scope.assets,required),"Current anatomy required");const key=scope.key,run=generation;
   const result=await root.PulmoHostedEvidence.verify(record,{caseId:scope.caseId,sourceSha:scope.sourceSha,artifacts:required,model});
-  check(result.exact&&run===generation&&scope?.key===key&&root.PulmoHostedCampus.contains(scope.assets,required),"Local exact replay required");
+  check(run===generation&&scope?.key===key&&root.PulmoHostedCampus.contains(scope.assets,required),"Local evidence authorization changed");
+  if(!result.exact)return result;
   check(local.has(result.sha256)||local.size<50,"Local catalogue capacity (50 records)");
   const p=record.payload;local.set(result.sha256,{required:required.slice(),row:{id:result.sha256,kind:p.kind,domain:"instrument",origin:"LOCAL",status:"EXACT_REPLAY",createdAt:p.createdAt,clinicalValidated:false}});
   return result;
