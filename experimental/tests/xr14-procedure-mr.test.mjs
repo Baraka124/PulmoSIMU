@@ -71,7 +71,7 @@ test('XR14 spatial guide drives original enterBranch and instruments, not duplic
    'panelIntersection(r)',
    'guideActions++'
  ]) assert.ok(xr.includes(token),'Missing source/procedure integration '+token);
- assert.ok(main.includes('procedure-guide.js?v=XR14-SOURCE-GUIDE'));
+ assert.match(main,/procedure-guide\.js\?v=R2-UPPER-SOURCE/);
  assert.ok(!guideSource.includes('fetch('),'Guidance has no network access');
  assert.ok(!guideSource.includes('Math.random('),'Guidance never invents clinical routes');
 });
