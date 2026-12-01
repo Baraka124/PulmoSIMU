@@ -1,9 +1,22 @@
 (function(){"use strict";
 const $=id=>document.getElementById(id),P=window.PulmoMeasuredPhysiology;
-let epoch=0,record=null,source=null;
+let epoch=0,record=null,source=null,analysis=null,boundary=null;const A=window.PulmoMeasuredAnalysis;
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const fmt=v=>v===null?"—":Number(v).toPrecision(5);
-function clear(){epoch++;record=null;source=null;$("physio-plots").replaceChildren();$("physio-summary").textContent="Choose a processed PhysioNet recording (.csv).";$("physio-status").textContent="No recording imported."; $("physio-export").disabled=true;$("physio-sensor").disabled=true;}
+function clear(){epoch++;record=null;source=null;analysis=null;boundary=null;$("physio-analysis").hidden=true;$("physio-metrics").replaceChildren();$("physio-cycles").replaceChildren();$("physio-cycle").replaceChildren();invalidateBoundary();$("physio-plots").replaceChildren();$("physio-summary").textContent="Choose a processed PhysioNet recording (.csv).";$("physio-status").textContent="No recording imported."; $("physio-export").disabled=true;$("physio-sensor").disabled=true;}
+function invalidateBoundary(){boundary=null;$("physio-draft").disabled=true;$("physio-boundary-export").disabled=true;$("physio-boundary-status").textContent="No boundary prepared.";}
+function analyze(){if(!record)return;invalidateBoundary();analysis=null;$("physio-metrics").replaceChildren();$("physio-cycles").replaceChildren();$("physio-cycle").replaceChildren();$("physio-prepare").disabled=true;
+ try{analysis=A.analyze(record,{thresholdLS:Number($("physio-threshold").value),minPhaseS:Number($("physio-min-phase").value)});
+ const a=analysis;$("physio-analysis-status").textContent="Candidate cycles from sustained flow thresholds; phase intervals include pauses. "+fmt(a.excludedDurationS)+" s excluded for gaps/missing samples.";
+ for(const [label,value] of [["Complete cycles",a.completeCycles],["Cycle rate / min",a.cycleRatePerMin],["Mean inspired L",a.meanInspiredL],["Mean expired L",a.meanExpiredL],["Inspired volume rate L/min",a.inspiredVolumeRateLMin],["Observed flow duration s",a.observedDurationS]]){const card=el("div"),k=el("small",label),v=el("strong",fmt(value));card.append(k,v);$("physio-metrics").append(card);}
+ a.cycles.forEach((c,i)=>{const tr=el("tr");for(const v of [i+1,fmt(c.startS),fmt(c.cycleDurationS),fmt(c.inspiredL)+" / "+fmt(c.expiredL),fmt(c.netL)])tr.append(el("td",String(v)));$("physio-cycles").append(tr);const o=el("option","Cycle "+(i+1)+" · "+fmt(c.startS)+" s");o.value=String(i);$("physio-cycle").append(o);});
+ $("physio-prepare").disabled=!a.completeCycles;
+ }catch(e){$("physio-analysis-status").textContent="Analysis rejected: "+String(e.message);}
+}
+$("physio-analyze").onclick=analyze;$("physio-cycle").onchange=invalidateBoundary;
+$("physio-prepare").onclick=()=>{invalidateBoundary();try{const c=analysis?.cycles[Number($("physio-cycle").value)];if(!c)throw Error("Choose a complete cycle");boundary=A.prepare(record,{startIndex:c.startIndex,endIndex:c.endIndex,sourceSha256:source.sha256});$("physio-boundary-status").textContent=boundary.times_s.length+" SI samples · net source volume "+fmt(boundary.sourceNetVolumeM3*1000)+" L · discrete volume residual "+fmt(boundary.volumeResidualM3)+" m³. Not a solved model.";$("physio-draft").disabled=false;$("physio-boundary-export").disabled=false;}catch(e){$("physio-boundary-status").textContent=String(e.message);}};
+$("physio-draft").onclick=()=>{try{if(!boundary||!$("physio-node").value.trim())throw Error("Enter an explicitly reviewed candidate node ID");const config=A.draft(boundary,Number($("physio-node").value));if($("parameters").value.trim()&&!window.confirm("Replace existing parameter draft with incomplete measured-flow draft?"))return;$("mode").value="transient_airway";$("mode").dispatchEvent(new Event("change",{bubbles:true}));$("parameters").value=JSON.stringify(config,null,2);$("experiment-review").checked=false;$("experiment-review").dispatchEvent(new Event("change",{bubbles:true}));$("physio-boundary-status").textContent="Draft prepared. Select verified steady-airway parent, confirm node and complete physical parameters in Inspector before review. No experiment submitted.";}catch(e){$("physio-boundary-status").textContent=String(e.message);}};
+$("physio-boundary-export").onclick=()=>{if(boundary)download(JSON.stringify({source,analysisSettings:analysis.settings,boundary},null,2),"PulmoSIMU-measured-boundary.json","application/json");};
 function plot(s,r){const section=el("section"),title=el("h3",s.label+" · "+s.unit),stats=r.stats[s.key];section.append(title,el("p","Observed "+stats.count+" / "+r.sampleCount+" · range "+fmt(stats.min)+" to "+fmt(stats.max)+" "+s.unit+" · missing "+stats.missing));
  const canvas=el("canvas");canvas.width=960;canvas.height=170;canvas.setAttribute("aria-label",s.label+" over recorded time");canvas.className="physio-trace";section.append(canvas);
  const c=canvas.getContext("2d"),t=r.values.time,v=r.values[s.key],left=64,right=944,top=14,bottom=142;
@@ -21,11 +34,11 @@ $("physio-file").addEventListener("change",async()=>{clear();const token=epoch,f
  $("physio-summary").textContent=record.sampleCount.toLocaleString()+" samples · "+fmt(record.durationS)+" s · estimated "+fmt(record.estimatedSampleRateHz)+" Hz · maximum gap "+fmt(record.maxGapS)+" s · source SHA-256 "+hash;
  const plots=$("physio-plots");for(const s of P.spec.filter(s=>!["time","insp"].includes(s.key)))plots.append(plot(s,record));
  const n=record.stats.insp;plots.append(el("p","Inspiration index column retained as supplied ("+n.count+" numeric entries, "+n.missing+" blank/NaN). Not interpreted as per-sample breath events."));
- $("physio-export").disabled=false;$("physio-sensor").disabled=false;
+ $("physio-export").disabled=false;$("physio-sensor").disabled=false;$("physio-analysis").hidden=false;analyze();
  }catch(e){if(token===epoch)$("physio-status").textContent="Import rejected: "+String(e.message).slice(0,240);}
 });
 function download(text,name,type){const url=URL.createObjectURL(new Blob([text],{type})),a=el("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$("physio-export").onclick=()=>{if(record)download(JSON.stringify({source,record},null,2),"PulmoSIMU-measured-physiology.json","application/json");};
+$("physio-export").onclick=()=>{if(record)download(JSON.stringify({source,record,analysis,boundary},null,2),"PulmoSIMU-measured-physiology.json","application/json");};
 $("physio-sensor").onclick=()=>{if(!record)return;try{const key=$("physio-channel").value,s=P.spec.find(x=>x.key===key);download(P.sensorCsv(record,key),"PulmoSIMU-"+key+"-native-unit.csv","text/csv");$("physio-status").textContent="Exported "+s.label+" in "+s.unit+". Model comparison still requires independently specified calibration/alignment and channel selection.";}catch(e){$("physio-status").textContent=String(e.message);}};
 $("physio-clear").onclick=()=>{$("physio-file").value="";clear();};window.addEventListener("pagehide",()=>{$("physio-file").value="";clear();});
 clear();
