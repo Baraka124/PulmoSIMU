@@ -30,6 +30,17 @@ const OPTICS=Object.freeze({standard:100,wide:110,detail:88});
 const keys=Object.freeze({layout:['stacked','side','focus'],
  video:['balanced','detail','economy'],optics:['standard','wide','detail'],
  control:['standard','fine']});
+// Dedicated non-overlapping procedure slots, metres relative to a fixed viewer anchor.
+function procedureSlots({layout="stacked",focus=false,reading=false}={}){
+ const monitor=focus?{depth:1.55,right:.22,y:.22,scale:1.0}:{depth:1.55,right:.22,y:.22,scale:.88};
+ const guide={depth:1.55,right:.25,y:-.54,scale:.76};
+ const console={depth:1.48,right:-.80,y:.05,scale:reading?.92:.82};
+ const rail={depth:1.48,right:-.80,y:-.37,scale:.85};
+ const ebus={depth:1.65,right:1.18,y:.18,scale:.76};
+ if(layout==="side"&&!focus){monitor.right=.10;guide.right=.14;}
+ if(layout==="focus"&&!focus)monitor.scale=.94;
+ return {monitor,guide,console,rail,ebus};
+}
 function make(){
  const state={layout:'stacked',video:'balanced',optics:'standard',control:'standard'};
  function next(which){
@@ -98,6 +109,6 @@ function videoCostGovernor(){
  });
 }
 root.PulmoXRBronchoscopyStation=Object.freeze({
- create:make,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
+ create:make,procedureSlots,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
 });
 })(typeof window!=='undefined'?window:globalThis);
