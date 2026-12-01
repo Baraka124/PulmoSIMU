@@ -29,5 +29,21 @@ function routes(q,jobs){
  return Object.freeze({schema:"pulmo.hosted-campus-routes/1",caseId:c.caseId,sourceSha256:c.sourceSha256,receiptSha256:receipt.sha256,routes:Object.freeze(list),clinicalValidated:false,CTLinkedBronchoscopyAllowed:false});
 }
 function route(context,id){if(context?.schema!=="pulmo.hosted-campus-routes/1"||context.clinicalValidated!==false||context.CTLinkedBronchoscopyAllowed!==false||!hash(context.sourceSha256)||!hash(context.receiptSha256)||!Array.isArray(context.routes)||context.routes.length>13)throw Error("Invalid campus context");const matches=context.routes.filter(r=>r.id===id);if(matches.length!==1)throw Error("Station route unavailable");const r=matches[0];if(r.kind==="geometry"?r.id!=="anatomy"||r.station!=="anatomy":r.kind!=="field"||!hash(r.id)||r.experimentId!==r.id||!["physiology","engineering"].includes(r.station))throw Error("Invalid station route");return r;}
-root.PulmoHostedCampus=Object.freeze({describe,contains,routes,route});if(typeof module!=="undefined")module.exports=root.PulmoHostedCampus;
+function roomRoutes(context,zone){
+ if(!context||!Array.isArray(context.routes)||!["anatomy","physiology","engineering"].includes(zone))return [];
+ return context.routes.filter(r=>r.station===zone&&["geometry","field"].includes(r.kind));
+}
+function roomState(context,zone,field){
+ const available=roomRoutes(context,zone),active=available.find(r=>r.id===context?.routeId),pending=context?.pending===true;
+ const current=active&&!pending?active:null;
+ const values=current?.kind==="field"&&field&&Number.isFinite(field.range?.[0])&&Number.isFinite(field.range?.[1])&&Number.isSafeInteger(field.sampleCount)?[String(field.quantity)+" · "+String(field.unit),field.range.map(x=>x.toPrecision(5)).join(" to "),field.sampleCount+" computed samples",field.time_s===null?"Static result":"Solved t = "+field.time_s+" s"]:[];
+ return {zone,available:available.length,active:current?.id??null,ready:Boolean(current),pending,rows:zone==="intervention"?["INDEPENDENT REFERENCE ONLY","No case-linked procedure available"]:pending?["VERIFYING CASE ARTIFACTS"]:current?[current.label,...values]:available.length?["SELECT CASE EXPERIMENT",available.length+" authorized routes listed"]:["NO CASE RESULT AVAILABLE"],referenceSeparate:true};
+}
+function roomActionAllowed(context,zone,action,state){
+ if(!state?.active||!state.tracking||state.pending||state.mode!=="anatomy"||context?.pending)return false;
+ if(zone==="hub")return ["campus-anatomy","campus-physiology","campus-engineering","campus-intervention"].includes(action);
+ if(!roomRoutes(context,zone).length)return false;
+ return action==="hosted-room-open";
+}
+root.PulmoHostedCampus=Object.freeze({describe,contains,routes,route,roomRoutes,roomState,roomActionAllowed});if(typeof module!=="undefined")module.exports=root.PulmoHostedCampus;
 })(globalThis);
