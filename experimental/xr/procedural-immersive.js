@@ -966,7 +966,7 @@ function install(ctx){
         if(!hit?.uv||!Number.isFinite(hit.distance)||hit.distance>3.5)continue;
         const x=hit.uv.x,y=1-hit.uv.y;
         const item=panel.actions.find(a=>x>=a.u&&x<=a.u+a.w&&y>=a.v&&y<=a.v+a.h);
-        const allowed=item&&global.PulmoReferenceCampus.equipmentAllowed(zone,item.id,{active:campusActive,tracking:viewerValid,pending:campusPending,mode});
+        const allowed=item&&campusEquipmentAllowed(zone,item.id);
         candidates.push({action:allowed?'equipment:'+item.id:null,distance:hit.distance,point:hit.point.clone(),x,y,role:'campus-equipment'});
       }
     }
@@ -1087,7 +1087,7 @@ function install(ctx){
     if(active){for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.press(action,performance.now());}
     if(typeof action==='string'&&action.startsWith('equipment:')){
       const id=action.slice(10),zone=currentCampusZone();
-      if(!global.PulmoReferenceCampus.equipmentAllowed(zone,id,{active:campusActive,tracking:viewerValid,pending:campusPending,mode})){grabFeedback='EQUIPMENT ACTION UNAVAILABLE';paint();return;}
+      if(!campusEquipmentAllowed(zone,id)){grabFeedback='EQUIPMENT ACTION UNAVAILABLE';paint();return;}
       activate(id);return;
     }
     if(action==='console-collapse'){worldMenu.visible=false;compactDock.visible=true;hoverPanels.fill(null);stopPanelEdit();positionPanels();paint();return;}
@@ -1133,6 +1133,8 @@ function install(ctx){
       paint();return;
     }
     if(action==='guide'&&mode==='anatomy'){menuPage='section';actionHitbox=panelLayouts.section;paint();return;}
+    if(action==='hosted-room-open'){openCampusScience();return;}
+    if(action==='hosted-room-prev'||action==='hosted-room-next'||action==='hosted-room-load'){const h=patientData.hostedCampusControls;if(!h)return;const q=h.snapshot(),list=global.PulmoHostedCampus.roomRoutes(q,currentCampusZone());if(q.pending||!list.length)return;if(action==='hosted-room-load'){const dest=list.find(x=>x.id===hostedDestination);if(dest&&dest.id!==q.routeId)h.request(dest.id);}else{let i=list.findIndex(x=>x.id===hostedDestination);if(i<0)i=0;hostedDestination=list[(i+(action==='hosted-room-next'?1:-1)+list.length)%list.length].id;}paint();return;}
     if(action==='hosted-fields'){if(patientData.hostedNumericalControls){menuPage='numerical';actionHitbox=panelLayouts.numerical;paint();}return;}
     if(action==='hosted-stations'){menuPage='hosted-stations';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='hosted-prev'||action==='hosted-next'||action==='hosted-transfer'){const h=patientData.hostedCampusControls;if(!h)return;const q=h.snapshot();const current=q.routes.findIndex(x=>x.id===hostedDestination);if(action==='hosted-transfer'){if(hostedDestination&&!q.pending)h.request(hostedDestination);}else{const i=(Math.max(0,current)+(action==='hosted-next'?1:-1)+q.routes.length)%q.routes.length;hostedDestination=q.routes[i]?.id;}paint();return;}
@@ -1579,12 +1581,14 @@ function install(ctx){
   plinth.position.set(0,.03,0);room.add(plinth);
   const stage=global.PulmoXRStagePresence.create(THREE,room,{floor,grid,plinth,rings:spatialRings});
   const laboratory=spatialGeometry.createLaboratory(THREE,room);
-  const campusRequested=new URLSearchParams(location.search).get('campus')==='1';
+  const campusRequested=new URLSearchParams(location.search).get('campus')==='1'||new URLSearchParams(location.search).get('hostedXR')==='1';
   const campus=campusRequested&&global.PulmoReferenceCampus?.create(THREE,room);
   let campusActive=false,campusPending=false,campusTransfers=0,campusMorphIndex=0,campusBench=null,campusScienceError=null,campusLastZone=null;
   const campusScience=global.PulmoCampusScience;
   function currentCampusZone(){return campusActive&&!campusPending&&campus.G.valid(campusLocal())?campus.G.zone(campusLocal()):null;}
-  function openCampusScience(){const page=campusScience?.page(currentCampusZone());if(!page){grabFeedback='STATION UNAVAILABLE / RETURN TO REGISTERED FLOOR';paint();return;}menuPage=page;actionHitbox=panelLayouts[page];worldMenu.visible=true;compactDock.visible=false;paint();}
+  function openCampusScience(){const hosted=patientData.hostedCampusControls?.snapshot();if(hosted){const zone=currentCampusZone(),routes=global.PulmoHostedCampus.roomRoutes(hosted,zone);hostedDestination=routes.find(r=>r.id===hosted.routeId)?.id||routes[0]?.id||null;menuPage='hosted-room';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;paint();return;}const page=campusScience?.page(currentCampusZone());if(!page){grabFeedback='STATION UNAVAILABLE / RETURN TO REGISTERED FLOOR';paint();return;}menuPage=page;actionHitbox=panelLayouts[page];worldMenu.visible=true;compactDock.visible=false;paint();}
+  function hostedRoomSync(reframe=false){const hosted=patientData.hostedCampusControls?.snapshot();if(!campusActive||!hosted)return;const state=global.PulmoHostedCampus.roomState(hosted,currentCampusZone(),patientData.hostedNumericalControls?.snapshot());mGrp.visible=state.ready;if(state.ready&&reframe)frameGroup();campus.updateHosted?.(hosted,patientData.hostedNumericalControls?.snapshot());}
+  function campusEquipmentAllowed(zone,id){const state={active:campusActive,tracking:viewerValid,pending:campusPending,mode};const h=patientData.hostedCampusControls?.snapshot();return h?global.PulmoHostedCampus.roomActionAllowed(h,zone,id,state):global.PulmoReferenceCampus.equipmentAllowed(zone,id,state);}
   const campusLocal=()=>head.clone().sub(room.position).toArray();
   function campusOffset(target,yaw=0){
     const ref=rBro.xr.getReferenceSpace(),Ctor=global.XRRigidTransform;
@@ -1675,6 +1679,7 @@ function install(ctx){
       {id:'panel-select',label:'SELECT WINDOW',u:.05,v:.54,w:.43,h:.095},{id:'panel-size',label:'RESIZE WINDOW',u:.52,v:.54,w:.43,h:.095},
       {id:'panel-reset',label:'RESET WINDOWS',u:.05,v:.65,w:.43,h:.095},{id:'panel-compose',label:'ARRANGE WORKSPACE',u:.52,v:.65,w:.43,h:.095},{id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
+    'hosted-room':[{id:'hosted-room-prev',label:'PREVIOUS RESULT',u:.05,v:.54,w:.43,h:.12},{id:'hosted-room-next',label:'NEXT RESULT',u:.52,v:.54,w:.43,h:.12},{id:'hosted-room-load',label:'LOAD CASE RESULT',u:.05,v:.69,w:.43,h:.12},{id:'hosted-fields',label:'FIELD CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'campus-nav',label:'LABORATORY STATIONS',u:.05,v:.84,w:.43,h:.12},{id:'workspace-open',label:'VIRTUAL MOVEMENT',u:.52,v:.84,w:.43,h:.12}],
     'hosted-stations':[{id:'hosted-prev',label:'PREVIOUS STATION',u:.05,v:.54,w:.43,h:.12},{id:'hosted-next',label:'NEXT STATION',u:.52,v:.54,w:.43,h:.12},{id:'hosted-transfer',label:'TRANSFER',u:.05,v:.69,w:.43,h:.12},{id:'hosted-fields',label:'FIELD CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     numerical:[{id:'numerical-field-prev',label:'PREVIOUS FIELD',u:.05,v:.54,w:.43,h:.12},{id:'numerical-field-next',label:'NEXT FIELD',u:.52,v:.54,w:.43,h:.12},{id:'numerical-time-prev',label:'EARLIER SOLVED TIME',u:.05,v:.69,w:.43,h:.12},{id:'numerical-time-next',label:'LATER SOLVED TIME',u:.52,v:.69,w:.43,h:.12},{id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     inspection:[
@@ -1782,7 +1787,7 @@ function install(ctx){
       menuPage.endsWith('-science')?'Scientific station / '+(currentCampusZone()||'unavailable'):menuPage==='campus'?'Transfer within current VR session':menuPage==='workspace'||menuPage==='workspace-options'?'Virtual workspace':
       menuPage==='section'?'Reference lobe section':
       menuPage==='panel-edit'?'Independent window placement':
-      menuPage==='hosted-stations'?'Case scientific stations':
+      menuPage==='hosted-room'?'Room scientific evidence':menuPage==='hosted-stations'?'Case scientific stations':
       menuPage==='numerical'?'Numerical field laboratory':
       menuPage==='inspection'?'Anatomical disassembly':
       menuPage==='precision'?'Precision anatomy controls':
@@ -1861,6 +1866,7 @@ function install(ctx){
       if(researchCanvas){c.drawImage(researchCanvas,750,149,220,165);}
       c.restore();
     }
+    if(menuPage==='hosted-room'&&hosted){const zone=currentCampusZone(),state=global.PulmoHostedCampus.roomState(hosted,zone,numerical),destination=global.PulmoHostedCampus.roomRoutes(hosted,zone).find(r=>r.id===hostedDestination);c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,'Case '+hosted.caseId.slice(0,8)+' / '+String(zone||'outside floor').toUpperCase(),42,166,w-84,{size:25,min:17});spatialUI.text(c,'Selected: '+(destination?.label||'No case result'),42,208,w-84,{size:25,min:17});spatialUI.text(c,state.rows[0],42,257,w-84,{size:22,min:16,color:spatialUI.C.accent});spatialUI.text(c,'RESEARCH ONLY / NO ANATOMICAL OVERLAY OR CASE PROCEDURE',42,299,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     if(menuPage==='hosted-stations'&&hosted){const current=hosted.routes.find(x=>x.id===hosted.routeId),destination=hosted.routes.find(x=>x.id===hostedDestination);c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,'Case '+hosted.caseId.slice(0,8)+' · '+(current?.label||'Source'),42,166,w-84,{size:25,min:18});spatialUI.text(c,'Destination: '+(destination?.station||'')+' / '+(destination?.label||''),42,208,w-84,{size:25,min:17});spatialUI.text(c,hosted.pending?'VERIFYING AUTHORIZED ARTIFACTS…':'SEPARATE ANATOMY AND NUMERICAL VIEWS',42,257,w-84,{size:22,min:16,color:spatialUI.C.accent});spatialUI.text(c,'NO CASE-LINKED PROCEDURE OR REGISTERED OVERLAY',42,299,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     if(menuPage==='numerical'&&numerical){const f=numerical;c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,f.quantity+' · '+f.sampleCount+' computed samples',42,165,w-84,{size:26,min:18});spatialUI.text(c,f.timeCount>1?'Solved t = '+f.time_s+' s · '+(f.timeIndex+1)+'/'+f.timeCount+' retained ('+f.solvedCount+' solved)':f.time_s===null?'Static field · no time history':'Final solved t = '+f.time_s+' s',42,201,w-84,{size:22,min:16});const g=c.createLinearGradient(42,0,w-42,0);['#1f47cc','#21c4d9','#f0d42e','#d9291f'].forEach((v,i)=>g.addColorStop(i/3,v));c.fillStyle=g;c.fillRect(42,218,w-84,18);spatialUI.text(c,f.range[0].toPrecision(5)+' — '+f.range[1].toPrecision(5)+' '+f.unit,42,270,w-84,{size:25,min:18});spatialUI.text(c,'COMPUTED SAMPLES ONLY · NO INTERPOLATION OR ANATOMY OVERLAY',42,301,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     spatialUI.line(c,42,318,w-84);
@@ -1868,7 +1874,7 @@ function install(ctx){
       const x=a.u*w,y=a.v*h,width=a.w*w,height=a.h*h;
       const selected=a.id===mode||(a.id==='scale'&&scaleMode==='source-derived')||(a.id==='travel-toggle'&&travelMode);
       const hovered=hoverPanels.includes(a.id);
-      const available=(!a.id.startsWith('hosted-')||Boolean(hosted&&!hosted.pending&&(a.id!=='hosted-fields'||numerical)&&(a.id!=='hosted-transfer'||hostedDestination!==hosted.routeId))) && (!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
+      const roomRoutes=hosted?global.PulmoHostedCampus.roomRoutes(hosted,currentCampusZone()):[];const available=(!a.id.startsWith('hosted-room-')||Boolean(roomRoutes.length&&(a.id!=='hosted-room-load'||hostedDestination!==hosted.routeId))) && (a.id!=='hosted-fields'||!campusActive||Boolean(hosted&&global.PulmoHostedCampus.roomState(hosted,currentCampusZone(),numerical).ready)) && (!a.id.startsWith('hosted-')||Boolean(hosted&&!hosted.pending&&(a.id!=='hosted-fields'||numerical)&&(a.id!=='hosted-transfer'||hostedDestination!==hosted.routeId))) && (!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
@@ -2558,7 +2564,7 @@ function install(ctx){
     active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;resetControllerRecovery();handNeutral.fill(false);
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
-    campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&getMeshMode()==='reference');campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
+    campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
     station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=true;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
@@ -2631,12 +2637,12 @@ function install(ctx){
         laserTips.forEach(tip=>{if(tip)tip.visible=false});
         return;
       }
-      if(workspaceRelayout){workspaceRelayout=false;if(campusPending){campusPending=false;mGrp.visible=true;frameGroup();worldMenu.visible=true;openCampusScience();grabFeedback='REFERENCE STATION / '+(currentCampusZone()||'UNKNOWN').toUpperCase();}positionPanels();}
+      if(workspaceRelayout){workspaceRelayout=false;if(campusPending){campusPending=false;if(patientData.hostedCampusControls)hostedRoomSync(true);else{mGrp.visible=true;frameGroup();}worldMenu.visible=true;openCampusScience();grabFeedback=(patientData.hostedCampusControls?'CASE STATION / ':'REFERENCE STATION / ')+(currentCampusZone()||'UNKNOWN').toUpperCase();}positionPanels();}
       if(!placed&&xrPresentation!=='ar'){
         room.position.copy(head).setY(global.PulmoXRRecovery.floorY({floorGranted:trackedFloor,headY:head.y}));
         const center=head.clone().addScaledVector(forward,1.5);
         plinth.position.x=center.x-head.x;plinth.position.z=center.z-head.z;
-        frameGroup();if(campusActive){plinth.visible=false;worldMenu.visible=true;menuPage='primary';actionHitbox=panelLayouts.primary;grabFeedback='SCIENTIFIC HUB / OPEN LABORATORY STATIONS';openCampusScience();}
+        frameGroup();if(campusActive){plinth.visible=false;worldMenu.visible=true;menuPage='primary';actionHitbox=panelLayouts.primary;grabFeedback='SCIENTIFIC HUB / OPEN LABORATORY STATIONS';hostedRoomSync(false);openCampusScience();}
       }
       if(xrPresentation==='ar'){
         if(time-environmentLast>500){environmentLast=time;environmentEvidence=upgrade.observeEnvironment(frame);}
@@ -2666,7 +2672,7 @@ function install(ctx){
       const dt=lastFrame?Math.min(.05,Math.max(0,(time-lastFrame)/1000)):.016;lastFrame=time;
       replay.tick(time); // Non-actuating, local measured trace playback.
       updateControllerRecovery(frame);observeCalibration(frame);updatePatientStation();
-      if(campusActive&&!campusPending){const z=currentCampusZone();if(z!==campusLastZone){campusLastZone=z;campusBench=null;campusScienceError=null;if(mode==='anatomy'&&menuPage.endsWith('-science'))openCampusScience();}if(mode==='procedure'&&!patientMotionAllowed()){scope.velocity=0;if(physicalControl?.snapshot().armed)physicalControl.stop('OUTSIDE_INTERVENTION_ZONE');}}
+      if(campusActive&&!campusPending){const z=currentCampusZone();if(z!==campusLastZone){campusLastZone=z;campusBench=null;campusScienceError=null;if(patientData.hostedCampusControls){release(0);release(1);hostedRoomSync(true);if(mode==='anatomy')openCampusScience();}else if(mode==='anatomy'&&menuPage.endsWith('-science'))openCampusScience();}if(mode==='procedure'&&!patientMotionAllowed()){scope.velocity=0;if(physicalControl?.snapshot().armed)physicalControl.stop('OUTSIDE_INTERVENTION_ZONE');}}
       poll(dt);
       if(analogChangedAt&&!grab.some(Boolean)&&performance.now()-analogChangedAt>380)
         finishViewChange();
@@ -2723,7 +2729,7 @@ function install(ctx){
       contactProxy=mode==='procedure'&&getMeshMode()==='reference'?upgrade.contactEstimate(shaftEvidence.minMarginMm,getScopeDiameterMm()):upgrade.contactEstimate(null,null);
       updateHapticLab(frame,time);observeRecording(frame,time);tickReview(time);
       procedureMetrics.observe({timeMs:time,procedure:mode==='procedure',reference:getMeshMode()==='reference',tracking:viewerValid,segmentId:scope.segId,t:scope.t,positionMm:scope.pos.toArray().map(v=>v*getMmPerSceneUnit()),shaftState:shaftEvidence.state});
-      if(time-lastPanelUpdate>440){lastPanelUpdate=time;paint();if(campusActive&&campus?.updateAnatomy){let q=null;if(mode==='anatomy'&&currentCampusZone()==='anatomy'){try{q=campusScience.morphometry(SEGS,pathCurves,getMmPerSceneUnit(),campusMorphIndex);}catch(e){q=null;}}campus.updateAnatomy(q);campus.updatePhysiology?.(mode==='anatomy'&&currentCampusZone()==='physiology'?campusScience.physiology(physicsSnapshot):null);campus.updateEngineering?.(mode==='anatomy'&&currentCampusZone()==='engineering'&&!campusScienceError?campusBench:null);campus.updateHub?.({active:campusActive,tracking:viewerValid,zone:currentCampusZone(),transfers:campusTransfers});}}
+      if(time-lastPanelUpdate>440){lastPanelUpdate=time;paint();if(campusActive&&patientData.hostedCampusControls){hostedRoomSync(false);}else if(campusActive&&campus?.updateAnatomy){let q=null;if(mode==='anatomy'&&currentCampusZone()==='anatomy'){try{q=campusScience.morphometry(SEGS,pathCurves,getMmPerSceneUnit(),campusMorphIndex);}catch(e){q=null;}}campus.updateAnatomy(q);campus.updatePhysiology?.(mode==='anatomy'&&currentCampusZone()==='physiology'?campusScience.physiology(physicsSnapshot):null);campus.updateEngineering?.(mode==='anatomy'&&currentCampusZone()==='engineering'&&!campusScienceError?campusBench:null);campus.updateHub?.({active:campusActive,tracking:viewerValid,zone:currentCampusZone(),transfers:campusTransfers});}}
       let monitorCpuMs=0;
       const beforeVideoState=monitorStatus;
       if(mode==='procedure'){
@@ -2760,7 +2766,7 @@ function install(ctx){
         space:rBro.xr.getReferenceSpace(),position:{x:p.x,y:p.y,z:p.z},
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
       monitorImage.visible=mode==='procedure'&&videoFresh&&monitorStatus==='live'&&!nativeActive;
-      if(campus)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},monitorImage.material);
+      if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
       try{rBro.render(scene,vrCam)}
@@ -2807,7 +2813,7 @@ function install(ctx){
     active=false;launchDock.hidden=false;rBro.setAnimationLoop(null);rBro.xr.setReferenceSpace?.(null);workspaceRelayout=false;travelMode=false;resetTravelGates();handGrasped.fill(false);scope.velocity=0;
     camScope.fov=originalScopeFov;camScope.updateProjectionMatrix();
     if(ctSpatial){ctSpatial.dispose();ctSpatial=null;}
-    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);campus.updateIntervention?.(null);campus.updateHub?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
+    leavePatientStation();campusActive=false;campusPending=false;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus){campus.group.visible=false;campus.updateHosted?.(null);campus.updateAnatomy?.(null);campus.updatePhysiology?.(null);campus.updateEngineering?.(null);campus.updateIntervention?.(null);campus.updateHub?.(null);}plinth.visible=true;worldMenu.visible=false;compactDock.visible=false;scopeScreen.visible=false;room.visible=false;routeOverlay.visible=false;
     mGrp.visible=originalModelVisibility;
     if(guidePlane)guidePlane.visible=false;
     // Restore the exact pre-session desktop scene and renderer blend state.
@@ -2891,7 +2897,7 @@ function install(ctx){
     originalPathologyCount:Object.keys(ctx.pathoMeshes||{}).length,
     originalAnatomyMeshes:getAnatomyMeshes().length});
   global.pulmoProceduralXRDebug=diagnostics;
-  function refreshHostedSource(){if(!active||!patientData.hostedCampusControls)return false;release(0);release(1);if(inspectMode)setInspection(false);summonGeneration++;summonTween=null;gesture=null;boundsCache=null;viewHistory.clear?.();menuPage='hosted-stations';actionHitbox=panelLayouts[menuPage];hostedDestination=patientData.hostedCampusControls.snapshot().routeId;frameGroup();grabFeedback='CASE STATION LOADED / RESEARCH ONLY';paint();return true;}
+  function refreshHostedSource(){if(!active||!patientData.hostedCampusControls)return false;release(0);release(1);if(inspectMode)setInspection(false);summonGeneration++;summonTween=null;gesture=null;boundsCache=null;viewHistory.clear?.();menuPage='hosted-stations';actionHitbox=panelLayouts[menuPage];hostedDestination=patientData.hostedCampusControls.snapshot().routeId;if(campusActive){hostedRoomSync(true);openCampusScience();}else frameGroup();grabFeedback='CASE STATION LOADED / RESEARCH ONLY';paint();return true;}
   return {button,diagnostics,refreshHostedSource};
 }
 global.PulmoImmersiveXR={install};
