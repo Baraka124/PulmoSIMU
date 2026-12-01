@@ -21,5 +21,13 @@ function describe(q,jobs=[]){
  return Object.freeze({schema:"pulmo.hosted-campus-context/1",caseId:q.caseId,sourceSha256:q.sourceSha256,receiptListed:Boolean(receipt),surfaceListed:Boolean(surface),stations:Object.freeze(list),referenceProcedureSeparate:true,CTLinkedBronchoscopyAllowed:false,artifactBytesVerified:false});
 }
 function contains(inventory,required){return Array.isArray(inventory)&&Array.isArray(required)&&required.length>0&&required.every(a=>inventory.filter(b=>b.asset_id===a.asset_id&&b.sha256===a.sha256&&b.name===a.name&&b.group===a.group&&b.bytes===a.bytes).length===1);}
-root.PulmoHostedCampus=Object.freeze({describe,contains});if(typeof module!=="undefined")module.exports=root.PulmoHostedCampus;
+function routes(q,jobs){
+ const c=describe(q,jobs);if(!c?.receiptListed)return null;
+ const receipt=q.assets.find(a=>a.group==="anatomy"&&a.name==="anatomy-receipt.json");
+ const list=c.surfaceListed?[Object.freeze({id:"anatomy",station:"anatomy",kind:"geometry",label:"Airway reconstruction"})]:[];
+ for(const st of c.stations.filter(s=>["physiology","engineering"].includes(s.id)))for(const job of st.experiments)if(job.fieldListed&&["fluid_fem","transient_fem","linear_solid","hyperelastic_solid","coupled_fsi"].includes(job.mode))list.push(Object.freeze({id:job.id,station:st.id,kind:"field",label:job.mode.replaceAll("_"," "),experimentId:job.id}));
+ return Object.freeze({schema:"pulmo.hosted-campus-routes/1",caseId:c.caseId,sourceSha256:c.sourceSha256,receiptSha256:receipt.sha256,routes:Object.freeze(list),clinicalValidated:false,CTLinkedBronchoscopyAllowed:false});
+}
+function route(context,id){if(context?.schema!=="pulmo.hosted-campus-routes/1"||context.clinicalValidated!==false||context.CTLinkedBronchoscopyAllowed!==false||!hash(context.sourceSha256)||!hash(context.receiptSha256)||!Array.isArray(context.routes)||context.routes.length>13)throw Error("Invalid campus context");const matches=context.routes.filter(r=>r.id===id);if(matches.length!==1)throw Error("Station route unavailable");const r=matches[0];if(r.kind==="geometry"?r.id!=="anatomy"||r.station!=="anatomy":r.kind!=="field"||!hash(r.id)||r.experimentId!==r.id||!["physiology","engineering"].includes(r.station))throw Error("Invalid station route");return r;}
+root.PulmoHostedCampus=Object.freeze({describe,contains,routes,route});if(typeof module!=="undefined")module.exports=root.PulmoHostedCampus;
 })(globalThis);
