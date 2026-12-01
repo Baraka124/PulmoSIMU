@@ -49,7 +49,7 @@ function renderCampusAccess(){const q=campusAccess.snapshot(),context=PulmoHoste
  if(station.id==="intervention")host.append(el("p","Reference procedures remain separate from this authenticated case."));
 }
 const surface=PulmoHostedSurface.create($("surface"),$("surface-caption"));
-let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,branchHighlight=null,yaw=.55,pitch=.2,drag=null;
+let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epoch=0,refreshing=false,graph=null,flow=null,branchHighlight=null,unsupportedEdges=null,yaw=.55,pitch=.2,drag=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
@@ -70,7 +70,7 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;$("result").replaceChildren();draw();}
+function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;$("result").replaceChildren();draw();}
 function clearCase(){campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
@@ -210,9 +210,22 @@ async function inspect(asset,data,run=epoch){
   if(run!==epoch||selected!==id||!client.valid())return;
   const audit=PulmoHostedAirway.lineage(data,analysis,geometry,receipt,q.assets,q.sourceSha256);
   if(!await campusAccess.revalidate(id,[graphAsset,analysisAsset,geometryAsset,receiptAsset,unique("airway.nii.gz")]))throw Error("Graph authorization changed");if(run!==epoch||selected!==id)return;
-  graph=data;branchHighlight=null;$("surface-pane").hidden=true;$("graph-pane").hidden=false;draw();
+  graph=data;branchHighlight=null;unsupportedEdges=null;$("surface-pane").hidden=true;$("graph-pane").hidden=false;draw();
   scientificSummary(host,"Source-linked airway topology",[["Nodes",audit.nodes],["Edges",audit.edges],["Components",audit.components],["Cycle rank",audit.cycles],["Isolated nodes",audit.isolated],["Branch chains",audit.branches.length],["Total skeleton length",audit.totalLengthMM,"mm"]]);
   host.append(el("p","Producer lineage and graph arithmetic checked. Cycles and fragments retained. EDT radii are voxel-based proxies; lumen occupancy and clinical navigation are not validated."));
+  const spatialAsset=q.assets.filter(a=>a.group==="anatomy"&&a.name==="branches/spatial-evidence.json");
+  if(spatialAsset.length===1){try{
+    if(spatialAsset[0].bytes>4*1024*1024)throw Error("Spatial evidence exceeds budget");
+    const e=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,spatialAsset[0])));
+    if(run!==epoch||selected!==id||!client.valid())return;
+    const spatial=PulmoHostedAirway.spatial(audit,e,receipt,q.assets);
+    if(!await campusAccess.revalidate(id,[graphAsset,analysisAsset,geometryAsset,receiptAsset,spatialAsset[0],unique("airway.nii.gz"),unique("airway-surface/airway.glb"),unique("airway-surface/reconstruction.json")]))throw Error("Spatial authorization changed");
+    if(run!==epoch||selected!==id||!client.valid())return;
+    unsupportedEdges=spatial.unsupportedEdges;draw();
+    scientificSummary(host,"Mask–skeleton–surface correspondence",[["Sampled status",spatial.allSampledChecksPass?"All sampled checks passed":"Discrepancies detected"],["Skeleton nodes inside original mask",spatial.nodesInside+" / "+spatial.nodeCount],["Edges below sampled 0.5 isovalue",spatial.unsupportedEdges.length+" / "+spatial.edgeCount],["Junction voxel candidates",spatial.junctionCandidates],["GLB vertices outside tolerance",spatial.surfaceFailures+" / "+spatial.surfaceVertices],["Maximum surface isovalue error",spatial.surfaceMaxError],["Minimum sampled edge occupancy",spatial.edgeMinimum]]);
+    host.append(el("p","Unsupported sampled edges are marked red. Nine occupancy probes per edge and per-vertex surface checks are not a continuous lumen or instrument-clearance certificate."));
+   }catch(e){if(run!==epoch||selected!==id||!client.valid())return;host.append(el("p","Spatial evidence rejected: "+e.message));}
+  }else host.append(el("p","Spatial evidence unavailable for this reconstruction; no occupancy or surface correspondence claimed."));
   const select=el("select");select.setAttribute("aria-label","Inspect candidate airway branch");const all=el("option","All candidate branches");all.value="";select.append(all);
   const cap=Math.min(audit.branches.length,2000);for(let j=0;j<cap;j++){const b=audit.branches[j],o=el("option","Branch "+b.id+" · "+b.lengthMM.toFixed(2)+" mm"+(b.closed?" · closed":""));o.value=String(b.id);select.append(o);}
   const detail=el("div");select.onchange=()=>{detail.replaceChildren();const b=select.value===""?null:audit.branches[Number(select.value)];branchHighlight=b?.path??null;draw();if(b)scientificSummary(detail,"Candidate chain "+b.id,[["Component",b.component],["Length",b.lengthMM,"mm"],["Minimum EDT radius",b.minRadiusMM,"mm"],["Mean EDT radius",b.meanRadiusMM,"mm"],["Start node",b.start],["End node",b.end],["Closed chain",b.closed?"Yes":"No"]]);};
@@ -220,7 +233,7 @@ async function inspect(asset,data,run=epoch){
  }
  if(asset.name.endsWith("branch-graph.json")){
   if(data.schema!=="pulmo.anatomical-branch-graph/1"||!Array.isArray(data.nodes_ras_mm)||data.nodes_ras_mm.length>100000||!data.nodes_ras_mm.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Array.isArray(data.branches)||!Array.isArray(data.edges)||data.edges.length>300000||!data.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(i=>Number.isInteger(i)&&i>=0&&i<data.nodes_ras_mm.length)))throw Error("Invalid branch graph");
-  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
+  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;unsupportedEdges=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
  }
  if(asset.name==="steady-flow.json"){
   if(data.schema!=="pulmo.steady-network/1"||!Array.isArray(data.edges)||data.edges.length>100000)throw Error("Invalid flow result");
@@ -250,7 +263,7 @@ function draw(){
  for(const p of points)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
  const center=lo.map((v,i)=>(v+hi[i])/2),scale=Math.min(c.width,c.height)*.78/Math.max(1,...hi.map((v,i)=>v-lo[i]));
  const projected=points.map(p=>{let [x,y,z]=p.map((v,i)=>v-center[i]);let X=x*Math.cos(yaw)-y*Math.sin(yaw),Y=x*Math.sin(yaw)+y*Math.cos(yaw);return [c.width/2+X*scale,c.height/2-(z*Math.cos(pitch)-Y*Math.sin(pitch))*scale];});
- ctx.strokeStyle="#a6b8c5";ctx.lineWidth=1.5;ctx.beginPath();for(const e of graph.edges){const p=projected[e[0]],q=projected[e[1]];ctx.moveTo(...p);ctx.lineTo(...q);}ctx.stroke();if(branchHighlight?.length>1){ctx.strokeStyle="#efbd72";ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<branchHighlight.length;i++){const p=projected[branchHighlight[i]];if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}ctx.stroke();}
+ ctx.strokeStyle="#a6b8c5";ctx.lineWidth=1.5;ctx.beginPath();for(const e of graph.edges){const p=projected[e[0]],q=projected[e[1]];ctx.moveTo(...p);ctx.lineTo(...q);}ctx.stroke();if(unsupportedEdges?.length){ctx.strokeStyle="#ed7776";ctx.lineWidth=2.5;ctx.beginPath();for(const i of unsupportedEdges){const e=graph.edges[i];if(!e)continue;ctx.moveTo(...projected[e[0]]);ctx.lineTo(...projected[e[1]]);}ctx.stroke();}if(branchHighlight?.length>1){ctx.strokeStyle="#efbd72";ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<branchHighlight.length;i++){const p=projected[branchHighlight[i]];if(i)ctx.lineTo(...p);else ctx.moveTo(...p);}ctx.stroke();}
  // A flow result is displayed in the table; do not paint an unrelated graph.
 }
 $("graph").addEventListener("pointerdown",e=>{if(!graph)return;drag=[e.clientX,e.clientY];$("graph").setPointerCapture(e.pointerId);});
