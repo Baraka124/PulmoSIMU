@@ -276,7 +276,7 @@ async function inspect(asset,data,run=epoch){
           const replay=E.execute(model,kind,captured);if(E.canonical(replay)!==E.canonical(saved))throw Error("Experiment replay differs; export rejected");
           const record=await E.create({caseId:id,sourceSha:q.sourceSha256,artifacts:required,kind,settings:captured,result:saved,createdAt:new Date().toISOString()});
           if(!live()||!button.isConnected)throw Error("Experiment changed");
-          await registry.register(record,model,required);if(!live()||!button.isConnected)throw Error("Experiment changed");
+          const checked=await registry.register(record,model,required);if(!checked.exact)throw Error("Local numerical replay differs");if(!live()||!button.isConnected)throw Error("Experiment changed");
           const url=URL.createObjectURL(new Blob([E.canonical(record)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-"+kind+"-"+record.sha256.slice(0,12)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
           status("Local unpublished "+kind+" record exported and catalogued after exact replay; not a signed server publication.");
         });target.append(button);
@@ -290,7 +290,7 @@ async function inspect(asset,data,run=epoch){
         await evidenceAuthorized();const record=JSON.parse(await chosen.text());if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
         const result=await registry.register(record,model,required);
         if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
-        replayOutput.replaceChildren();scientificSummary(replayOutput,"Local evidence replay",[["Result",result.status],["Experiment",result.kind],["Record SHA-256",result.sha256],["Exact result equality",result.exact?"Yes":"No"]]);replayOutput.append(el("p","Unpublished local research record. Exact replay is not clinical validation or proof of the executable runtime's identity."));
+        replayOutput.replaceChildren();scientificSummary(replayOutput,"Local evidence replay",[["Result",result.status],["Experiment",result.kind],["Record SHA-256",result.sha256],["Exact result equality",result.exact?"Yes":"No"],["Session catalogue",result.exact?"Registered":"Not registered"]]);replayOutput.append(el("p","Unpublished local research record. Exact replay is not clinical validation or proof of the executable runtime's identity."));
       });evidencePanel.append(file,checkButton,replayOutput);host.append(evidencePanel);
       const panel=el("section");panel.append(el("h3","Research passage candidate"),el("p","Explicit graph endpoints and spherical instrument-envelope parameters. This model cannot establish actual lumen or flexible shaft clearance. A discrete turn limit is not a measured bend radius."));
       const form=el("div",undefined,"metric-grid"),inputs={};
