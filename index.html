@@ -29,7 +29,7 @@
 <script src="./experimental/anatomy/a4-source-gate.js?v=A4-CT-PROCEDURE-GATE"></script>
 <script src="./experimental/xr/spatial-target.js?v=XR12-ROUTER"></script>
 <script src="./experimental/xr/stage-presence.js?v=XR13-ARCHITECTURE"></script>
-<script src="./experimental/xr/physiological-fidelity.js?v=R2-EVIDENCE"></script><script src="./experimental/xr/reference-envelope.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/reference-motion.js?v=R2-FINAL-QUALITY"></script><script src="./experimental/xr/junction-navigation.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/procedure-guide.js?v=R2-UPPER-SOURCE"></script>
+<script src="./experimental/xr/physiological-fidelity.js?v=R2-EVIDENCE"></script><script src="./experimental/xr/reference-envelope.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/reference-motion.js?v=R2-FINAL-QUALITY-B"></script><script src="./experimental/xr/junction-navigation.js?v=R2-GEOMETRY"></script><script src="./experimental/xr/procedure-guide.js?v=R2-UPPER-SOURCE"></script>
 <script src="./experimental/xr/airway-appearance.js?v=R2-SURFACE"></script><script src="./experimental/xr/unified-lumen.js?v=R2-SURFACE"></script>
 <script src="./experimental/xr/video-scope.js?v=Q03-CONNECTED"></script>
 <script src="./experimental/xr/elastic-rod.js?v=XR28"></script>
@@ -42,7 +42,7 @@
 <script src="./experimental/xr/contact-interface.js?v=HIL05"></script>
 <script src="./experimental/xr/xr-capabilities.js?v=S03"></script>
 <script src="./experimental/xr/mr-placement.js?v=XR17B-SURFACE-PLACEMENT"></script>
-<script src="./experimental/xr/live-endoscopy-video.js?v=R2-HD"></script><script src="./experimental/xr/bronchoscopy-station.js?v=R2-FINAL-QUALITY"></script>
+<script src="./experimental/xr/live-endoscopy-video.js?v=R2-HD"></script><script src="./experimental/xr/bronchoscopy-station.js?v=R2-FINAL-QUALITY-B"></script>
 <script src="./experimental/xr/instrument-bench.js?v=XR16-FINAL-ISOLATED-BENCH"></script>
 <script src="./experimental/xr/physical-calibration.js?v=XR19-CALIBRATED-CONTROL"></script>
 <script src="./experimental/xr/instrument-serial.js?v=XR19-LOCAL-INPUT"></script>
@@ -66,7 +66,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-INT05C"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-FINAL-QUALITY"></script>
+<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-INT05C"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-FINAL-QUALITY-B"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -4009,6 +4009,7 @@ const xrProcedural=window.PulmoImmersiveXR?.install({
       meshVerified:true}:null,
   getMmPerSceneUnit:()=>mmPerUnit,
   getScopeDiameterMm:()=>scopeDiamMm,
+  setScopeDiameterMm:value=>{if(meshMode!=='reference'||scope.segId!==0||scope.t>.0100001||![2.8,3.8,4.2,6].includes(value))return false;const sel=document.getElementById('scope-diam');if(!sel)return false;sel.value=String(value===6?'6.0':value);updateScopeSize();scope.motionEvidence=null;scope.velocity=0;updateScope();return scopeDiamMm===value;},
   getMRHiddenObjects:()=>[gnd,vignPlane],
   getEndoscopeHiddenObjects:()=>[...referenceMeshes,...outerAirwayMeshes,probeGrp,gnd,vignPlane],
   renderEndoscope:renderOriginalEndoscopy,

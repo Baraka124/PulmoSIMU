@@ -1113,6 +1113,9 @@ function install(ctx){
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
     if(action==='dock-guide'||action==='monitor-guide'){if(mode!=='procedure')return;guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();contextActions++;paint();return;}
     if(action==='monitor-quality'){activate('station-video');return;}
+    if(action==='scope-setup'){menuPage='scope-setup';actionHitbox=panelLayouts[menuPage];paint();return;}
+    if(action==='scope-setup-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
+    if(action==='scope-profile'){if(mode==='procedure'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&!physicalControl?.snapshot().armed){const sizes=[2.8,3.8,4.2,6],next=sizes[(sizes.indexOf(getScopeDiameterMm())+1)%sizes.length];if(!ctx.setScopeDiameterMm?.(next))grabFeedback='WITHDRAW TO TRACHEAL ENTRY BEFORE EXCHANGING SCOPE';else grabFeedback='REFERENCE SCOPE SELECTED / '+next.toFixed(1)+' MM';}paint();return;}
     if(action==='monitor-recenter'){if(mode==='procedure'){stopPanelEdit();positionPanels(true);paint();}return;}
     if(action==='scope-center-tip'){if(mode==='procedure'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&!physicalControl?.snapshot().armed){scope.velocity=0;scopeSteering=null;scope.deflH=0;scope.deflV=0;scope.junctionPose=null;updateScope();grabFeedback='TIP CENTERED / REFERENCE AXIS / NO INSERTION';}paint();return;}
     if(action==='monitor-focus'){if(mode!=='procedure')return;monitorFocus=!monitorFocus;panelPinned.delete(scopeScreen);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
@@ -1728,13 +1731,14 @@ function install(ctx){
     station:[
       {id:'station-layout',label:'LAYOUT',u:.05,v:.54,w:.43,h:.095},
       {id:'station-video',label:'VIDEO DETAIL',u:.52,v:.54,w:.43,h:.095},
-      {id:'station-optics',label:'ENDOSCOPE VIEW',u:.05,v:.65,w:.43,h:.095},
+      {id:'scope-setup',label:'SCOPE / OPTICS',u:.05,v:.65,w:.43,h:.095},
       {id:'station-control',label:'FINE CONTROL',u:.52,v:.65,w:.43,h:.095},
       {id:'patient-open',label:'PATIENT STATION',u:.05,v:.76,w:.43,h:.095},
       {id:'optical-light',label:'LIGHTING',u:.52,v:.76,w:.43,h:.095},
       {id:'channel-open',label:'WORKING CHANNEL',u:.05,v:.87,w:.43,h:.095},
       {id:'back-expert',label:'BACK',u:.52,v:.87,w:.43,h:.095}
     ],
+    'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
     patient:[{id:'patient-toggle',label:'PATIENT STATION',u:.05,v:.54,w:.43,h:.12},{id:'patient-view',label:'PATIENT VIEW',u:.52,v:.54,w:.43,h:.12},{id:'device-visible',label:'VIRTUAL SCOPE',u:.05,v:.69,w:.43,h:.12},{id:'hand-procedure',label:'HAND PROCEDURE',u:.52,v:.69,w:.43,h:.12},{id:'patient-back',label:'BACK TO STATION',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     channel:[
       {id:'channel-cycle',label:'SELECT ACCESSORY',u:.05,v:.54,w:.43,h:.095},
@@ -1803,7 +1807,7 @@ function install(ctx){
     spatialUI.frame(c,w,h);
     const pageTitle=rod?'Instrument mechanics research':menuPage==='session-review'?'Reference motion review':menuPage==='haptic-lab'?'Instrument contact laboratory':menuPage==='spatial-cal'?'Spatial bench calibration':menuPage==='patient'?'Reference patient station':menuPage==='ebus'?'EBUS instrument research':menuPage==='research'?'Source research evidence':menuPage==='mr'?'Mixed reality placement':
       menuPage==='trace'?'Physical instrument trace':
-      menuPage==='station'?'Bronchoscopy workstation':
+      menuPage==='station'?'Bronchoscopy workstation':menuPage==='scope-setup'?'Reference scope and optics':
       menuPage==='channel'?'Working channel':
       menuPage==='imaging'?'Imaging laboratory':
       menuPage.endsWith('-science')?'Scientific station / '+(currentCampusZone()||'unavailable'):menuPage==='campus'?'Transfer within current VR session':menuPage==='workspace'||menuPage==='workspace-options'?'Virtual workspace':
@@ -1926,6 +1930,7 @@ function install(ctx){
         a.id==='display-path'?'DISPLAY PATH':
         a.id==='station-layout'?'LAYOUT '+settings.pose.label:
         a.id==='station-video'?'VIDEO '+settings.capture.label:
+        a.id==='scope-profile'?'SCOPE '+getScopeDiameterMm().toFixed(1)+' MM':
         a.id==='station-optics'?'VIEW '+settings.fovDegrees+' DEG':
         a.id==='station-control'?(settings.control==='fine'?'FINE INSERTION':'STANDARD INSERTION'):
         a.id==='scale'&&role==='patient'&&getCTStudy?.()?'CT SECTIONS':
@@ -2093,7 +2098,7 @@ function install(ctx){
     c.font='23px system-ui';
     const observed=procedureMetrics.snapshot();
     c.fillText('ROUTE '+Math.round(route.distanceMm)+' MM · VISITED '+observed.visitedSegments+'/'+observed.totalSegments+' SEGMENTS',42,378);
-    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / '+(candidates[i].reason||'BLOCKED').replaceAll('_',' '):Number.isFinite(candidates[i]?.entryPreviewMm)?' / '+candidates[i].entryPreviewMm.toFixed(1)+' MM ENTRY':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
+    const candidates=junctionRows();const branches=Array.from({length:Math.max(2,state.branches.length)},(_,i)=>({id:'guide-branch'+i,label:(state.branches[i]?.label||'NO SOURCE BRANCH')+(candidates[i]?.available===false?' / '+(candidates[i].reason==='DIAMETER_LIMIT'?'TOO WIDE / WITHDRAW':(candidates[i].reason||'BLOCKED').replaceAll('_',' ')):Number.isFinite(candidates[i]?.entryPreviewMm)?' / '+candidates[i].entryPreviewMm.toFixed(1)+' MM ENTRY':''),disabled:!state.branches[i]?.enabled||!candidates[i]?.available||accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04+i*.92/Math.max(2,state.branches.length),v:.60,w:.88/Math.max(2,state.branches.length),h:.14}));
     guideHitboxes=[
       ...branches,
       {id:'scope-back',label:'RETRACT',disabled:accessoryDeployed()||probeLocked()||Boolean(physicalControl?.snapshot().armed),u:.04,v:.76,w:.43,h:.10},

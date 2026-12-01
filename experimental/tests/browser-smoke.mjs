@@ -1072,8 +1072,9 @@ try {
    assert.ok(lumenEvidence.tests.length>10);
    assert.ok(lumenEvidence.tests.every(t=>t.wallHits===0),'Actual source junctions are obstructed: '+JSON.stringify(lumenEvidence.tests));
    const junctionAudit=await legacy.evaluate(()=>{const field=referenceEnvelope();return SEGS.filter(s=>s.children.length).flatMap(parent=>window.PulmoXRJunction.choices({segment:parent,segments:SEG_MAP,curves:pathCurves,diameterMm:3.8,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:pathCurves[parent.id].getTangent(1).toArray(),field}).map(r=>({parent:parent.id,child:r.id,available:r.available,reason:r.reason,entry:r.entryPreviewMm})));});
-   assert.equal(junctionAudit.length,lumenEvidence.tests.length);assert.ok(junctionAudit.every(r=>r.available&&r.entry>0),'Standard reference scope junctions: '+JSON.stringify(junctionAudit));
-   console.log('PASS source-linked certified entry preview for '+junctionAudit.length+' authored junctions');
+   assert.equal(junctionAudit.length,lumenEvidence.tests.length);assert.equal(junctionAudit.filter(r=>r.available&&r.entry>0).length,16);assert.ok(junctionAudit.some(r=>r.child===27&&!r.available&&r.reason==='DIAMETER_LIMIT'),'RML B5 must retain nominal diameter gate');
+   const thinAudit=await legacy.evaluate(()=>{const field=referenceEnvelope();return window.PulmoXRJunction.choices({segment:SEG_MAP[6],segments:SEG_MAP,curves:pathCurves,diameterMm:2.8,mmPerUnit,clearance:window.PulmoXR08.assessLumenClearance,heading:pathCurves[6].getTangent(1).toArray(),field}).find(r=>r.id===27);});assert.ok(thinAudit.available&&thinAudit.entryPreviewMm>0,'Explicit thinner reference instrument has certified entry');
+   console.log('PASS actual authored junctions: 16/17 standard scope entries; RML B5 diameter rejection and thinner-scope entry verified');
    console.log('PASS XR22 actual reference lumen: '+lumenEvidence.triangles+' triangles / '+lumenEvidence.tests.length+' open junction paths / step '+lumenEvidence.step);
    const instrumentEvidence=await legacy.evaluate(()=>{
      const THREE=window.THREE,M=window.PulmoXRVideoScope;

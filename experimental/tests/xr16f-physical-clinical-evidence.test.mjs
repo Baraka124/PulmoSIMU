@@ -112,7 +112,7 @@ test('the existing original-engine XR runtime integrates recovery and evidence c
   "const controller=trackedController(i)",
   "health.event('controllerTrackingLost')",
   "instrument.videoCadenceGovernor()",
-  "monitorBudget.note(monitorCpuMs,station.snapshot().video)",
+  "monitorBudget.note(monitorCpuMs,Math.max(videoIntervalFloor,station.snapshot().capture.intervalMs))",
   "clinicalAndPhysicalReview:'EXTERNAL_EVIDENCE_REQUIRED_LOCAL_VALIDATION_LAB'",
   "monitorSource:'same-renderer-offscreen'",
   "rBro.render(scene,camScope)",
