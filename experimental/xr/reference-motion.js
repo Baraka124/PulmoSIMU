@@ -11,17 +11,20 @@ function advance({curve,t,deltaMm,mmPerUnit,radiusMm,field,clearance,maxStepMm=.
  if(![t,deltaMm,radiusMm,maxStepMm].every(Number.isFinite)||radiusMm<=0||maxStepMm<=0||maxStepMm>1||typeof field!=="function"||typeof clearance!=="function")throw Error("INVALID_SWEEP");
  if(requireCertificate&&!root.PulmoXRReferenceEnvelope)throw Error('REFERENCE_CERTIFICATE_UNAVAILABLE');
  let last=start,minMargin=Infinity,reason=null,previous=curve.getPoint(t);
- const n=Math.max(1,Math.ceil((end-start)/maxStepMm));
- for(let i=1;i<=n;i++){
-  const s=start+(end-start)*i/n,p=parameter(a,s),v=curve.getPoint(p),distance=field([v.x,v.y,v.z])*mmPerUnit,margin=-distance-radiusMm;
-  if(!Number.isFinite(margin)||!clearance(p)){reason="NOMINAL_DIAMETER_LIMIT";break;}
-  // A conservative radial guard relative to the approximate union field.
-  if(margin<.10){reason="REFERENCE_ENVELOPE_LIMIT";break;}
-  if(root.PulmoXRReferenceEnvelope){
+ // A failed coarse step is not evidence that all shorter steps fail.
+ const minStep=.0125;let attempts=0,step=maxStepMm;
+ while(last<end-1e-9){
+  if(++attempts>256){reason="REFERENCE_STEP_BUDGET";break;}
+  const target=Math.min(end,last+step),p=parameter(a,target),v=curve.getPoint(p),distance=field([v.x,v.y,v.z])*mmPerUnit,margin=-distance-radiusMm;
+  let failure=null;
+  if(!Number.isFinite(margin)||!clearance(p))failure="NOMINAL_DIAMETER_LIMIT";
+  else if(margin<.10)failure="REFERENCE_ENVELOPE_LIMIT";
+  else if(root.PulmoXRReferenceEnvelope){
    const certificate=root.PulmoXRReferenceEnvelope.certify({points:[[previous.x,previous.y,previous.z],[v.x,v.y,v.z]].map(q=>q.map(x=>x*mmPerUnit)),field:q=>field(q.map(x=>x/mmPerUnit))*mmPerUnit,radiusMm,guardMm:.05,maxSamples:64});
-   if(certificate.state!=="CERTIFIED_REFERENCE_CAPSULE"){reason="REFERENCE_SWEEP_UNCERTIFIED";break;}
+   if(certificate.state!=="CERTIFIED_REFERENCE_CAPSULE")failure="REFERENCE_SWEEP_UNCERTIFIED";
   }
-  previous=v;minMargin=Math.min(minMargin,margin);last=s;
+  if(failure){if(target-last>minStep){step=(target-last)/2;continue;}reason=failure;break;}
+  previous=v;minMargin=Math.min(minMargin,margin);last=target;step=Math.min(maxStepMm,step*2);
  }
  return {t:parameter(a,last),movedMm:last-start,atEnd:last>=a.at(-1)-1e-8,blocked:!!reason,reason,minMarginMm:Number.isFinite(minMargin)?minMargin:null};
 }
