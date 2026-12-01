@@ -244,7 +244,7 @@ async function inspect(asset,data,run=epoch){
           const replay=E.execute(model,kind,captured);if(E.canonical(replay)!==E.canonical(saved))throw Error("Experiment replay differs; export rejected");
           const record=await E.create({caseId:id,sourceSha:q.sourceSha256,artifacts:required,kind,settings:captured,result:saved,createdAt:new Date().toISOString()});
           if(!live()||!button.isConnected)throw Error("Experiment changed");
-          const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-"+kind+"-"+record.sha256.slice(0,12)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          const url=URL.createObjectURL(new Blob([E.canonical(record)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-"+kind+"-"+record.sha256.slice(0,12)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
           status("Local unpublished "+kind+" reproducibility record exported; not a signed server publication.");
         });target.append(button);
       }
