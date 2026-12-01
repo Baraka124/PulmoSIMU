@@ -18,9 +18,9 @@ test('XR16 source-only station provides bounded three-layout spatial workbench',
  assert.equal(s.next('layout').layout,'side');
  assert.equal(s.next('layout').layout,'focus');
  assert.equal(s.next('layout').layout,'stacked');
- assert.equal(s.snapshot().capture.width,800);
- assert.equal(s.next('video').capture.width,1024);
- assert.equal(s.next('video').capture.width,640);
+ assert.equal(s.snapshot().capture.width,1280);
+ assert.equal(s.next('video').capture.width,1920);
+ assert.equal(s.next('video').capture.width,800);
  assert.equal(s.next('video').capture.width,800);
  assert.equal(s.next('optics').fovDegrees,110);
  assert.equal(s.next('optics').fovDegrees,88);
@@ -86,7 +86,7 @@ test('XR16 uses original clinical engine and independent world-space displays',(
   "getMeshMode()==='patient'",
   'camScope.fov=originalScopeFov'
  ])assert.ok(xr.includes(token),'XR-16 implementation missing: '+token);
- assert.ok(original.includes('bronchoscopy-station.js?v=XR16-INSTRUMENT-STATION'));
+ assert.match(original,/bronchoscopy-station\.js\?v=R2-HD/);
  assert.ok(/procedural-immersive\.js\?v=[\w-]+/.test(original));
  assert.ok(original.includes('vec3 vD=normalize(cameraPosition-vWP)'),
   'Mucosa illumination must follow the actual camera, not the scene origin');
