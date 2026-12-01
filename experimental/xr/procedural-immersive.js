@@ -1133,7 +1133,8 @@ function install(ctx){
       paint();return;
     }
     if(action==='guide'&&mode==='anatomy'){menuPage='section';actionHitbox=panelLayouts.section;paint();return;}
-    if(action==='inspect'){menuPage='inspection';actionHitbox=panelLayouts.inspection;paint();return;}
+    if(action==='inspect'){menuPage=patientData.hostedNumericalControls?'numerical':'inspection';actionHitbox=panelLayouts[menuPage];paint();return;}
+    if(action.startsWith('numerical-')){const n=patientData.hostedNumericalControls;if(!n)return;try{const f=action==='numerical-field-prev'?n.field(-1):action==='numerical-field-next'?n.field(1):action==='numerical-time-prev'?n.time(-1):action==='numerical-time-next'?n.time(1):n.snapshot();grabFeedback=f.quantity.toUpperCase()+' · '+f.unit+(f.time_s===null?'':' · '+f.time_s+' S');}catch(e){grabFeedback='NUMERICAL FIELD UNAVAILABLE';}paint();return;}
     if(action==='inspect-toggle'){if(inspectMode&&inspectionUnit==='lung'){inspectionUnit='lobe';spreadLobes('lobe');}else{inspectionUnit='lobe';setInspection(!inspectMode);}paint();return;}
     if(action==='inspect-spread'){spreadLobes('lobe');paint();return;}
     if(action==='inspect-lungs'){if(getMeshMode()==='reference')spreadLobes('lung');else if(patientData.fieldOverlay){const v=patientData.fieldOverlay.toggle();grabFeedback=(v?'FIELD VISIBLE / ':'FIELD HIDDEN / ')+patientData.fieldOverlay.quantity.toUpperCase()+' · '+patientData.fieldOverlay.unit;}paint();return;}
@@ -1671,6 +1672,7 @@ function install(ctx){
       {id:'panel-select',label:'SELECT WINDOW',u:.05,v:.54,w:.43,h:.095},{id:'panel-size',label:'RESIZE WINDOW',u:.52,v:.54,w:.43,h:.095},
       {id:'panel-reset',label:'RESET WINDOWS',u:.05,v:.65,w:.43,h:.095},{id:'panel-compose',label:'ARRANGE WORKSPACE',u:.52,v:.65,w:.43,h:.095},{id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
+    numerical:[{id:'numerical-field-prev',label:'PREVIOUS FIELD',u:.05,v:.54,w:.43,h:.12},{id:'numerical-field-next',label:'NEXT FIELD',u:.52,v:.54,w:.43,h:.12},{id:'numerical-time-prev',label:'EARLIER SOLVED TIME',u:.05,v:.69,w:.43,h:.12},{id:'numerical-time-next',label:'LATER SOLVED TIME',u:.52,v:.69,w:.43,h:.12},{id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     inspection:[
       {id:'inspect-toggle',label:'INDIVIDUAL STRUCTURES',u:.05,v:.54,w:.43,h:.12},
       {id:'inspect-spread',label:'EXPLODED VIEW',u:.52,v:.54,w:.43,h:.12},
@@ -1760,7 +1762,8 @@ function install(ctx){
     const audit=getPatientAudit?.();
     const role=getMeshMode();
     const referenceFocus=role==='reference'?(getReferenceFocus?.()||null):null;
-    const source=role==='patient'&&getCTStudy?.()
+    const numerical=patientData.hostedNumericalControls?.snapshot();
+    const source=numerical?'VERIFIED NUMERICAL SAMPLES / NO ANATOMICAL OVERLAY':role==='patient'&&getCTStudy?.()
       ?'VERIFIED NIFTI SOURCE / RAS-COFRAMED · ANATOMY UNVALIDATED'
       :role==='patient'&&audit?.status==='coframed'
       ?(audit.source==='synthetic'?'SYNTHETIC · COFRAMED ONLY':'CT-DERIVED · COFRAMED / UNVERIFIED')
@@ -1775,6 +1778,7 @@ function install(ctx){
       menuPage.endsWith('-science')?'Scientific station / '+(currentCampusZone()||'unavailable'):menuPage==='campus'?'Transfer within current VR session':menuPage==='workspace'||menuPage==='workspace-options'?'Virtual workspace':
       menuPage==='section'?'Reference lobe section':
       menuPage==='panel-edit'?'Independent window placement':
+      menuPage==='numerical'?'Numerical field laboratory':
       menuPage==='inspection'?'Anatomical disassembly':
       menuPage==='precision'?'Precision anatomy controls':
       menuPage==='advanced'?'Research instruments':
@@ -1852,19 +1856,20 @@ function install(ctx){
       if(researchCanvas){c.drawImage(researchCanvas,750,149,220,165);}
       c.restore();
     }
+    if(menuPage==='numerical'&&numerical){const f=numerical;c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,f.quantity+' · '+f.sampleCount+' computed samples',42,165,w-84,{size:26,min:18});spatialUI.text(c,f.timeCount>1?'Solved t = '+f.time_s+' s · '+(f.timeIndex+1)+'/'+f.timeCount+' retained ('+f.solvedCount+' solved)':f.time_s===null?'Static field · no time history':'Final solved t = '+f.time_s+' s',42,201,w-84,{size:22,min:16});const g=c.createLinearGradient(42,0,w-42,0);['#1f47cc','#21c4d9','#f0d42e','#d9291f'].forEach((v,i)=>g.addColorStop(i/3,v));c.fillStyle=g;c.fillRect(42,218,w-84,18);spatialUI.text(c,f.range[0].toPrecision(5)+' — '+f.range[1].toPrecision(5)+' '+f.unit,42,270,w-84,{size:25,min:18});spatialUI.text(c,'COMPUTED SAMPLES ONLY · NO INTERPOLATION OR ANATOMY OVERLAY',42,301,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();}
     spatialUI.line(c,42,318,w-84);
     for(const a of actionHitbox){
       const x=a.u*w,y=a.v*h,width=a.w*w,height=a.h*h;
       const selected=a.id===mode||(a.id==='scale'&&scaleMode==='source-derived')||(a.id==='travel-toggle'&&travelMode);
       const hovered=hoverPanels.includes(a.id);
-      const available=(a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
+      const available=(!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
         (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference'||Boolean(patientData.fieldOverlay)) && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
       a.disabled=!available;
       const settings=station.snapshot();
-      const label=a.id==='anatomy'&&campusActive&&mode==='anatomy'&&menuPage==='primary'?'ROOM SCIENTIFIC CONSOLE':a.id==='view'&&campusActive?'LABORATORY STATIONS':a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
+      const label=a.id==='inspect'&&numerical?'NUMERICAL FIELDS':a.id==='anatomy'&&campusActive&&mode==='anatomy'&&menuPage==='primary'?'ROOM SCIENTIFIC CONSOLE':a.id==='view'&&campusActive?'LABORATORY STATIONS':a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
         a.id==='record-share'?(localShare?'STOP LOCAL OBSERVER':'LOCAL OBSERVER'):a.id==='review-play'?(reviewPlaying?'PAUSE REVIEW':'PLAY REVIEW'):a.id==='haptic-cue'?(cueEngine.snapshot().enabled?'CONTACT CUES ON':'CONTACT CUES OFF'):a.id==='spatial-proxy'?(showPassiveProxy?'POINTER ON':'POINTER OFF'):a.id==='spatial-planes'?(planeMaskEnabled?'PLANE MASK ON':'PLANE MASK OFF'):a.id==='patient-toggle'?(patientReturn?'LEAVE PATIENT':'ENTER PATIENT STATION'):a.id==='patient-view'?'VIEW '+patientView.toUpperCase():a.id==='body-toggle'?(bodyEnabled?'BODY ON':'BODY OFF'):a.id==='hand-procedure'?(handProcedure?'HAND PROCEDURE ON':'HAND PROCEDURE OFF'):
         a.id==='ebus-mode'?'TYPE '+ebusProbe.snapshot().mode.toUpperCase():a.id==='radial-toggle'?(radialEnabled?'EBUS ON':'EBUS OFF'):
         a.id==='radial-coupling'?(radialCoupling==='air'?'AIR':'IDEAL FLUID'):
