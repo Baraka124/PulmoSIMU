@@ -61,8 +61,14 @@ function create(client){
   }catch(e){if(run===generation)lease=null;throw e;}
  }
  function anatomyEvidence(){const q=snapshot();return q&&lease&&q.caseId===lease.caseId&&q.sourceSha256===lease.normalizedSourceSha256&&q.assets.some(a=>a.asset_id===lease.assetId&&a.sha256===lease.assetSha256&&a.group==="anatomy"&&a.name==="airway-surface/airway.glb")?lease:null;}
+ async function revalidate(id,required){
+  const q=snapshot(),run=generation;if(!q||q.caseId!==id||!Array.isArray(required)||!required.length)return false;
+  try{const record=await client.case(id);if(run!==generation||current!==q||!client.valid()||record?.case_id!==id||record.workflow?.state!=="ANATOMY_REVIEW_PENDING"||record.workflow?.normalized?.sha256!==q.sourceSha256)return false;
+   const inventory=await client.assets(id);return run===generation&&current===q&&client.valid()&&root.PulmoHostedCampus.contains(inventory?.assets,required);
+  }catch{return false;}
+ }
  function revokeAnatomy(){lease=null;}
- return Object.freeze({select,snapshot,clear,loadAnatomy,loadSpatialAnatomy,anatomyEvidence,revokeAnatomy});
+ return Object.freeze({select,snapshot,clear,loadAnatomy,loadSpatialAnatomy,anatomyEvidence,revalidate,revokeAnatomy});
 }
 root.PulmoCampusAccess=Object.freeze({create});
 if(typeof module!=="undefined")module.exports=root.PulmoCampusAccess;
