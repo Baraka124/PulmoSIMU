@@ -73,12 +73,12 @@ function create(T,parent){
  const mat=c=>new T.MeshStandardMaterial({color:c,roughness:.85}),wall=mat(0xb5bec3),floor=mat(0x7b858a),ceiling=mat(0xa4adb1),bench=mat(0x46545c),top=mat(0x929fa6),trim=mat(0x465e6b),light=new T.MeshBasicMaterial({color:0xe7edf0});
  const unit=new T.BoxGeometry(1,1,1),batches=new Map();
  function box(m,x,y,z,w,h,d){if(!batches.has(m))batches.set(m,[]);batches.get(m).push([x,y,z,w,h,d]);}
- function sign(text,x,y,z,rot,w=2.4,h=.28){const c=document.createElement("canvas");c.width=1024;c.height=160;const g=c.getContext("2d");g.fillStyle="#26343c";g.fillRect(0,0,1024,160);g.fillStyle="#ecf2f5";g.font="500 46px system-ui";g.textAlign="center";g.textBaseline="middle";g.fillText(text,512,80,980);const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));o.position.set(x,y,z);o.rotation.y=rot;group.add(o);}
+ function sign(text,x,y,z,rot,w=2.4,h=.28){const c=document.createElement("canvas");c.width=1024;c.height=160;const g=c.getContext("2d");g.fillStyle="#26343c";g.fillRect(0,0,1024,160);g.fillStyle="#ecf2f5";g.font="500 46px system-ui";g.textAlign="center";g.textBaseline="middle";g.fillText(text,512,80,980);const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));o.position.set(x,y,z);o.rotation.y=rot;group.add(o);return o;}
  for(const b of G.walls)box(b.kind==="lintel"?trim:wall,b.x,b.y,b.z,b.w,b.h,b.d);
  for(const s of registry.spaces){const {x,z}=s.bounds,cx=(x[0]+x[1])/2,cz=(z[0]+z[1])/2,w=x[1]-x[0],d=z[1]-z[0];box(floor,cx,-.05,cz,w,.1,d);box(ceiling,cx,registry.ceilingM+.04,cz,w,.08,d);box(light,cx,registry.ceilingM-.03,cz,w*.6,.035,.15);if(s.portal){const p=s.portal.center;sign(s.name,p[0],2.47,p[2]+(p[2]<0?.09:-.09),p[2]<0?0:Math.PI);}}
  for(const b of G.furniture){box(bench,b.x,.4,b.z,b.w,.8,b.d);box(top,b.x,.84,b.z,b.w,.06,b.d);const s=registry.spaces.find(s=>s.id===b.zone);sign(s.name,b.x,1.65,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.32);sign(s.id==="intervention"?"REFERENCE BRONCHOSCOPY":s.id==="anatomy"?"REFERENCE ANATOMY":s.id==="physiology"?"REFERENCE PHYSIOLOGY TOOLS":"REFERENCE INSTRUMENT TOOLS",b.x,1.28,b.z+(b.z<0?.45:-.45),b.z<0?0:Math.PI,2.9,.23);}
  sign("PulmoSIMU  /  Scientific hub",0,2.35,-1.35,0,3.2,.32);
- const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[],intScreens=[],controls=[];
+ const equipment=equipmentPlan(G),anatomyScreens=[],physScreens=[],engScreens=[],intScreens=[],controls=[],hostedLabels=[];let hostedMode=false,hostedKey=null;
  let hubKey=null;
  const hc=document.createElement('canvas');hc.width=1024;hc.height=784;const hg=hc.getContext('2d'),ht=new T.CanvasTexture(hc);ht.encoding=T.sRGBEncoding;
  box(bench,hubTerminal.x,hubTerminal.y,-1.455,.98,.76,.05);
@@ -102,9 +102,9 @@ function create(T,parent){
   box(trim,e.x,e.y+.035,e.z,e.width,.07,e.depth);
   const actions=equipmentRegions(e.zone),cc=document.createElement("canvas");cc.width=1536;cc.height=192;const cg=cc.getContext("2d");cg.fillStyle="#101b23";cg.fillRect(0,0,1536,192);
   for(const a of actions){cg.fillStyle="#344b59";cg.fillRect(a.u*1536,a.v*192,a.w*1536,a.h*192);cg.fillStyle="#edf4f7";cg.font="600 34px system-ui";cg.textAlign="center";cg.textBaseline="middle";cg.fillText(a.label,(a.u+a.w/2)*1536,96,a.w*1536-16);}
-  const ct=new T.CanvasTexture(cc);ct.encoding=T.sRGBEncoding;const strip=new T.Mesh(new T.PlaneGeometry(e.width,.21),new T.MeshBasicMaterial({map:ct}));strip.name=e.id+" controls";strip.position.set(e.x,e.y+.075,e.z+(e.z<0?.38:-.38));strip.rotation.y=e.facing;group.add(strip);controls.push({object:strip,zone:e.zone,actions});
+  const ct=new T.CanvasTexture(cc);ct.encoding=T.sRGBEncoding;const strip=new T.Mesh(new T.PlaneGeometry(e.width,.21),new T.MeshBasicMaterial({map:ct}));strip.name=e.id+" controls";strip.position.set(e.x,e.y+.075,e.z+(e.z<0?.38:-.38));strip.rotation.y=e.facing;group.add(strip);controls.push({object:strip,zone:e.zone,actions,referenceActions:actions,cg,ct});
 
-  sign(e.id+" / "+e.label,e.x,e.y+.19,e.z+(e.z<0?.29:-.29),e.facing,e.width,.20);
+  const label=sign(e.id+" / "+e.label,e.x,e.y+.19,e.z+(e.z<0?.29:-.29),e.facing,e.width,.20);const caseLabel=sign(e.id+" / CASE EVIDENCE",e.x,e.y+.19,e.z+(e.z<0?.29:-.29),e.facing,e.width,.20);caseLabel.visible=false;hostedLabels.push([label,caseLabel]);
   if(e.zone==="intervention"){
    const x=e.x,z=e.z,y=e.y;
    // Fixed bench terminal, separate from the existing movable procedure tower.
@@ -130,8 +130,19 @@ function create(T,parent){
   }
   if(e.zone==="anatomy"||e.zone==="physiology"){for(const dx of [-.40,.40]){box(bench,e.x+dx,e.y+.16,e.z-.07,.28,.18,.25);box(bench,e.x+dx,e.y+.46,e.z-.07,.76,.46,.08);const c=document.createElement("canvas");c.width=640;c.height=360;const g=c.getContext("2d"),tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding;const screen=new T.Mesh(new T.PlaneGeometry(.72,.405),new T.MeshBasicMaterial({map:tex}));screen.position.set(e.x+dx,e.y+.46,e.z-.022);group.add(screen);(e.zone==='anatomy'?anatomyScreens:physScreens).push({c,g,tex});}if(e.zone==='anatomy')updateAnatomy(null);else updatePhysiology(null);}
  }
+ function updateHosted(context,field){
+  const hosted=Boolean(context),key=JSON.stringify([context,field]);if(key===hostedKey)return;hostedKey=key;
+  if(!hosted){if(hostedMode){hostedMode=false;for(const [a,b] of hostedLabels){a.visible=true;b.visible=false;}for(const p of controls){if(!p.referenceActions)continue;p.actions=p.referenceActions;drawStrip(p);}anatomyKey=physKey=engKey=intKey=hubKey=null;updateAnatomy(null);updatePhysiology(null);updateEngineering(null);updateIntervention(null);updateHub(null);}return;}
+  hostedMode=true;for(const [a,b] of hostedLabels){a.visible=false;b.visible=true;}
+  const api=root.PulmoHostedCampus;if(!api)return;
+  for(const p of controls){if(!p.referenceActions)continue;const state=api.roomState(context,p.zone,field);p.actions=state.available?[{id:"hosted-room-open",label:"OPEN CASE EVIDENCE",u:.05,v:.08,w:.9,h:.84}]:[];drawStrip(p);}
+  const paint=(screens,zone)=>{const state=api.roomState(context,zone,field);for(const {g,tex,video} of screens){if(video)video.visible=false;g.fillStyle="#101b23";g.fillRect(0,0,640,360);g.fillStyle="#91c8e3";g.font="600 27px system-ui";g.fillText(zone.toUpperCase()+" / CASE EVIDENCE",20,42,600);g.font="23px system-ui";g.fillStyle="#e8eff4";state.rows.slice(0,5).forEach((v,i)=>g.fillText(v,20,90+i*42,600));g.fillStyle="#8fa7b6";g.font="18px system-ui";g.fillText("RESEARCH ONLY / NO REGISTERED OVERLAY",20,338,600);tex.needsUpdate=true;}};
+  paint(anatomyScreens,"anatomy");paint(physScreens,"physiology");paint(engScreens,"engineering");paint(intScreens,"intervention");
+  hg.fillStyle="#101b23";hg.fillRect(0,0,1024,784);hg.font="600 42px system-ui";hg.fillStyle="#91c8e3";hg.fillText("HUB-01 / CASE DIRECTORY",35,64,954);hg.font="32px system-ui";registry.spaces.filter(s=>s.id!=="hub").forEach((d,i)=>{const y=140+i*95,state=api.roomState(context,d.id,field);hg.fillStyle="#22343f";hg.fillRect(35,y-40,954,72);hg.fillStyle="#e8eff4";hg.fillText(d.name+" · "+(d.id==="intervention"?"reference only":state.available+" routes"),55,y+5,910);});hg.fillStyle="#91c8e3";hg.font="28px system-ui";hg.fillText("Case "+String(context.caseId).slice(0,8),35,550,954);hg.fillStyle="#e8eff4";hg.fillText("Select a laboratory, then open its evidence",35,650,954);ht.needsUpdate=true;
+ }
+ function drawStrip(p){const {cg,ct,actions}=p;cg.fillStyle="#101b23";cg.fillRect(0,0,1536,192);for(const a of actions){cg.fillStyle="#344b59";cg.fillRect(a.u*1536,a.v*192,a.w*1536,a.h*192);cg.fillStyle="#edf4f7";cg.font="600 34px system-ui";cg.textAlign="center";cg.textBaseline="middle";cg.fillText(a.label,(a.u+a.w/2)*1536,96,a.w*1536-16);}if(!actions.length){cg.fillStyle="#a5b6c0";cg.font="600 34px system-ui";cg.textAlign="center";cg.textBaseline="middle";cg.fillText("NO CASE ACTION AVAILABLE",768,96,1450);}ct.needsUpdate=true;}
  const dummy=new T.Object3D();for(const [m,records] of batches){const mesh=new T.InstancedMesh(unit,m,records.length);records.forEach(([x,y,z,w,h,d],i)=>{dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});group.add(mesh);}
- return {group,G,registry,equipment,updateAnatomy,updatePhysiology,updateEngineering,updateIntervention,updateHub,hubTerminal,controls};
+ return {group,G,registry,equipment,updateAnatomy,updatePhysiology,updateEngineering,updateIntervention,updateHub,updateHosted,hubTerminal,controls};
 }
 function transfer(G,start,id){const target=registry.navigation.nodes.find(n=>n.id===id);if(!target||!["hub","anatomy","physiology","intervention","engineering"].includes(id)||!G.valid(start))return null;const p=[target.position[0],start[1],target.position[2]];return G.valid(p)?p:null;}
 function motion(G,start,forward,right,command){if(!G.valid(start))return null;if(command==="turn-left"||command==="turn-right")return {target:start.slice(),yaw:(command==="turn-left"?1:-1)*Math.PI/6};const axis=command==="forward"?forward:command==="back"?forward.map(x=>-x):command==="right"?right:command==="left"?right.map(x=>-x):null;if(!axis)return null;const p=G.step(start,axis[0]*.35,axis[2]*.35);return Math.hypot(p[0]-start[0],p[2]-start[2])>1e-6?{target:p,yaw:0}:null;}
