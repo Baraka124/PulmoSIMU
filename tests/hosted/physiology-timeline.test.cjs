@@ -1,0 +1,3 @@
+const test=require("node:test"),assert=require("node:assert/strict");let T;test.before(async()=>{await import("../../experimental/anatomy/hosted-physiology-timeline.js");T=globalThis.PulmoPhysiologyTimeline;});
+test("nearest actual sample across irregular time grid and boundaries",()=>{const t=[3,3.01,3.2,5];assert.equal(T.nearest(t,3.12),2);assert.equal(T.nearest(t,0),0);assert.equal(T.nearest(t,6),3);});
+test("common viewport clamps recording endpoints and respects selected cycle",()=>{const t=Array.from({length:101},(_,i)=>10+i*.2);assert.deepEqual(T.windowFor(t,0,"5"),[10,15]);assert.deepEqual(T.windowFor(t,100,"5"),[25,30]);assert.deepEqual(T.windowFor(t,50,"cycle",{startIndex:40,endIndex:60}),[18,22]);assert.deepEqual(T.windowFor(t,50,"all"),[10,30]);});

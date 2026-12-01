@@ -73,6 +73,7 @@ jobs:
       - name: Verify complete experimental canvas interactions
         working-directory: experimental
         run: |
+          node tests/physiology-workstation-browser.mjs
           node tests/browser-smoke.mjs
           node tests/ct-section-browser.mjs
       - name: Upload browser diagnostic screenshot

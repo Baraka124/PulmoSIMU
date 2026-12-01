@@ -5,6 +5,9 @@ on:
     paths:
       - 'experimental/anatomy/hosted-*.js'
       - 'experimental/hosted-workstation.html'
+      - 'experimental/physiology-workstation.html'
+      - 'assets/physiology-workstation.css'
+      - 'tests/hosted/physiology-timeline.test.cjs'
       - 'assets/hosted-workstation.css'
       - 'tests/hosted/transport.test.cjs'
       - 'tests/hosted/surface.test.cjs'
@@ -23,4 +26,4 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --check experimental/anatomy/hosted-client.js && node --check experimental/anatomy/hosted-workstation.js && node --check experimental/anatomy/hosted-surface.js && node --check experimental/anatomy/hosted-physiology-ui.js && node --test tests/hosted/transport.test.cjs tests/hosted/surface.test.cjs tests/hosted/physiology-import.test.cjs tests/hosted/physiology-analysis.test.cjs tests/hosted/physiology-comparison.test.cjs
+      - run: node --check experimental/anatomy/hosted-client.js && node --check experimental/anatomy/hosted-workstation.js && node --check experimental/anatomy/hosted-surface.js && node --check experimental/anatomy/hosted-physiology-ui.js && node --test tests/hosted/transport.test.cjs tests/hosted/surface.test.cjs tests/hosted/physiology-import.test.cjs tests/hosted/physiology-analysis.test.cjs tests/hosted/physiology-comparison.test.cjs tests/hosted/physiology-timeline.test.cjs
