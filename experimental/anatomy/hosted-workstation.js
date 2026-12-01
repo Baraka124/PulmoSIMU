@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
-const campusAccess=PulmoCampusAccess.create(client);
+const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
 let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy';
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
 function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
@@ -53,8 +53,40 @@ let caps=null,rows=[],selected=null,record=null,assets=[],jobs=[],busy=false,epo
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const status=t=>{$("notice").textContent=t;};
 const uuid=/^[0-9a-f-]{36}$/;
+function renderRegistry(){
+ const host=$("scientific-registry"),q=campusAccess.snapshot();
+ registry.sync(q?.caseId===selected?q:null,jobs);
+ const snapshot=registry.snapshot();host.replaceChildren();
+ $("registry-panel").hidden=!snapshot;
+ if(!snapshot)return;
+ const server=snapshot.rows.filter(r=>r.origin==="SERVER"),local=snapshot.rows.filter(r=>r.origin==="LOCAL");
+ host.append(el("p",server.length+" server experiments · "+local.length+" local exact replays. Session catalogue only; local records are not uploaded or published."));
+ for(const [label,entries] of [["Server experiments",server],["Local reproducible instrument experiments",local]]){
+  host.append(el("h4",label));
+  if(!entries.length)host.append(el("p","No entries"));
+  for(const entry of entries){
+   const row=el("div",undefined,"job");row.append(el("strong",entry.kind.replaceAll("_"," ")),el("p",entry.domain+" · "+entry.status.replaceAll("_"," ")+" · "+entry.id.slice(0,12)));
+   if(entry.createdAt)row.append(el("small",entry.createdAt));
+   if(entry.origin==="SERVER"&&entry.publicationAsset){
+    const button=el("button",entry.status==="PUBLICATION_MANIFEST_CHECKED"?"Recheck publication":"Check publication manifest");button.type="button";button.disabled=busy||refreshing;
+    button.onclick=()=>action(async token=>{
+      const id=selected,a=entry.publicationAsset;
+      if(id!==snapshot.caseId||a.bytes>1048576||!client.valid()||refreshing)throw Error("Current case publication required");
+      const pub=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,a)));
+      if(token!==epoch||selected!==id||!client.valid())throw Error("Case changed");
+      const checked=registry.publication(entry.id,pub);
+      if(!await campusAccess.revalidate(id,checked.required)||token!==epoch||selected!==id||!client.valid())throw Error("Publication authorization changed");
+      registry.markPublication(entry.id,checked);
+      status("Publication manifest and "+checked.assetCount+" listed result identities checked. Result bytes not independently replayed.");
+    });row.append(button);
+   }
+   host.append(row);
+  }
+ }
+ host.append(el("small","Manifest checks verify publication bytes and listed identities; local exact replay reruns the numerical computation. Neither is clinical validation."));
+}
 function controls(){
- const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();
+ const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();renderRegistry();
  $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
  $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
  $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
@@ -71,7 +103,7 @@ function controls(){
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
 function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
-function clearCase(){campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
+function clearCase(){registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy)return;busy=true;const token=epoch;controls();
@@ -120,7 +152,7 @@ async function refresh(){
    }else{assets=[];jobs=[];}
    render();
   }
- }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else status("Case refresh unavailable: "+e.message);}}
+ }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else{campusAccess.clear();registry.clear();status("Case refresh unavailable: "+e.message);}}}
  finally{if(run===epoch){refreshing=false;controls();}}
 }
 function scientificSummary(host,title,rows){
@@ -234,7 +266,7 @@ async function inspect(asset,data,run=epoch){
       if(!await campusAccess.revalidate(id,required))throw Error("Passage authorization changed");
       if(run!==epoch||selected!==id||!client.valid())return;
       const E=PulmoHostedEvidence;
-      const live=()=>run===epoch&&selected===id&&graph===data&&client.valid();
+      const live=()=>run===epoch&&selected===id&&graph===data&&client.valid()&&!refreshing;
       async function evidenceAuthorized(){if(!live()||!await campusAccess.revalidate(id,required)||!live())throw Error("Scientific evidence authorization changed");}
       function addEvidenceExport(target,kind,settings,output){
         const captured=JSON.parse(E.canonical(settings)),saved=JSON.parse(E.canonical(output)),button=el("button","Export "+kind+" reproducibility record");button.type="button";
@@ -244,8 +276,9 @@ async function inspect(asset,data,run=epoch){
           const replay=E.execute(model,kind,captured);if(E.canonical(replay)!==E.canonical(saved))throw Error("Experiment replay differs; export rejected");
           const record=await E.create({caseId:id,sourceSha:q.sourceSha256,artifacts:required,kind,settings:captured,result:saved,createdAt:new Date().toISOString()});
           if(!live()||!button.isConnected)throw Error("Experiment changed");
+          await registry.register(record,model,required);if(!live()||!button.isConnected)throw Error("Experiment changed");
           const url=URL.createObjectURL(new Blob([E.canonical(record)],{type:"application/json"})),link=el("a");link.href=url;link.download="PulmoSIMU-"+id.slice(0,8)+"-"+kind+"-"+record.sha256.slice(0,12)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-          status("Local unpublished "+kind+" reproducibility record exported; not a signed server publication.");
+          status("Local unpublished "+kind+" record exported and catalogued after exact replay; not a signed server publication.");
         });target.append(button);
       }
       const evidencePanel=el("section"),file=el("input"),checkButton=el("button","Verify and replay local evidence"),replayOutput=el("div");
@@ -255,7 +288,7 @@ async function inspect(asset,data,run=epoch){
       checkButton.onclick=()=>action(async token=>{
         const chosen=file.files?.[0];if(token!==run||!checkButton.isConnected||!chosen||chosen.size>8*1024*1024)throw Error("Select a local evidence JSON within the 8 MiB budget");
         await evidenceAuthorized();const record=JSON.parse(await chosen.text());if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
-        const result=await E.verify(record,{caseId:id,sourceSha:q.sourceSha256,artifacts:required,model});
+        const result=await registry.register(record,model,required);
         if(!live()||file.files?.[0]!==chosen||!checkButton.isConnected)throw Error("Evidence selection changed");
         replayOutput.replaceChildren();scientificSummary(replayOutput,"Local evidence replay",[["Result",result.status],["Experiment",result.kind],["Record SHA-256",result.sha256],["Exact result equality",result.exact?"Yes":"No"]]);replayOutput.append(el("p","Unpublished local research record. Exact replay is not clinical validation or proof of the executable runtime's identity."));
       });evidencePanel.append(file,checkButton,replayOutput);host.append(evidencePanel);
