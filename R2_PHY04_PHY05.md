@@ -1,0 +1,5 @@
+# PHY04–05: measured/simulated trace comparison and measured XR replay
+
+PHY04 uses the existing transient-trace.json display export. Local JS reproduces the unweighted residual statistics and bounded linear interpolation of the existing Python comparison contract on an explicitly selected flow edge, declared origin and sign. It does NOT run the Python full-package verifier/calibration or infer pressure, model identity, clock calibration or patient association. Source and model file digests, selected mapping and excluded samples exported. No extrapolation or gap crossing above operator threshold. Full independent verification still requires solver package and sensor calibration. Synthetic fixtures only.
+
+PHY05 reuses original processed CSV parser directly from original engine session tools, with independent native-timestamp replay, pause, seek by seconds, current five measured channels and recent flow trace in physiology station / research evidence menu. Native gaps and missing values retained. No server upload, persistent storage, tissue motion, scope control or R3 coupling. Desktop/XR import requires local CSV on the device. Actual headset test pending.
