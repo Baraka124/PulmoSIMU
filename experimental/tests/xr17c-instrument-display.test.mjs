@@ -32,7 +32,8 @@ test('XR17C measured trace assesses using original XR16F acceptance, without cli
  assert.equal(check.ok,true);
  assert.equal(check.total,80);
  assert.equal(check.clinicalValidated,false);
- assert.equal(r.snapshot().engineeringStatus,'BENCH_ENGINEERING_TARGET_MET');
+ assert.equal(r.snapshot().engineeringStatus,'BENCH_TARGET_NOT_MET');
+ assert.ok(bench.assess(fixture()).defects.includes('INSUFFICIENT_ROLL_EXCURSION'));
  assert.equal(r.snapshot().measuredMetrics.sampleCount,80);
  assert.equal(r.snapshot().observation.residual.insertionMm,1.2);
  assert.equal(r.snapshot().observation.residual.rollDeg,2);
