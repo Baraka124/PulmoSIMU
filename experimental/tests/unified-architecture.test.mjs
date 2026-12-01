@@ -13,7 +13,7 @@ test('one canonical root launcher reaches the original procedural engine',()=>{
  assert.ok(studio.includes("src:'./index.html?entry=vr'"));
  assert.ok(studio.includes("new URL('./index.html?entry=vr'"));
  assert.ok(!studio.includes("src:'./experimental/vr.html'"));
- assert.ok(gateway.includes('Computational respiratory research')&&gateway.includes('Virtual laboratory'));
+ assert.ok(gateway.includes('Computational respiratory research')&&gateway.includes('Computational Respiratory Laboratory')&&gateway.includes('Reference procedure VR'));
  assert.ok(gateway.includes('hold trigger or grip'));
  assert.ok(gateway.includes('href="../index.html?entry=vr'));
  assert.ok(gateway.includes('href="../index.html?entry=mr'));
@@ -42,8 +42,8 @@ test('XR source context cannot quietly redefine real procedure or patient state'
 });
 
 test('immersive XR never uses decorative desktop breathing as physical deformation',()=>{
- assert.ok(main.includes('const illustrativeTime=rBro.xr.isPresenting?0:time;'));
- assert.ok(main.includes('if(!rBro.xr.isPresenting){\n    // Desktop-only illustrative breathing'));
+ assert.ok(main.includes('const illustrativeTime=0;'));
+ assert.ok(main.includes('lungMats.forEach(m=>{m.uniforms.uT.value=illustrativeTime;m.uniforms.uBreath.value=illustrativeTime;});'));
  assert.ok(main.includes('// Stable source geometry: no invented pulsation/deformation in XR.'));
  assert.ok(main.includes('rUpperL.scale.setScalar(1);rMidL.scale.setScalar(1);'));
 });
