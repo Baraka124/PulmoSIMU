@@ -102,6 +102,7 @@ async function inspect(asset,data,run=epoch){
   if(!source||data.coordinate_units!=="mm"||!Array.isArray(data.fields)||data.fields.length<1||data.fields.length>4)throw Error("Field source identity mismatch");
   const sel=el("select"),cv=el("canvas"),legend=el("p");cv.width=900;cv.height=480;cv.className="trace-chart";cv.style;cv.setAttribute("aria-label","Numerical scalar samples, drag to orbit");cv.className="field-chart";
   for(const [i,field] of data.fields.entries()){const p=field.positions_RAS_mm,v=field.values,r=field.range;if(!Array.isArray(p)||!Array.isArray(v)||!p.length||p.length>20000||p.length!==v.length||!p.every(x=>Array.isArray(x)&&x.length===3&&x.every(Number.isFinite))||!Array.isArray(r)||r.length!==2||!r.every(Number.isFinite)||r[0]>r[1]||!v.every(x=>Number.isFinite(x)&&x>=r[0]&&x<=r[1]))throw Error("Invalid scalar field");const o=el("option",field.quantity+" ("+field.unit+")");o.value=i;sel.append(o);}
+  const times=el("select");times.setAttribute("aria-label","Solved time");times.hidden=!validated.temporal;if(validated.temporal){validated.temporal.times.forEach((t,i)=>{const o=el("option","t = "+t+" s · solved step "+(validated.temporal.indices[i]+1)+"/"+validated.temporal.solvedCount);o.value=i;times.append(o);});times.value=String(validated.temporal.times.length-1);}
   // Common physical frame across quantities; no anatomy overlay or invented samples.
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
   for(const field of data.fields)for(const q of field.positions_RAS_mm)for(let k=0;k<3;k++){min[k]=Math.min(min[k],q[k]);max[k]=Math.max(max[k],q[k]);}
@@ -109,7 +110,7 @@ async function inspect(asset,data,run=epoch){
   let yaw=.55,pitch=.25,zoom=1,drag=null,projected=[],picked=null;
   const detail=el("p","Select a numerical sample to inspect its physical coordinates."),frameLabel=el("p","Common RAS frame · "+max.map((x,k)=>(x-min[k]).toFixed(2)).join(" × ")+" mm · no anatomical overlay");
   function paint(){
-   const field=data.fields[Number(sel.value)],p=field.positions_RAS_mm,v=field.values,[lo,hi]=field.range,c=cv.getContext("2d"),scale=zoom*350/extent,cs=Math.cos(yaw),sn=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+   const field=data.fields[Number(sel.value)],history=validated.temporal,series=history?.series[Number(sel.value)],p=field.positions_RAS_mm,v=series?series.values[Number(times.value)]:field.values,[lo,hi]=series?series.range:field.range,c=cv.getContext("2d"),scale=zoom*350/extent,cs=Math.cos(yaw),sn=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
    const project=q=>{const x=q[0],y=q[1],z=q[2],a=cs*x+sn*y,b=-sn*x+cs*y;return [a,cp*z-sp*b,sp*z+cp*b];};
    c.fillStyle="#10161c";c.fillRect(0,0,cv.width,cv.height);
    projected=p.map((q,i)=>{const a=project(q.map((x,k)=>x-mid[k]));return [450+a[0]*scale,240-a[1]*scale,a[2],i];}).sort((a,b)=>a[2]-b[2]);
@@ -122,8 +123,9 @@ async function inspect(asset,data,run=epoch){
    for(let i=0;i<180;i++){c.fillStyle=color(hi===lo?.5:i/179);c.fillRect(690+i,420,1,12);}
    c.fillStyle="#bdc8d2";c.textAlign="left";c.fillText(lo.toPrecision(4),690,449);c.textAlign="right";c.fillText(hi.toPrecision(4)+" "+field.unit,870,449);c.textAlign="left";
    if(picked!==null){const hit=projected.find(q=>q[3]===picked);if(hit){c.strokeStyle="#fff";c.beginPath();c.arc(hit[0],hit[1],7,0,Math.PI*2);c.stroke();detail.textContent="Sample "+(picked+1)+" · "+v[picked].toPrecision(7)+" "+field.unit+" · RAS ("+p[picked].map(x=>x.toFixed(3)).join(", ")+") mm";}}
-   legend.textContent=field.quantity+" · "+lo.toPrecision(5)+" to "+hi.toPrecision(5)+" "+field.unit+" · "+p.length+" "+field.location+(field.time_s===null?"":" · final solved time "+field.time_s+" s")+" · computed samples, not contours";
+   legend.textContent=field.quantity+" · "+lo.toPrecision(5)+" to "+hi.toPrecision(5)+" "+field.unit+" · "+p.length+" "+field.location+(history?" · solved time "+history.times[Number(times.value)]+" s · retained snapshot "+(Number(times.value)+1)+"/"+history.times.length:field.time_s===null?"":" · final solved time "+field.time_s+" s")+" · computed samples, not contours";
   }
+  times.addEventListener("change",paint);
   sel.addEventListener("change",()=>{picked=null;detail.textContent="Select a numerical sample to inspect its physical coordinates.";paint();});
   cv.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,moved:false};cv.setPointerCapture(e.pointerId);});
   cv.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true;if(drag.moved){yaw+=dx*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+dy*.01));drag.x=e.clientX;drag.y=e.clientY;paint();}});
@@ -131,7 +133,7 @@ async function inspect(asset,data,run=epoch){
   for(const event of ["pointercancel","lostpointercapture"])cv.addEventListener(event,()=>drag=null);
   const plus=el("button","Zoom +"),minus=el("button","Zoom −"),reset=el("button","Reset");plus.onclick=()=>{zoom=Math.min(4,zoom*1.2);paint();};minus.onclick=()=>{zoom=Math.max(.25,zoom/1.2);paint();};reset.onclick=()=>{zoom=1;yaw=.55;pitch=.25;paint();};const launch=el("button","Open immersive numerical samples");launch.type="button";launch.addEventListener("click",()=>action(async token=>{
    if(refreshing||run!==epoch||!client.valid()||!selected)throw Error("Refresh the authorized numerical case first");
-   const id=selected,index=Number(sel.value),q=campusAccess.snapshot();if(q?.caseId!==id)throw Error("Authorized case required");
+   const id=selected,index=Number(sel.value),timeIndex=validated.temporal?Number(times.value):0,q=campusAccess.snapshot();if(q?.caseId!==id)throw Error("Authorized case required");
    const group=validated.experimentId,inv=q.assets,unique=(g,n)=>{const a=inv.filter(x=>x.group===g&&x.name===n);if(a.length!==1)throw Error("Unique provenance artifact required");return a[0];};
    const fieldAsset=unique(group,"field-review.json"),pubAsset=unique(group,"publication.json"),solverAsset=unique(group,data.source_asset),receiptAsset=unique("anatomy","anatomy-receipt.json");
    const parents=inv.filter(a=>a.sha256===validated.parentSha256&&a.name===(["fluid_fem","transient_fem"].includes(validated.mode)?"domain/domain.json":"coupled-preparation.json"));
@@ -142,10 +144,10 @@ async function inspect(asset,data,run=epoch){
    const viewer=PulmoHostedAnatomyViewer.open({fieldOnly:true,container:$("immersive-frame-host"),active:()=>token===epoch&&immersiveEvidence===evidence&&immersiveValid(evidence),status:t=>{$("immersive-status").textContent=t;},load:async()=>{
      const [fieldBytes,publicationBytes]=await Promise.all([client.asset(id,fieldAsset),client.asset(id,pubAsset)]);
      if(token!==epoch||immersiveEvidence!==evidence||!immersiveValid(evidence))throw Error("Case access ended");
-     return {fieldBytes,publicationBytes,asset:fieldAsset,inventory:required,index,evidence};
+     return {fieldBytes,publicationBytes,asset:fieldAsset,inventory:required,index,timeIndex,evidence};
    }});
    immersiveViewer=viewer;try{await viewer.promise;}catch(e){if(immersiveViewer===viewer)closeImmersive();throw e;}
-  }));host.append(sel,plus,minus,reset,launch,frameLabel,cv,legend,detail);paint();return;
+  }));host.append(sel,times,plus,minus,reset,launch,frameLabel,cv,legend,detail);paint();return;
  }
  if(data.schema==="pulmo.hosted-fsi-sensitivity/1"){
   const rows=data.runs;if(!Array.isArray(rows)||rows.length!==3)throw Error("Invalid sensitivity study");
