@@ -589,7 +589,7 @@ try {
   assert.equal(mrProbe.anchorStatus,'not-anchored');
   assert.equal(mrProbe.stateAfterReset,'idle');
   console.log('PASS XR17B browser: actual hit result required, explicit confirmation, no fake anchor');
-  assert.deepEqual(xr16.monitorResolution,[800,450],'XR16 starts with balanced same-renderer source video');
+  assert.deepEqual(xr16.monitorResolution,[1280,720],'XR16 starts with balanced same-renderer source video');
   assert.equal(xr16.procedureStation.layout,'stacked');
   assert.equal(xr16.procedureStation.fovDegrees,100);
   assert.equal(xr16.procedureStation.insertionMultiplier,1);
@@ -641,7 +641,7 @@ try {
     await capabilityLauncher.setViewportSize({width,height:900});
     const q=await capabilityLauncher.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:innerWidth,links:[...document.querySelectorAll('.launch-command')].map(a=>({width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}))}));
     assert.ok(q.scroll<=q.viewport+1,JSON.stringify(q));
-    assert.equal(q.links.length,7);
+    assert.equal(q.links.length,9);
     assert.ok(q.links.every(a=>a.width>240&&a.height>=44));
   }
   await capabilityLauncher.screenshot({path:'/tmp/pulmosimu-ui01-launcher.png',fullPage:true});
