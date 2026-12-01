@@ -14,7 +14,7 @@
 <script src="./experimental/anatomy/reference-package.js?v=inf06"></script>
 <script src="./experimental/anatomy/hosted-surface.js"></script>
 <script src="./experimental/xr/hosted-spatial-frame.js?v=R2-INT03F"></script>
-<script src="./experimental/xr/hosted-fields.js?v=R2-INT04D"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04D"></script>
+<script src="./experimental/xr/hosted-fields.js?v=R2-INT04E"></script><script src="./experimental/xr/hosted-point-cloud.js?v=R2-INT04E"></script>
 <script src="./experimental/anatomy/lobe-territories.js?v=A22-FISSURE-ATLAS"></script>
 <script src="./experimental/anatomy/nifti-source.js?v=E2-LOCAL-CT"></script>
 <script src="./experimental/xr/ct-spatial-mpr.js?v=E2-SOURCE-MPR"></script>
@@ -66,7 +66,7 @@
 <script src="./experimental/xr/procedure-tower.js?v=UI09"></script>
 <script src="./experimental/xr/interaction-recovery.js?v=UI13"></script>
 <script src="./experimental/xr/immersive-scalar-field.js?v=XR11"></script>
-<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-EQ07"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-INT04D"></script>
+<script src="./experimental/xr/laboratory-layout.js?v=R2-CAMPUS"></script><script src="./experimental/xr/reference-campus.js?v=R2-EQ07"></script><script src="./experimental/xr/instrument-mechanics.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-friction.js?v=R2-STATIONS"></script><script src="./experimental/xr/instrument-elastica.js?v=R2-STATIONS"></script><script src="./experimental/xr/curved-channel-contact.js?v=R2-STATIONS"></script><script src="./experimental/xr/campus-science.js?v=R2-STATIONS"></script><script src="./experimental/xr/laboratory-bridge.js?v=R2-M02"></script><script src="./experimental/xr/procedural-immersive.js?v=R2-INT04E"></script>
 <script type="module">
 import {loadXRReferencePhysics} from './experimental/xr/reference-physics.js';
 window.PulmoXRReferencePhysicsStatus='loading';
@@ -4647,10 +4647,10 @@ function receiveHostedAnatomy(){
  const nonce=location.hash.slice(1),origin=location.origin,protocol='pulmo.hosted-anatomy/1';
  if(!/^[0-9a-f-]{36}$/.test(nonce))return;
  const fieldOnly=new URLSearchParams(location.search).get('hostedField')==='1';
- let closed=false,received=false,cloud=null;
+ let closed=false,received=false,cloud=null,fieldControls=null;
  const reply=type=>window.parent.postMessage({protocol,nonce,type},origin);
  function dispose(){
-  if(cloud){cloud.dispose();cloud=null;}
+  fieldControls?.remove();fieldControls=null;patientData.hostedNumericalControls=null;if(cloud){cloud.dispose();cloud=null;}
   const o=patientData.gltf;if(o){mGrp.remove(o);o.traverse(n=>{if(n.isMesh){n.geometry?.dispose();for(const m of Array.isArray(n.material)?n.material:[n.material])m?.dispose();}});}
   patientData.gltf=null;patientData.loaded=false;patientData.sourceIntegrity=null;patientData.sourceKind=null;patientData.hostedSpatialFrame=null;patientData.sourceManifest=null;patientData.hostedNumericalReview=null;
  }
@@ -4671,9 +4671,13 @@ function receiveHostedAnatomy(){
     cloud=window.PulmoHostedPointCloud.create(THREE,review,index);patientData.gltf=cloud.group;mGrp.add(cloud.group);patientData.loaded=true;
     patientData.sourceKind='ct-airspace-research';patientData.sourceIntegrity={verifiedBytes:true,clinicalValidated:false,sourceVolumeVerified:false,airwayRegistrationVerified:false};patientData.sourceManifest=null;patientData.xrAudit=null;patientData.hostedNumericalReview=review;
     mmPerUnit=1000;setViewMode('research');_focusCameraOnGLB(cloud.group);
-    const f=cloud.field,legend=f.quantity+' · '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s');
-    document.getElementById('ct-source-warning').textContent=legend+' · independent numerical inspection · no anatomy overlay';
-    document.getElementById('ext-label').textContent='NUMERICAL SAMPLES · '+legend+' · NO ANATOMY OVERLAY';
+    function refreshLegend(f){const legend=f.quantity+' · '+f.range[0].toPrecision(5)+' to '+f.range[1].toPrecision(5)+' '+f.unit+' · '+f.sampleCount+' computed samples'+(f.time_s===null?'':' · '+f.time_s+' s')+(f.timeCount>1?' · snapshot '+(f.timeIndex+1)+'/'+f.timeCount+' ('+f.solvedCount+' solved)':'');
+     document.getElementById('ct-source-warning').textContent=legend+' · independent numerical inspection · no anatomy overlay';
+     document.getElementById('ext-label').textContent='NUMERICAL SAMPLES · '+legend+' · NO ANATOMY OVERLAY';return f;}
+    patientData.hostedNumericalControls=Object.freeze({snapshot:()=>cloud.snapshot(),field:d=>refreshLegend(cloud.stepField(d)),time:d=>refreshLegend(cloud.stepTime(d))});
+    fieldControls=document.createElement('div');fieldControls.setAttribute('role','group');fieldControls.setAttribute('aria-label','Numerical field and solved time controls');
+    for(const [label,fn] of [['Previous field',()=>patientData.hostedNumericalControls.field(-1)],['Next field',()=>patientData.hostedNumericalControls.field(1)],['Earlier solved time',()=>patientData.hostedNumericalControls.time(-1)],['Later solved time',()=>patientData.hostedNumericalControls.time(1)]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.className='vt-btn';b.disabled=label.includes('time')&&cloud.snapshot().timeCount<2;b.addEventListener('click',fn);fieldControls.append(b);}
+    document.getElementById('ct-source-warning').after(fieldControls);refreshLegend(cloud.snapshot());
     if(meshMode!=='research')throw Error('Research mode unavailable');reply('loaded');return;
    }
    const {bytes,evidence,metadataBytes,metadataSha256,maskSha256}=e.data;
