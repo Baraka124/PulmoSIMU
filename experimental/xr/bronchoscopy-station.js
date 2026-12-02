@@ -32,14 +32,21 @@ const keys=Object.freeze({layout:['stacked','side','focus'],
  control:['standard','fine']});
 // Dedicated non-overlapping procedure slots, metres relative to a fixed viewer anchor.
 function procedureSlots({layout="stacked",focus=false,reading=false}={}){
- const monitor=focus?{depth:1.55,right:.22,y:.22,scale:1.0}:{depth:1.55,right:.22,y:.22,scale:.88};
- const guide={depth:1.55,right:.25,y:-.54,scale:.76};
- const console={depth:1.48,right:-.80,y:.05,scale:reading?.92:.82};
- const rail={depth:1.48,right:-.80,y:-.37,scale:.85};
- const ebus={depth:1.65,right:1.18,y:.18,scale:.76};
- if(layout==="side"&&!focus){monitor.right=.10;guide.right=.14;}
- if(layout==="focus"&&!focus)monitor.scale=.94;
+ // Fixed operator-anchor lanes. Screen size changes use certified presets,
+ // never arbitrary dragging or unconstrained scaling inside a procedure.
+ const monitor={depth:1.75,right:1.02,y:.30,scale:focus||layout==="focus"?1:.92};
+ const guide={depth:1.75,right:1.02,y:-.74,scale:layout==="side"?.80:.76};
+ const console={depth:1.65,right:-1.0,y:.04,scale:reading?1.06:.92};
+ const rail={depth:1.65,right:-1.0,y:-.38,scale:.85};
+ const ebus={depth:1.55,right:2.12,y:.20,scale:.75};
  return {monitor,guide,console,rail,ebus};
+}
+// The original anatomical layout is not a procedure layout. A gamepad
+// exposing xr-standard trigger[0] has one authoritative rising-edge path.
+function selectionSource(gamepad){return gamepad?.buttons?.[0]?'GAMEPAD_EDGE':'WEBXR_EVENT';}
+function uiFocusGate(){
+ let held=false;
+ return Object.freeze({capture(){held=true;},update(trigger,grip){if(!trigger&&!grip)held=false;return held;},reset(){held=false;},active(){return held;}});
 }
 function make(){
  const state={layout:'stacked',video:'balanced',optics:'standard',control:'standard'};
@@ -125,6 +132,6 @@ function videoCadenceGovernor(){
  },snapshot(){return {cadenceAdjustments:adjustments,meanVideoCpuMs:lastMeanMs,measurement:"CPU_SUBMISSION_TIME_ONLY_NO_GPU_TIMING",automaticResolutionChanges:0};}});
 }
 root.PulmoXRBronchoscopyStation=Object.freeze({
- create:make,procedureSlots,triggerGate,videoCadenceGovernor,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
+ create:make,procedureSlots,selectionSource,uiFocusGate,triggerGate,videoCadenceGovernor,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
 });
 })(typeof window!=='undefined'?window:globalThis);

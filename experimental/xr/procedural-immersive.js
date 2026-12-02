@@ -103,7 +103,7 @@ function install(ctx){
   scene.add(videoScope.group);
   let mrReticle=null,originalModelVisibility=true,mrMenuPositioned=false;
   const instrument=global.PulmoXRBronchoscopyStation;
-  const selectGates=[instrument.triggerGate(),instrument.triggerGate()];
+  const selectGates=[instrument.triggerGate(),instrument.triggerGate()],uiFocus=[instrument.uiFocusGate(),instrument.uiFocusGate()];
   const originalScopeFov=camScope.fov;
   // External instrument inputs are evidence only, never scope control.
   const physicalBench=global.PulmoXRInstrumentTelemetry?.create?.()||null;
@@ -479,7 +479,7 @@ function install(ctx){
     if(next==='anatomy'){scope.velocity=0;if(active&&physicalControl?.snapshot().armed&&previousMode==='procedure')physicalControl.stop('PROCEDURE_EXIT');}
     updateRouteOverlay();
     if(next==='procedure'){
-      if(previousMode!==next)procedureAnchor=null;
+      if(previousMode!==next){procedureAnchor=null;worldMenu.visible=true;compactDock.visible=false;}
       camScope.fov=station.snapshot().fovDegrees;
       camScope.updateProjectionMatrix();
       positionPanels();
@@ -624,7 +624,7 @@ function install(ctx){
   }
   function selectedPanel(){return panelTarget==='ebus'?ebusScreen:panelTarget==='guide'?guidePlane:panelTarget==='menu'?worldMenu:scopeScreen;}
   function stopPanelEdit(){if(panelEdit){panelPinned.add(panelEdit.object);panelEdit=null;panelMoves++;}}
-  function startPanelEdit(i,object){if(!object?.visible||panelEdit||!viewerValid)return false;const grip=trackedController(i);if(!grip)return false;grip.updateWorldMatrix(true,false);object.updateWorldMatrix(true,false);panelEdit={i,object,relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(object.matrixWorld)};return true;}
+  function startPanelEdit(i,object){if(mode==='procedure')return false;if(!object?.visible||panelEdit||!viewerValid)return false;const grip=trackedController(i);if(!grip)return false;grip.updateWorldMatrix(true,false);object.updateWorldMatrix(true,false);panelEdit={i,object,relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(object.matrixWorld)};return true;}
   function updatePanelEdit(dt){if(!panelEdit)return;const {i,object,relative}=panelEdit;const grip=trackedController(i);if(!grip||!controllerSources[i]||!viewerValid){stopPanelEdit();return;}grip.updateWorldMatrix(true,false);const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();new THREE.Matrix4().multiplyMatrices(grip.matrixWorld,relative).decompose(p,q,s);const bounded=upgrade.boundedPanelPosition(head.toArray(),p.toArray());if(!bounded)return;const step=upgrade.limitedStep(object.position.toArray(),bounded,dt,1.8);if(step)object.position.set(...step);object.lookAt(head);object.updateWorldMatrix(true,false);}
   let procedureAnchor=null;
   function positionPanels(recenter=false){
@@ -633,8 +633,10 @@ function install(ctx){
       if(!procedureAnchor||recenter){procedureAnchor={head:head.clone(),forward:forward.clone(),right:forward.clone().cross(new THREE.Vector3(0,1,0)).normalize()};panelPinned.clear();}
       const a=procedureAnchor,layout=station.snapshot().layout;
       const slots=instrument.procedureSlots({layout,focus:monitorFocus,reading:readingMode});
+      const audit=spatialExperience.procedureAudit(slots);if(!audit.layoutClear){grabFeedback='LAYOUT REJECTED / RESTORE STANDARD';return;}
+      compositionEvidence={...audit,pinnedWindows:0,layoutEvents:++compositionCount};
       for(const [object,spec] of [[scopeScreen,slots.monitor],[guidePlane,slots.guide],[worldMenu,slots.console],[compactDock,slots.rail],[ebusScreen,slots.ebus]]){
-        if(!object||panelPinned.has(object))continue;
+        if(!object)continue;
         object.position.copy(a.head).addScaledVector(a.forward,spec.depth).addScaledVector(a.right,spec.right);object.position.y+=spec.y;object.scale.setScalar(spec.scale);object.lookAt(a.head);object.updateWorldMatrix(true,false);
       }
       return;
@@ -730,9 +732,10 @@ function install(ctx){
   function startGrab(i,source='controller',input='grip'){
     if(spatialCal.snapshot().armed||benchAligned)return false;
     const side=controllerSide[i]||controllerSources[i]?.handedness;
-    if(source==='controller'&&input==='grip'&&active&&menuPage==='panel-edit'){const object=selectedPanel();if(startPanelEdit(i,object)){scope.velocity=0;scopeSteering=null;shaftClutch.reset();if(physicalControl?.snapshot().armed)physicalControl.stop('WINDOW_EDIT');grabFeedback='HOLD GRIP / MOVE SELECTED WINDOW';paint();return true;}}
+    if(source==='controller'&&input==='grip'&&active&&menuPage==='panel-edit'){if(mode==='procedure'){uiFocus[i].capture();scope.velocity=0;grabFeedback='FIXED PROCEDURE LANES / USE SIZE PRESET OR RESET';paint();return false;}const object=selectedPanel();if(startPanelEdit(i,object)){scope.velocity=0;scopeSteering=null;shaftClutch.reset();if(physicalControl?.snapshot().armed)physicalControl.stop('WINDOW_EDIT');grabFeedback='HOLD GRIP / MOVE SELECTED WINDOW';paint();return true;}}
     if(source==='controller'&&mode==='procedure'&&active&&side==='right'){
       if(input!=='grip')return false;
+      if(choosePointer(i).choice.kind==='panel'||uiFocus[i].active()){uiFocus[i].capture();scope.velocity=0;grabFeedback='PANEL FOCUS / RELEASE GRIP';paint();return false;}
       const g=trackedController(i);if(!g)return false;
       g.updateWorldMatrix(true,false);
       scopeSteering={i,origin:g.getWorldQuaternion(new THREE.Quaternion()),
@@ -896,7 +899,7 @@ function install(ctx){
         const pressed=!handGrasped[i]&&(handPinched[i]?pinchDistance<.055:pinchDistance<=.026);
         if(pressed&&!handPinched[i]&&handNeutral[i]){
           const hit=targetPose?panelIntersection(rayFrom(i)):null;
-          if(hit?.action){handMenuBlocked[source.handedness]=true;attempts.menuActions++;activate(hit.action);}
+          if(hit){handMenuBlocked[source.handedness]=true;scope.velocity=0;if(hit.action){attempts.menuActions++;activate(hit.action);}else{grabFeedback='PANEL SURFACE / NO CONTROL SELECTED';paint();}}
           else if(mode==='anatomy'){
             if(xrPresentation==='ar'&&!placed){confirmOrManualMR();}
             else startGrab(i,'hand');
@@ -1058,10 +1061,11 @@ function install(ctx){
   function onTrigger(i){
     const sideNow=controllerSide[i]||controllerSources[i]?.handedness;
     if(sideNow==='right'&&(spatialCal.snapshot().armed||performance.now()-calibrationCaptureAt<450))return;
-    if(!active||!rayFrom(i)||panelEdit||!selectGates[i].accept(performance.now()))return;
+    if(!active||!viewerValid||!rayFrom(i)||panelEdit||uiFocus[i].active()||!selectGates[i].accept(performance.now()))return;
     const chosen=choosePointer(i);
     const side=controllerSide[i]||controllerSources[i]?.handedness||'unknown';
     if(chosen.choice.kind==='panel'){
+      uiFocus[i].capture();scope.velocity=0;scopeSteering=null;
       // The same nearest-hit decision is used by hover, grip and select.
       if(chosen.choice.action){
         attempts.menuActions++;
@@ -1178,9 +1182,9 @@ function install(ctx){
     if(action==='panel-shift'){if(mode==='procedure'){positionPanels(true);paint();return;}panelPinned.delete(worldMenu);panelOffset=panelOffset===0?1.44:0;positionPanels();paint();return;}
     if(action==='panel-edit-open'){panelTarget=mode==='procedure'?'monitor':'menu';menuPage='panel-edit';actionHitbox=panelLayouts['panel-edit'];paint();return;}
     if(action==='panel-select'){const targets=mode==='procedure'?(radialEnabled?['monitor','ebus','guide','menu']:['monitor','guide','menu']):['menu'];panelTarget=targets[(targets.indexOf(panelTarget)+1)%targets.length];paint();return;}
-    if(action==='panel-size'){const object=selectedPanel();if(object?.visible){object.scale.setScalar(object.scale.x>=1.25?.75:Math.min(1.3,object.scale.x+.15));panelPinned.add(object);}paint();return;}
+    if(action==='panel-size'){if(mode==='procedure'){if(panelTarget==='monitor')monitorFocus=!monitorFocus;else if(panelTarget==='menu')readingMode=!readingMode;else{grabFeedback='FIXED GUIDE AND EBUS SIZE / PROTECTED DISPLAY';paint();return;}positionPanels();paint();return;}const object=selectedPanel();if(object?.visible){object.scale.setScalar(object.scale.x>=1.25?.75:Math.min(1.3,object.scale.x+.15));panelPinned.add(object);}paint();return;}
     if(action==='panel-reset'){stopPanelEdit();panelPinned.clear();panelOffset=0;positionPanels(true);paint();return;}
-    if(action==='panel-compose'){if(panelEdit)return;positionPanels(true);grabFeedback='WORKSPACE ARRANGED / PINNED WINDOWS RETAINED';paint();return;}
+    if(action==='panel-compose'){if(panelEdit)return;positionPanels(true);grabFeedback=mode==='procedure'?'FIXED PROCEDURE LANES RESTORED':'WORKSPACE ARRANGED';paint();return;}
     if(action==='regional-toggle'){regionalDisplay=!regionalDisplay;regionalLast=-Infinity;paint();return;}
     if(action==='workspace-open'){menuPage='workspace';actionHitbox=panelLayouts.workspace;paint();return;}
     if(action==='workspace-options'){menuPage='workspace-options';actionHitbox=panelLayouts['workspace-options'];paint();return;}
@@ -1414,8 +1418,8 @@ function install(ctx){
   }
   const mapButtons=[[],[]],inputRecovery=[global.PulmoXRRecovery.create(),global.PulmoXRRecovery.create()];
   const currentControllerPose=[false,false],currentControllerRay=[false,false];let trackedFloor=false;
-  function resetControllerRecovery(){resetTravelGates();for(const gate of inputRecovery)gate.reset();currentControllerPose.fill(false);currentControllerRay.fill(false);scope.velocity=0;}
-  function updateControllerRecovery(frame){const space=rBro.xr.getReferenceSpace(),session=rBro.xr.getSession();for(let i=0;i<2;i++){const src=controllerSources[i],present=!!src&&Array.from(session?.inputSources||[]).includes(src);if(!present||src.hand){travelGates[i].reset();if(grabSource[i]==='controller'||scopeSteering?.i===i||panelEdit?.i===i)release(i,'controller');inputRecovery[i].reset();currentControllerPose[i]=false;currentControllerRay[i]=false;continue;}let pose=null,rayPose=null;try{pose=frame?.getPose(src.gripSpace||src.targetRaySpace,space);rayPose=frame?.getPose(src.targetRaySpace,space);}catch{}const valid=p=>!!p?.transform&&[p.transform.position.x,p.transform.position.y,p.transform.position.z,p.transform.orientation.x,p.transform.orientation.y,p.transform.orientation.z,p.transform.orientation.w].every(Number.isFinite);const ok=inputRecovery[i].step({id:src,pose:valid(pose)&&valid(rayPose),buttons:Array.from(src.gamepad?.buttons||[]),axes:Array.from(src.gamepad?.axes||[])});currentControllerPose[i]=ok;currentControllerRay[i]=ok;if(!ok){travelGates[i].reset();if(grabSource[i]==='controller'||scopeSteering?.i===i||panelEdit?.i===i)release(i,'controller');if(src.handedness==='left'){scope.velocity=0;shaftClutch.reset();clutchAxis=null;clutchHeld=false;probeGrip.reset();}mapButtons[i]=Array.from(src.gamepad?.buttons||[],b=>!!b.pressed);squeezeHeld[i]=!!src.gamepad?.buttons?.[1]?.pressed;}}}
+  function resetControllerRecovery(){resetTravelGates();uiFocus.forEach(g=>g.reset());for(const gate of inputRecovery)gate.reset();currentControllerPose.fill(false);currentControllerRay.fill(false);scope.velocity=0;}
+  function updateControllerRecovery(frame){const space=rBro.xr.getReferenceSpace(),session=rBro.xr.getSession();for(let i=0;i<2;i++){const src=controllerSources[i],present=!!src&&Array.from(session?.inputSources||[]).includes(src);if(!present||src.hand){uiFocus[i].reset();travelGates[i].reset();if(grabSource[i]==='controller'||scopeSteering?.i===i||panelEdit?.i===i)release(i,'controller');inputRecovery[i].reset();currentControllerPose[i]=false;currentControllerRay[i]=false;continue;}let pose=null,rayPose=null;try{pose=frame?.getPose(src.gripSpace||src.targetRaySpace,space);rayPose=frame?.getPose(src.targetRaySpace,space);}catch{}const valid=p=>!!p?.transform&&[p.transform.position.x,p.transform.position.y,p.transform.position.z,p.transform.orientation.x,p.transform.orientation.y,p.transform.orientation.z,p.transform.orientation.w].every(Number.isFinite);const ok=inputRecovery[i].step({id:src,pose:valid(pose)&&valid(rayPose),buttons:Array.from(src.gamepad?.buttons||[]),axes:Array.from(src.gamepad?.axes||[])});currentControllerPose[i]=ok;currentControllerRay[i]=ok;if(!ok){uiFocus[i].reset();travelGates[i].reset();if(grabSource[i]==='controller'||scopeSteering?.i===i||panelEdit?.i===i)release(i,'controller');if(src.handedness==='left'){scope.velocity=0;shaftClutch.reset();clutchAxis=null;clutchHeld=false;probeGrip.reset();}mapButtons[i]=Array.from(src.gamepad?.buttons||[],b=>!!b.pressed);squeezeHeld[i]=!!src.gamepad?.buttons?.[1]?.pressed;}}}
 
   function toggleSpatialPanel(i){
     if(!active||!viewerValid)return false;
@@ -1426,7 +1430,7 @@ function install(ctx){
       worldMenu.visible=true;
       grabFeedback='SPATIAL CONTROLS READY / AIM AND TRIGGER';
     }
-    compactDock.visible=active&&viewerValid&&!worldMenu.visible;positionPanels();
+    compactDock.visible=active&&viewerValid&&!worldMenu.visible;
     attempts.panelToggles++;
     haptic(i,.20,36);paint();return true;
   }
@@ -1479,6 +1483,7 @@ function install(ctx){
       const side=src.handedness||controllerSide[i];
       if(side==='left')leftControllerAvailable=true;
       const buttons=src.gamepad.buttons||[];
+      uiFocus[i].update(Boolean(buttons[0]?.pressed),Boolean(buttons[1]?.pressed));
       const edge=idx=>{const pressed=!!buttons[idx]?.pressed,prior=!!mapButtons[i][idx];mapButtons[i][idx]=pressed;return pressed&&!prior};
       // Quest Touch xr-standard: trigger[0], grip[1]. Polling backs up
       // WebXR select/squeeze events, but cannot bypass triangle targeting.
@@ -1499,11 +1504,12 @@ function install(ctx){
       const ax=Number.isFinite(axes[n])?axes[n]:0,ay=Number.isFinite(axes[n+1])?axes[n+1]:0;
       const fallback=n===2&&Math.abs(ax)<.13&&Math.abs(ay)<.13;
       const x=instrument.inputAxis(fallback?axes[0]:ax),y=instrument.inputAxis(fallback?axes[1]:ay);
-      if(side==='right'&&edge(4))setMode(mode==='anatomy'?'procedure':'anatomy');
-      if(side==='left'&&edge(4))frameGroup();
+      const command4=edge(4),command5=edge(5),selecting=Boolean(buttons[0]?.pressed||buttons[1]?.pressed||uiFocus[i].active());
+      if(!selecting&&side==='right'&&command4)setMode(mode==='anatomy'?'procedure':'anatomy');
+      if(!selecting&&side==='left'&&command4)frameGroup();
       // Quest left-controller Y: restore/hide the spatial menu. This avoids
       // a permanent HUD and works from either anatomy or bronchoscopy.
-      if(side==='left'&&edge(5))toggleSpatialPanel(i);
+      if(!selecting&&side==='left'&&command5)toggleSpatialPanel(i);
       if(!currentControllerPose[i])continue;
       if(mode==='anatomy'){
         if(side==='right'&&edge(3)&&xrPresentation==='vr'){toggleTravel();continue;}
@@ -1516,6 +1522,7 @@ function install(ctx){
         continue;
       }
       if(mode!=='procedure')continue;
+      if(uiFocus.some(g=>g.active())||handMenuBlocked.left||handMenuBlocked.right){scope.velocity=0;continue;}
       if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||ebusProbe.snapshot().mode==='radial'||panelEdit){scope.velocity=0;continue;}
       if(physicalControl?.snapshot().armed)continue;
       if(side==='left'){
@@ -1529,7 +1536,7 @@ function install(ctx){
         scope.deflH=instrument.tipStep(scope.deflH,x,dt);
         scope.deflV=instrument.tipStep(scope.deflV,-y,dt);
       }
-      if(side==='right'&&edge(5))activate('tool');
+      if(!selecting&&side==='right'&&command5)activate('tool');
     }
     // A vanished controller must not leave the original scope advancing.
     if(mode==='procedure'&&!leftControllerAvailable)scope.velocity=0;
@@ -2295,7 +2302,7 @@ function install(ctx){
       // Hand selectstart is the physical pinch handled by XRJointPose.
       // Mark the corresponding gamepad edge handled to prevent a duplicate
       // procedure action when both WebXR events and buttons report the press.
-      if(!event.data?.hand&&currentControllerPose[i]&&!mapButtons[i][0]){
+      if(!event.data?.hand&&currentControllerPose[i]&&instrument.selectionSource(controllerSources[i]?.gamepad)==='WEBXR_EVENT'&&!mapButtons[i][0]){
         // Calibration capture belongs to the frame-polled path.
         if(controllerSide[i]==='right'&&spatialCal.snapshot().armed)return;
         mapButtons[i][0]=true;
@@ -2303,7 +2310,7 @@ function install(ctx){
       }
     });
     controller.addEventListener('selectend',event=>{
-      if(!event.data?.hand)release(i,'controller','trigger');
+      if(!event.data?.hand){if(instrument.selectionSource(controllerSources[i]?.gamepad)==='WEBXR_EVENT'){mapButtons[i][0]=false;uiFocus[i].update(false,squeezeHeld[i]);}release(i,'controller','trigger');}
     });
     controller.addEventListener('squeezestart',event=>{
       if(event.data?.hand||!currentControllerPose[i]||squeezeHeld[i])return;
@@ -2311,12 +2318,12 @@ function install(ctx){
       startGrab(i,'controller','grip');
     });
     controller.addEventListener('squeezeend',()=>{
-      squeezeHeld[i]=false;
+      squeezeHeld[i]=false;if(instrument.selectionSource(controllerSources[i]?.gamepad)==='WEBXR_EVENT')uiFocus[i].update(Boolean(mapButtons[i][0]),false);
       release(i,'controller','grip');
     });
     controller.addEventListener('disconnected',()=>{
       health.event('controllerDisconnected');
-      release(i,'controller');controllerSide[i]=null;controllerSources[i]=null;travelGates[i].reset();inputRecovery[i].reset();currentControllerPose[i]=false;currentControllerRay[i]=false;
+      release(i,'controller');controllerSide[i]=null;controllerSources[i]=null;uiFocus[i].reset();travelGates[i].reset();inputRecovery[i].reset();currentControllerPose[i]=false;currentControllerRay[i]=false;
       toolProxyOverlay.visible=false;
       mapButtons[i].length=0;squeezeHeld[i]=false;
       if(laserLines[i])laserLines[i].visible=false;
@@ -2626,7 +2633,7 @@ function install(ctx){
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
-    procedureAnchor=null;selectGates.forEach(g=>g.reset());videoIntervalFloor=0;monitorBudget=instrument.videoCadenceGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
+    procedureAnchor=null;selectGates.forEach(g=>g.reset());uiFocus.forEach(g=>g.reset());videoIntervalFloor=0;monitorBudget=instrument.videoCadenceGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
     ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();

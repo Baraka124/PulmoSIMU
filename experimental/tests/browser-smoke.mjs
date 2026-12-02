@@ -1219,6 +1219,9 @@ try {
      return {baseline,chosen,evidence:result};
    });
    assert.ok(ui06.baseline>0&&ui06.chosen<ui06.baseline);assert.equal(ui06.evidence.poses.console.right,1.15);assert.equal(ui06.evidence.physicalOcclusionVerified,false);
+   const ux=await legacy.evaluate(()=>{const S=window.PulmoXRBronchoscopyStation,U=window.PulmoXRSpatialExperience,results=[];for(const layout of ['stacked','side','focus'])for(const focus of [false,true])for(const reading of [false,true])results.push(U.procedureAudit(S.procedureSlots({layout,focus,reading})));const gate=S.uiFocusGate();gate.capture();const held=gate.update(true,false),grip=gate.update(false,true),released=gate.update(false,false);return {layouts:results.every(x=>x.layoutClear&&!x.physicalOcclusionVerified),held,grip,released,source:S.selectionSource({buttons:[{pressed:true}]})}});
+   assert.equal(ux.layouts,true);assert.equal(ux.held,true);assert.equal(ux.grip,true);assert.equal(ux.released,false);assert.equal(ux.source,'GAMEPAD_EDGE');
+   console.log('PASS UX03–04: twelve operator-anchor layouts, reserved central corridor and UI hold gate');
    console.log('PASS UI06 source-protected angular composition and honest visibility evidence');
    console.log('PASS original surgical application: expected canvases and page preserved');
  } finally {await legacy.close();}

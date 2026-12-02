@@ -28,6 +28,16 @@ function panelEnvelope(spec,width,height,lowerExtension=0){
  const pts=[];for(const x of [-width/2,width/2])for(const y of [-height/2-lowerExtension,height/2])pts.push(center.map((v,i)=>v+spec.scale*(x*right[i]+y*up[i])));
  return envelope(pts);
 }
+const procedureDimensions=Object.freeze({monitor:[1.03,.69,.12],guide:[.90,.60,0],console:[.82,.48,0],rail:[.76,.112,0],ebus:[.66,.70,.09]});
+function procedureAudit(slots){
+ // A central 0.44 radian angular corridor is reserved for source work at
+ // the authored anchor. This is not a guarantee of actual anatomy coverage
+ // for arbitrary source transforms or an operator walking off the anchor.
+ const corridor={left:-.22,right:.22,bottom:-Math.PI/2,top:Math.PI/2},envelopes={},conflicts=[];
+ for(const [id,d] of Object.entries(procedureDimensions)){const e=panelEnvelope(slots?.[id],...d);if(!e){conflicts.push([id,"INVALID"]);continue;}envelopes[id]=e;if(overlap(e,corridor)>1e-10)conflicts.push([id,"CENTRAL_CORRIDOR"]);}
+ const ids=Object.keys(envelopes);for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)if(overlap(envelopes[ids[i]],envelopes[ids[j]])>1e-10)conflicts.push([ids[i],ids[j]]);
+ return {method:"FIXED_OPERATOR_ANCHOR_ANGULAR_LANES",envelopes,corridor,conflicts,layoutClear:conflicts.length===0,physicalOcclusionVerified:false,headsetReadabilityVerified:false};
+}
 function compose({items,protectedEnvelope=null,fixed=[]}){
  const placed=fixed.filter(Boolean).slice(),poses={},reports={};
  for(const item of items){const {id,preferred,width,height,lowerExtension=0}=item;
@@ -45,5 +55,5 @@ function compose({items,protectedEnvelope=null,fixed=[]}){
  }
  return {poses,reports,method:'BOUNDED_ANGULAR_ENVELOPE_HEURISTIC',physicalOcclusionVerified:false};
 }
-root.PulmoXRSpatialExperience=Object.freeze({angularMinutes,readability,layoutRail,pulse,envelope,overlap,panelEnvelope,compose});
+root.PulmoXRSpatialExperience=Object.freeze({angularMinutes,readability,layoutRail,pulse,envelope,overlap,panelEnvelope,procedureAudit,compose});
 })(typeof window!=='undefined'?window:globalThis);
