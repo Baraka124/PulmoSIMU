@@ -63,7 +63,8 @@ function install(ctx){
 
   const videoScope=global.PulmoXRVideoScope.createVisual(THREE);
   const deviceLab=global.PulmoXRDeviceLab;
-  const spatialUI=global.PulmoXRSpatialUI;
+  const spatialUI=global.PulmoXRSpatialUI,uiPaintCache=spatialUI.createPaintCache();let controlTypography={};
+  function recordControl(name,result){if(!result)return;const s=controlTypography[name]||{minimumFontPx:Infinity,labels:0,truncated:0};s.minimumFontPx=Math.min(s.minimumFontPx,result.fontPx);s.labels++;s.truncated+=Number(result.truncated);controlTypography[name]=s;}
   const spatialGeometry=global.PulmoXRSpatialGeometry;
   const spatialExperience=global.PulmoXRSpatialExperience;
   let researchSnapshot=null,researchCanvas=null,researchLoadEpoch=0;
@@ -1810,7 +1811,7 @@ function install(ctx){
   for(const actions of Object.values(panelLayouts))actions.push({id:'console-reading',label:'Read',u:.68,v:.018,w:.14,h:.066},{id:'console-collapse',label:'Minimize',u:.83,v:.018,w:.14,h:.066});
   actionHitbox=panelLayouts.primary;
   function paint(){
-    const c=panelCtx,w=1024,h=600;
+    const c=panelCtx,w=1024,h=600;delete controlTypography.console;
     const audit=getPatientAudit?.();
     const role=getMeshMode();
     const referenceFocus=role==='reference'?(getReferenceFocus?.()||null):null;
@@ -1838,7 +1839,7 @@ function install(ctx){
       menuPage==='ct'?'Source CT / spatial sections':
       mode==='procedure'?'Bronchoscopy':'Anatomical exploration';
     spatialUI.header(c,w,'PulmoSIMU  /  '+(xrPresentation==='ar'?'Mixed reality':'Spatial laboratory'),pageTitle);
-    spatialUI.text(c,(menuPage==='panel-edit'?'HOLD CONTROLLER GRIP TO MOVE SELECTED WINDOW':menuPage==='trace'?
+    spatialUI.text(c,(menuPage==='panel-edit'?(mode==='procedure'?'FIXED PROCEDURE LANES / SIZE PRESETS OR RESET':'HOLD CONTROLLER GRIP TO MOVE SELECTED WINDOW'):menuPage==='trace'?
       (replay.snapshot().loaded?
         'READ-ONLY RECORD · '+replay.snapshot().reviewIndex+' / '+(replay.snapshot().total-1):
         'NO BENCH TRACE · LOAD FROM DESKTOP FIRST')
@@ -1978,11 +1979,13 @@ function install(ctx){
           stage.snapshot().mode==='studio'?'FOCUS VIEW':'STUDIO VIEW'):
         a.id==='pivot'?(pivotMode==='center'?'PIVOT CENTER':'PIVOT ORIGIN'):
         a.id==='axis'?'AXIS '+axisMode.toUpperCase():a.label;
-      spatialUI.control(c,{x,y,w:width,h:height,title:label,hovered,selected,available,action:a.id,physical:true});
+      recordControl('console',spatialUI.control(c,{x,y,w:width,h:height,title:label,hovered,selected,available,action:a.id,physical:true}));
     }
     mainSpatialSurface.setActions(actionHitbox);mainSpatialSurface.update(hoverPanels);
     railActions=spatialExperience.layoutRail(mode);
-    dockCtx.clearRect(0,0,1024,180);for(const a of railActions){const title=a.id==='dock-mode'?(mode==='anatomy'?'Bronchoscopy':'Anatomy'):a.id==='dock-guide'?(guideVisible?'Hide guide':'Guide'):a.label;spatialUI.control(dockCtx,{x:a.u*1024,y:a.v*180,w:a.w*1024,h:a.h*180,title,hovered:hoverPanels.includes(a.id),available:!(a.id==='dock-mode'&&mode==='anatomy'&&role!=='reference'),action:a.id,physical:true});a.disabled=a.id==='dock-mode'&&mode==='anatomy'&&role!=='reference';}railSurface.setActions(railActions);railSurface.update(hoverPanels);dockTex.needsUpdate=true;
+    for(const a of railActions)a.disabled=a.id==='dock-mode'&&mode==='anatomy'&&role!=='reference';
+    uiPaintCache.paint('rail',[mode,role,guideVisible,hoverPanels.filter(id=>railActions.some(a=>a.id===id))],()=>{delete controlTypography.rail;dockCtx.clearRect(0,0,1024,180);for(const a of railActions){const title=a.id==='dock-mode'?(mode==='anatomy'?'Bronchoscopy':'Anatomy'):a.id==='dock-guide'?(guideVisible?'Hide guide':'Guide'):a.label;recordControl('rail',spatialUI.control(dockCtx,{x:a.u*1024,y:a.v*180,w:a.w*1024,h:a.h*180,title,hovered:hoverPanels.includes(a.id),available:!a.disabled,action:a.id,physical:true}));}dockTex.needsUpdate=true;});
+    railSurface.setActions(railActions);railSurface.update(hoverPanels);
     panelTex.needsUpdate=true;
     paintMonitorControls();paintEBUSControls();paintGuide();
   }
@@ -2013,7 +2016,11 @@ function install(ctx){
   const monitorToolbar=new THREE.Mesh(new THREE.PlaneGeometry(.70,.078),new THREE.MeshBasicMaterial({map:monitorControlsTex}));monitorToolbar.name='endoscope-independent-control-shelf';monitorToolbar.position.set(0,-.395,.005);monitorRoot.add(monitorToolbar);
   const monitorActions=[{id:'monitor-focus',label:'Focus',u:.015,v:.10,w:.18,h:.80},{id:'monitor-quality',label:'Quality',u:.21,v:.10,w:.18,h:.80},{id:'monitor-guide',label:'Guide',u:.405,v:.10,w:.18,h:.80},{id:'monitor-station',label:'Settings',u:.60,v:.10,w:.18,h:.80},{id:'monitor-recenter',label:'Recenter',u:.795,v:.10,w:.19,h:.80}];
   const monitorControlSurface=spatialGeometry.create(THREE,monitorToolbar,{width:.70,height:.078,radius:2.5,deckStart:0,depth:.017,texture:monitorControlsTex});
-  function paintMonitorControls(){monitorControlsCtx.clearRect(0,0,1024,128);for(const a of monitorActions){const title=a.id==='monitor-focus'?(monitorFocus?'Restore layout':'Focus image'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Show guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.label;spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title,hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true});}monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);monitorControlsTex.needsUpdate=true;}
+  function paintMonitorControls(){
+    const titles=monitorActions.map(a=>a.id==='monitor-focus'?(monitorFocus?'Restore':'Focus'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.id==='monitor-station'?'Setup':a.label);
+    uiPaintCache.paint('monitor-controls',[titles,hoverPanels.filter(id=>monitorActions.some(a=>a.id===id))],()=>{delete controlTypography.monitorControls;monitorControlsCtx.clearRect(0,0,1024,128);monitorActions.forEach((a,i)=>recordControl('monitorControls',spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title:titles[i],hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true})));monitorControlsTex.needsUpdate=true;});
+    monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);
+  }
   // Keep anatomical source pixels clear: identification and instrument data
   // are physically above/below the image, never drawn across the lumen.
   const rawMonitorMaterial=new THREE.MeshBasicMaterial({map:scopeTexture,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
@@ -2037,8 +2044,15 @@ function install(ctx){
   const ebusToolbar=new THREE.Mesh(new THREE.PlaneGeometry(.61,.078),new THREE.MeshBasicMaterial({map:ebusControlTexture}));ebusToolbar.position.set(0,-.393,.005);ebusScreen.add(ebusToolbar);
   const ebusActions=[{id:'ebus-feed',label:'Feed',u:.018,v:.10,w:.232,h:.80},{id:'ebus-retract',label:'Retract',u:.264,v:.10,w:.232,h:.80},{id:'ebus-roll',label:'Rotate',u:.510,v:.10,w:.232,h:.80},{id:'radial-range',label:'Range',u:.756,v:.10,w:.226,h:.80}];
   const ebusControlSurface=spatialGeometry.create(THREE,ebusToolbar,{width:.61,height:.078,radius:2.5,deckStart:0,depth:.017,texture:ebusControlTexture});
-  function paintEBUSControls(){const p=ebusProbe.snapshot(),c=ebusControlCtx;c.clearRect(0,0,1024,150);for(const a of ebusActions){a.disabled=p.mode==='off'||a.id!=='radial-range'&&p.mode!=='radial'||a.id==='ebus-feed'&&p.extensionMm>=12||a.id==='ebus-retract'&&p.extensionMm<=0;const title=a.id==='radial-range'?radialRange+' mm':a.label;spatialUI.control(c,{x:a.u*1024,y:a.v*150,w:a.w*1024,h:a.h*150,title,hovered:hoverPanels.includes(a.id),available:!a.disabled,action:a.id,physical:true});}ebusControlSurface.setActions(ebusActions);ebusControlSurface.update(hoverPanels);ebusControlTexture.needsUpdate=true;}
-  function paintEBUSStatus(){const p=ebusProbe.snapshot(),c=ebusStatusCtx;c.fillStyle='#171e23';c.fillRect(0,0,1024,76);spatialUI.text(c,p.mode.toUpperCase()+' EBUS / REFERENCE',18,48,670,{size:32,min:24,weight:550});spatialUI.text(c,p.mode==='radial'?p.extensionMm.toFixed(1)+' mm':radialRange+' mm',1005,48,300,{size:28,min:22,align:'right',color:spatialUI.C.accent});ebusStatusTexture.needsUpdate=true;ebusHousing.setStatus(!radialEvidence||['SCAN_UNAVAILABLE','ORIGIN_OUTSIDE_LUMEN','PROBE_STOWED','CLEARANCE_BLOCKED'].includes(radialEvidence.state)?'unavailable':'live');}
+  function paintEBUSControls(){const p=ebusProbe.snapshot(),c=ebusControlCtx;
+    for(const a of ebusActions)a.disabled=p.mode==='off'||a.id!=='radial-range'&&p.mode!=='radial'||a.id==='ebus-feed'&&p.extensionMm>=12||a.id==='ebus-retract'&&p.extensionMm<=0;
+    uiPaintCache.paint('ebus-controls',[radialRange,ebusActions.map(a=>a.disabled),hoverPanels.filter(id=>ebusActions.some(a=>a.id===id))],()=>{delete controlTypography.ebusControls;c.clearRect(0,0,1024,150);for(const a of ebusActions){const title=a.id==='radial-range'?radialRange+' mm':a.label;recordControl('ebusControls',spatialUI.control(c,{x:a.u*1024,y:a.v*150,w:a.w*1024,h:a.h*150,title,hovered:hoverPanels.includes(a.id),available:!a.disabled,action:a.id,physical:true}));}ebusControlTexture.needsUpdate=true;});
+    ebusControlSurface.setActions(ebusActions);ebusControlSurface.update(hoverPanels);
+  }
+  function paintEBUSStatus(){const p=ebusProbe.snapshot(),c=ebusStatusCtx;
+    uiPaintCache.paint('ebus-status',[p.mode,p.extensionMm.toFixed(1),radialRange],()=>{c.fillStyle=spatialUI.C.surface;c.fillRect(0,0,1024,76);spatialUI.text(c,p.mode.toUpperCase()+' EBUS / REFERENCE',18,48,670,{size:35,min:27,weight:550});spatialUI.text(c,p.mode==='radial'?p.extensionMm.toFixed(1)+' mm':radialRange+' mm',1005,48,300,{size:32,min:25,align:'right',color:spatialUI.C.accent});ebusStatusTexture.needsUpdate=true;});
+    ebusHousing.setStatus(!radialEvidence||['SCAN_UNAVAILABLE','ORIGIN_OUTSIDE_LUMEN','PROBE_STOWED','CLEARANCE_BLOCKED'].includes(radialEvidence.state)?'unavailable':'live');
+  }
   function updateProcedureTowers(){const enabled=active&&viewerValid&&mode==='procedure'&&xrPresentation==='vr'&&stage.snapshot().mode==='studio';const args={enabled,floor:room.position.y,room:room.position.toArray(),head:head.toArray(),patient:patientStation.snapshot().placement};endoscopyTower.update({...args,screen:scopeScreen,halfHeight:.344,lowerExtension:.10});ultrasoundTower.update({...args,screen:ebusScreen,halfHeight:.35,lowerExtension:.09});}
   function updateEBUSAssembly(){
     if(mode!=='procedure'||getMeshMode()!=='reference'||!viewerValid){ebusVisual.hide();return;}
@@ -2075,20 +2089,23 @@ function install(ctx){
     regionalOverlay.visible=regionalDisplay&&mode==='procedure'&&getMeshMode()==='reference';if(!regionalOverlay.visible||now-regionalLast<400)return;regionalLast=now;const values=regionalEvidence.snapshot().regions;const baseline=.0025/5;for(const marker of regionalOverlay.children){const l=lobes.find(v=>v.id===marker.userData.lobe);if(!l)continue;l.mesh.geometry.computeBoundingBox();const center=l.mesh.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(l.mesh.matrixWorld);marker.position.copy(mGrp.worldToLocal(center));const value=values[l.id]?.netM3;const scale=upgrade.regionalDisplayScale(value,baseline);marker.visible=scale!==null;if(scale!==null){marker.scale.setScalar(1+8*(scale-1));marker.material.color.setHex(scale>=1?0x6da9bd:0xc4a076);}}}
   function paintMonitorChrome(){
     monitorHousing.setStatus(monitorStatus);
-    const settings=station.snapshot();
-    const seg=SEG_MAP[scope.segId];
-    function draw(strip,left,rightText,small=false){
-      const c=strip.ctx,w=strip.canvas.width,h=strip.canvas.height;
-      c.clearRect(0,0,w,h);c.fillStyle=spatialUI.C.surface;c.fillRect(0,0,w,h);
-      spatialUI.text(c,spatialUI.label(left),18,48,w*.60,{size:small?25:30,min:22,weight:550});
-      spatialUI.text(c,spatialUI.label(rightText),w-18,48,w*.36,{size:24,min:20,align:'right',color:spatialUI.C.accent});
-      strip.texture.needsUpdate=true;
+    const settings=station.snapshot(),seg=SEG_MAP[scope.segId],live=liveVideo.snapshot(videoClock);
+    const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
+    const blocked=Boolean(scope.motionEvidence?.blocked),pending=shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING';
+    const status=blocked?'BLOCKED':pending?'CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' / '+settings.fovDegrees+'°';
+    const detail=blocked?String(scope.motionEvidence.reason||'RETRACT').replaceAll('_',' '):'Path '+Math.round(scope.depth)+' mm';
+    function draw(id,strip,kicker,main,rightText,warning=false){
+      uiPaintCache.paint(id,[kicker,main,rightText,warning],()=>{const c=strip.ctx,w=strip.canvas.width,h=strip.canvas.height;
+       c.clearRect(0,0,w,h);c.fillStyle=spatialUI.C.surface;c.fillRect(0,0,w,h);
+       c.fillStyle=warning?spatialUI.C.warn:spatialUI.C.accent;c.fillRect(0,0,5,h);
+       spatialUI.text(c,kicker,18,24,w*.62,{size:20,min:18,weight:550,color:spatialUI.C.muted});
+       spatialUI.text(c,main,18,61,w*.62,{size:34,min:25,weight:600});
+       spatialUI.text(c,rightText,w-18,53,w*.32,{size:31,min:24,align:'right',weight:600,color:warning?spatialUI.C.warn:spatialUI.C.accent});
+       strip.texture.needsUpdate=true;
+      });
     }
-    const live=liveVideo.snapshot(videoClock);const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
-    draw(topStrip,'TRACHEAL-ENTRY REFERENCE / '+(seg?.name||'Reference airway'),state+(live.sourceFps!==null?' · '+Math.round(live.sourceFps)+' SRC FPS':''));
-    draw(bottomStrip,
-      'SEG '+scope.segId+' · '+(seg?.name||'—')+' · PATH '+Math.round(scope.depth)+' MM',
-      scope.motionEvidence?.blocked?'BLOCKED / '+scope.motionEvidence.reason:shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING'?'SHAFT CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' · '+settings.fovDegrees+'°',true);
+    draw('monitor-top',topStrip,'REFERENCE ENDOSCOPY · SIMULATION',seg?.name||'Reference airway',state+(live.sourceFps!==null?' '+Math.round(live.sourceFps)+' fps':''),state!=='LIVE SIM');
+    draw('monitor-bottom',bottomStrip,'SEG '+scope.segId,detail,status,blocked||pending);
   }
   scopeScreen=monitorRoot;scopeScreen.visible=false;scene.add(scopeScreen);
   // A dedicated, world-space, interactive procedure window. Its content
@@ -2107,6 +2124,8 @@ function install(ctx){
   const guideStages=['ORIENT','NAVIGATE','CHOOSE','INSTRUMENT','REVIEW'];
   function paintGuide(){
     if(!guideCtx||!guideTex)return;
+    if(active&&!guidePlane.visible){uiPaintCache.hidden();return;}
+    delete controlTypography.guide;
     const route=global.PulmoXRProcedureGuide.route({segments:SEG_MAP,segmentId:scope.segId,position:scope.t,lengthMm:id=>(pathCurves[id]?.getLength()||0)*getMmPerSceneUnit()});
     const state=global.PulmoXRProcedureGuide.describe({
       segmentId:scope.segId,segment:SEG_MAP[scope.segId],segments:SEG_MAP,
@@ -2146,7 +2165,7 @@ function install(ctx){
     for(const a of guideHitboxes){
       const x=a.u*w,y=a.v*h,width=a.w*w,height=a.h*h;
       const hovered=hoverPanels.includes(a.id);
-      spatialUI.control(c,{x,y,w:width,h:height,title:a.label,hovered,available:!a.disabled,action:a.id,physical:true});
+      recordControl('guide',spatialUI.control(c,{x,y,w:width,h:height,title:a.label,hovered,available:!a.disabled,action:a.id,physical:true}));
     }
     spatialUI.text(c,spatialUI.label(state.provenance),42,672,w-84,{size:18,min:17,color:spatialUI.C.fine});
     // Real current instrument commands, deliberately separate from the
@@ -2158,7 +2177,7 @@ function install(ctx){
       Math.round(scope.roll*180/Math.PI)+'°',42,401);
     guideSpatialSurface.setActions(guideHitboxes);guideSpatialSurface.update(hoverPanels);
     guideTex.needsUpdate=true;
-    paintMonitorChrome();
+    if(scopeScreen.visible)paintMonitorChrome();
   }
   function captureFeed(now){
     if(mode!=='procedure')return;
@@ -2236,7 +2255,14 @@ function install(ctx){
       new THREE.MeshBasicMaterial({color:0xc0dce0,transparent:true,opacity:.76,depthTest:false}));
     marker.visible=false;marker.renderOrder=36;scene.add(marker);contactMarkers.push(marker);
   }
-  function sampleVisualGeometry(now){if(now-visualLast<500)return;visualLast=now;for(const [name,obj,height,canvas,font] of [['console',worldMenu,.48,600,21],['guide',guidePlane,.60,680,21],['rail',compactDock,.112,180,32],['monitorControls',monitorToolbar,.078,128,32]]){if(!obj.visible||(name==='monitorControls'&&!scopeScreen.visible))continue;const p=obj.getWorldPosition(new THREE.Vector3()),s=obj.getWorldScale(new THREE.Vector3()),q=obj.getWorldQuaternion(new THREE.Quaternion()),toHead=head.clone().sub(p);const d=toHead.length(),normal=new THREE.Vector3(0,0,1).applyQuaternion(q);const observation=spatialExperience.readability({heightM:height,canvasHeight:canvas,fontPx:font,scale:s.y,distanceM:d,incidence:Math.min(1,Math.abs(normal.dot(toHead.normalize())))});if(observation)visualEvidence[name]=observation;}}
+  function sampleVisualGeometry(now){if(now-visualLast<500)return;visualLast=now;const next={};
+    for(const [name,obj,height,canvas,parent] of [['console',worldMenu,.48,600,null],['guide',guidePlane,.60,680,null],['rail',compactDock,.112,180,null],['monitorControls',monitorToolbar,.078,128,scopeScreen],['ebusControls',ebusToolbar,.078,150,ebusScreen]]){
+      if(!obj.visible||parent&&!parent.visible||!controlTypography[name])continue;
+      const font=controlTypography[name].minimumFontPx,p=obj.getWorldPosition(new THREE.Vector3()),s=obj.getWorldScale(new THREE.Vector3()),q=obj.getWorldQuaternion(new THREE.Quaternion()),toHead=head.clone().sub(p);const d=toHead.length(),normal=new THREE.Vector3(0,0,1).applyQuaternion(q);
+      const observation=spatialExperience.readability({heightM:height,canvasHeight:canvas,fontPx:font,scale:s.y,distanceM:d,incidence:Math.min(1,Math.abs(normal.dot(toHead.normalize())))});
+      if(observation)next[name]={...observation,actualCanvasControlFontPx:font,labels:controlTypography[name].labels,truncatedLabels:controlTypography[name].truncated,physicalReadabilityVerified:false};
+    }visualEvidence=next;
+  }
   function updatePointerAim(now){
     if(!active||now-lastAimTime<45)return;
     lastAimTime=now;
@@ -2361,6 +2387,7 @@ function install(ctx){
   const localSessionReport=()=>({
     release:'UI13 · Integrated PulmoSIMU Research XR (UNVALIDATED)',
     spatialErgonomics:{observations:visualEvidence,contextActions,composition:compositionEvidence,physicalReadabilityVerified:false},
+    presentationOptimization:endedXRGeometry?.presentationOptimization||uiPaintCache.snapshot(),
     session:health.snapshot(),
     interactionAttempts:{...attempts},
     quantitativeProcedure:procedureMetrics.snapshot(),
@@ -2645,7 +2672,7 @@ function install(ctx){
     orientationLocked=false;orientationAnchor=null;ctAxis='axial';
     if(ctSpatial){ctSpatial.dispose();ctSpatial=null;}
     menuPage=patientData.hostedRodControls?'rod':'primary';actionHitbox=panelLayouts[menuPage];
-    readingMode=false;monitorFocus=false;visualEvidence={};visualLast=-Infinity;contextActions=0;compositionEvidence=null;compositionCount=0;
+    readingMode=false;monitorFocus=false;visualEvidence={};visualLast=-Infinity;contextActions=0;compositionEvidence=null;compositionCount=0;uiPaintCache.reset();controlTypography={};
     stage.setMode('studio');stage.root.getObjectByName('xr-architectural-datums').visible=false;laboratory.root.visible=!campusActive;chamber.visible=false;floor.material.opacity=0;
     physicsSnapshot=null;physicsError=null;
     global.PulmoXRReferencePhysics?.reset?.();
@@ -2851,6 +2878,7 @@ function install(ctx){
       scaleMode,scaleClamps,workspaceClamps,
       finalGrabStatus:grabFeedback,
       stagePresentation:stage.snapshot(),architecture:laboratory.snapshot(),
+      presentationOptimization:uiPaintCache.snapshot(),
       xrFoveation:qualityStatus,
       sessionType:xrPresentation==='ar'?'immersive-ar':'immersive-vr',
       procedureGuide:{visible:guideVisible,step:guideStep,actions:guideActions},
@@ -2934,7 +2962,7 @@ function install(ctx){
     spatialMenuVisible:Boolean(worldMenu.visible),
     proceduralEquipment:{endoscopy:endoscopyTower.snapshot(),ultrasound:ultrasoundTower.snapshot(),independentEBUSDisplay:true,primaryImagePreserved:true,hardwareControl:false},
     interactionRecovery:{controller:inputRecovery.map(x=>x.snapshot()),floor:trackedFloor?'RUNTIME_LOCAL_FLOOR':'ESTIMATED_FLOOR',physicalAcceptance:false},
-    spatialInterface:{main:mainSpatialSurface.snapshot(),guide:guideSpatialSurface.snapshot(),rail:railSurface.snapshot(),monitor:{depthM:monitorHousing.depthM,videoUnchanged:monitorHousing.videoUnchanged,ventCount:monitorHousing.ventCount,beveledChassis:monitorHousing.beveledChassis},laboratory:laboratory.snapshot(),monitorControls:monitorControlSurface.snapshot(),readingMode,monitorFocus,visualEvidence,composition:compositionEvidence},
+    spatialInterface:{main:mainSpatialSurface.snapshot(),guide:guideSpatialSurface.snapshot(),rail:railSurface.snapshot(),monitor:{depthM:monitorHousing.depthM,videoUnchanged:monitorHousing.videoUnchanged,ventCount:monitorHousing.ventCount,beveledChassis:monitorHousing.beveledChassis},laboratory:laboratory.snapshot(),monitorControls:monitorControlSurface.snapshot(),readingMode,monitorFocus,visualEvidence,composition:compositionEvidence,presentationOptimization:uiPaintCache.snapshot()},
     patientStation:{...patientStation.snapshot(),operatorZone:patientZone},
     spatialCalibration:spatialFinal||{...spatialCal.snapshot(),benchAligned,occlusion:planeMask.snapshot()},
     roomShellVisible:Boolean(room.visible),referenceCampus:{active:campusActive,station:campusActive?campus.G.zone(campusLocal()):null,transfers:campusTransfers,privateCaseTransferred:false,singleRenderer:true},

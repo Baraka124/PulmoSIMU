@@ -1,10 +1,18 @@
 /* UI01: world-space canvas typography and chrome; rendering only, no input state. */
 (function(root){'use strict';
-const C=Object.freeze({surface:'#171b1e',ink:'#edf0f2',muted:'#b1bac0',fine:'#85939c',edge:'#394148',accent:'#c1d6e0',hover:'#303f48',selected:'#26333c',warn:'#e5ba9b'});
+const C=Object.freeze({surface:'#17212a',ink:'#eaf1f6',muted:'#b9c9d5',fine:'#a2b3c1',edge:'#3b4b58',accent:'#b1d1e5',hover:'#324b5c',selected:'#263d4c',warn:'#e7ba91'});
 function rounded(c,x,y,w,h,r=12){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 function frame(c,w,h){c.clearRect(0,0,w,h);rounded(c,2,2,w-4,h-4,17);c.fillStyle=C.surface;c.fill();c.strokeStyle=C.edge;c.lineWidth=2;c.stroke();}
 function line(c,x,y,w){c.fillStyle=C.edge;c.fillRect(x,y,w,1.5);}
-function text(c,value,x,y,maxWidth,{size=28,min=21,weight=450,color=C.ink,align='left'}={}){let s=String(value??''),n=size;c.textAlign=align;c.textBaseline='alphabetic';c.fillStyle=color;const set=()=>c.font=weight+' '+n+'px system-ui, sans-serif';set();while(c.measureText(s).width>maxWidth&&n>min){n--;set();}if(c.measureText(s).width>maxWidth){while(s.length&&c.measureText(s+'…').width>maxWidth)s=s.slice(0,-1);s+='…';}c.fillText(s,x,y);c.textAlign='left';return s;}
+function fitText(c,value,x,y,maxWidth,{size=28,min=23,weight=450,color=C.ink,align='left'}={}){let s=String(value??''),n=size,trimmed=false;c.textAlign=align;c.textBaseline='alphabetic';c.fillStyle=color;const set=()=>c.font=weight+' '+n+'px system-ui, sans-serif';set();while(c.measureText(s).width>maxWidth&&n>min){n--;set();}if(c.measureText(s).width>maxWidth){trimmed=true;while(s.length&&c.measureText(s+'…').width>maxWidth)s=s.slice(0,-1);s=c.measureText('…').width<=maxWidth?s+'…':'';}c.fillText(s,x,y);c.textAlign='left';return {text:s,fontPx:n,truncated:trimmed};}
+function text(c,value,x,y,maxWidth,options){return fitText(c,value,x,y,maxWidth,options).text;}
+// Immutable semantic signatures, not pixel readbacks. An unsuccessful draw
+// is never cached. Only aggregate counts leave the presentation layer.
+function createPaintCache(){
+ const keys=new Map();let draws=0,skips=0,hidden=0;
+ function paint(id,state,draw){const key=JSON.stringify(state);if(keys.get(id)===key){skips++;return false;}draw();keys.set(id,key);draws++;return true;}
+ return Object.freeze({paint,hidden(){hidden++;},reset(){keys.clear();draws=skips=hidden=0;},snapshot(){return {texturePaints:draws,unchangedPaintsSkipped:skips,hiddenPaintsSkipped:hidden,cachedSurfaces:keys.size,measurement:'CPU_SIDE_UI_PAINT_COUNTS',gpuTimingVerified:false,headsetAcceptance:false};}});
+}
 const preserve=new Set(['VR','MR','CT','MPR','R3','XR','MM','FOV','QA','L','R','H','Y','X','ID','FPS','PBR']);
 function label(s){return String(s).split(/(\s+|[\/·-])/).map(v=>preserve.has(v)?v==='MM'?'mm':v:/^[A-Z]+$/.test(v)?v.toLowerCase():v).join('').replace(/^./,a=>a.toUpperCase());}
 const icons={
@@ -27,16 +35,17 @@ const icons={
 function iconKind(action,title=''){if(action==='dock-mode')return /anatomy/i.test(title)?'anatomy':'scope';if(/exit/.test(action))return 'exit';if(/collapse|guide-hide/.test(action))return 'minimize';if(/reading/.test(action))return 'reading';if(/recenter|reset|focus|^view$/.test(action))return 'focus';if(/guide|branch/.test(action))return 'guide';if(/channel/.test(action))return 'channel';if(/anatomy|inspect/.test(action))return 'anatomy';if(/procedure|scope|device/.test(action))return 'scope';if(/back/.test(action))return 'back';if(/section|ct-/.test(action))return 'section';if(/workspace|position|panel-/.test(action))return 'position';if(/radial|imaging|optics/.test(action))return 'image';if(/tool|instrument/.test(action))return 'tool';if(/station|settings/.test(action))return 'settings';if(/dock-open|more|precision/.test(action))return 'controls';return null;}
 function symbol(c,kind,x,y,size,color){if(!icons[kind]||typeof Path2D==='undefined')return false;c.save();c.translate(x,y);c.scale(size/24,size/24);c.strokeStyle=color;c.lineWidth=1.65;c.lineCap='round';c.lineJoin='round';c.stroke(new Path2D(icons[kind]));c.restore();return true;}
 function control(c,{x,y,w,h,title,hovered=false,selected=false,available=true,action='',physical=false}){const color=available?C.ink:C.fine;
- if(physical){c.fillStyle=available?'#242c31':'#1d2226';c.fillRect(x,y,w,h);}
+ if(physical){c.fillStyle=available?'#263642':'#202b34';c.fillRect(x,y,w,h);c.fillStyle=available?'#415360':'#34414b';c.fillRect(x,y+h-1,w,1);}
  if(hovered&&available||selected){rounded(c,x+2,y+3,w-4,h-6,8);c.fillStyle=hovered?C.hover:C.selected;c.fill();}
  if(hovered&&available){c.fillStyle=C.accent;c.fillRect(x+3,y+11,3,h-22);}
  const navigation=/^(back|more|.*-open|view|precision|guide|tool)$/.test(action);
  const glyph=navigation?'›':action==='exit'?'↗':selected?'•':'';
  const kind=iconKind(action,title),s=Math.min(29,h*.49),showIcon=Boolean(kind&&w>=190&&h>=47);const left=showIcon&&symbol(c,kind,x+15,y+(h-s)/2,s,available?C.accent:C.fine)?s+26:16;
- text(c,label(title),x+left,y+h*.62,w-left-(glyph?39:14),{size:h>100?44:h<45?24:h<55?25:29,min:h>100?32:21,weight:hovered||selected?600:500,color});
+ const fitted=fitText(c,label(title),x+left,y+h*.62,w-left-(glyph?39:14),{size:h>100?44:h<45?25:h<55?27:32,min:h>100?32:23,weight:hovered||selected?600:500,color});
  if(glyph)text(c,glyph,x+w-15,y+h*.63,32,{size:30,min:25,weight:500,color:available?C.accent:C.fine,align:'right'});
  // Visual bounds and hit target are exactly the same normalized rectangle.
+ return fitted;
 }
 function header(c,w,kicker,title){text(c,kicker,42,45,w*.60,{size:23,weight:560,color:C.muted});text(c,title,42,111,w-84,{size:49,min:38,weight:520});}
-root.PulmoXRSpatialUI=Object.freeze({C,frame,line,text,label,control,header,iconKind,symbol});
+root.PulmoXRSpatialUI=Object.freeze({C,frame,line,text,fitText,label,control,header,iconKind,symbol,createPaintCache});
 })(typeof window!=='undefined'?window:globalThis);

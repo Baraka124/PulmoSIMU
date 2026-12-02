@@ -29,7 +29,7 @@ test('XR12 controller release never teleports source anatomy; explicit recenter 
    'A trigger tap may not teleport the model on release');
  assert.ok(release.includes('POSITION PRESERVED'));
  assert.ok(xr.includes("if(action==='reset')frameGroup()"));
- assert.ok(xr.includes("if(side==='left'&&edge(5))toggleSpatialPanel(i)"));
+ assert.ok(xr.includes("if(!selecting&&side==='left'&&command5)toggleSpatialPanel(i)"));
 });
 test('XR12 provides visual, tactile and local-only interaction feedback',()=>{
  for(const token of ['global.PulmoXRSpatialTarget.choose({panel,anatomy:organ,mode})',
