@@ -47,7 +47,7 @@ function install(ctx){
   const replay=global.PulmoXRInstrumentReplay.create({
     assess:global.PulmoXRInstrumentBench.assess
   });
-  const measuredReplay=global.PulmoMeasuredReplay.create();let measuredLoadEpoch=0,measuredReturnPage='research';
+  const measuredReplay=global.PulmoMeasuredReplay.create(),computedReview=global.PulmoComputedPhysiologyReview.create();let measuredLoadEpoch=0,measuredReturnPage='research',computedEpoch=0;
   const displayPath=global.PulmoXRDisplayPath.create({
     bindingConstructor:global.XRWebGLBinding||null
   });
@@ -1287,6 +1287,11 @@ function install(ctx){
     if(action==='suite-open'){menuPage='suite-science';actionHitbox=panelLayouts[menuPage];hoverPanels.fill(null);grabFeedback='IN-ROOM SCIENTIFIC CONSOLE / PROCEDURE RETAINED';paint();return;}
     if(action==='suite-back'){menuPage='station';actionHitbox=panelLayouts.station;hoverPanels.fill(null);paint();return;}
     if(action==='measured-open'){measuredReplay.pause(performance.now());measuredReturnPage=['suite-science','campus-physiology-science','research'].includes(menuPage)?menuPage:'research';menuPage='measured';actionHitbox=panelLayouts.measured;hoverPanels.fill(null);grabFeedback='LOCAL MEASURED RESPIRATION / NO GEOMETRY COUPLING';paint();return;}
+    if(action==='computed-open'){measuredReplay.pause(performance.now());menuPage='computed-physiology';actionHitbox=panelLayouts[menuPage];hoverPanels.fill(null);paint();return;}
+    if(action==='computed-back'){menuPage='suite-science';actionHitbox=panelLayouts[menuPage];hoverPanels.fill(null);paint();return;}
+    if(action==='computed-channel'){computedReview.stepChannel();paint();return;}
+    if(action==='computed-prev'||action==='computed-next'){computedReview.stepTime(action==='computed-next'?1:-1);paint();return;}
+    if(action==='computed-clear'){computedEpoch++;computedReview.clear();paint();return;}
     if(action==='measured-back'){measuredReplay.pause(performance.now());menuPage=measuredReturnPage;actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='measured-play'){if(measuredReplay.snapshot().playing)measuredReplay.pause(performance.now());else measuredReplay.play(performance.now());paint();return;}
     if(action==='measured-prev'||action==='measured-next'){measuredReplay.step(action==='measured-next'?1:-1);paint();return;}
@@ -1755,7 +1760,8 @@ function install(ctx){
       {id:'channel-open',label:'WORKING CHANNEL',u:.05,v:.87,w:.43,h:.095},
       {id:'back-expert',label:'BACK',u:.52,v:.87,w:.43,h:.095}
     ],
-    'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'station-layout',label:'DISPLAY LAYOUT',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12}],
+    'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'station-layout',label:'DISPLAY LAYOUT',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'computed-open',label:'COMPUTED FIELDS',u:.05,v:.84,w:.90,h:.12}],
+    'computed-physiology':[{id:'computed-channel',label:'NEXT CHANNEL',u:.05,v:.54,w:.43,h:.12},{id:'computed-clear',label:'CLEAR RESULT',u:.52,v:.54,w:.43,h:.12},{id:'computed-prev',label:'PREVIOUS SAMPLE',u:.05,v:.69,w:.43,h:.12},{id:'computed-next',label:'NEXT SAMPLE',u:.52,v:.69,w:.43,h:.12},{id:'computed-back',label:'SCIENCE CONSOLE',u:.05,v:.84,w:.90,h:.12}],
     'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
     patient:[{id:'patient-toggle',label:'PATIENT STATION',u:.05,v:.54,w:.43,h:.12},{id:'patient-view',label:'PATIENT VIEW',u:.52,v:.54,w:.43,h:.12},{id:'device-visible',label:'VIRTUAL SCOPE',u:.05,v:.69,w:.43,h:.12},{id:'hand-procedure',label:'HAND PROCEDURE',u:.52,v:.69,w:.43,h:.12},{id:'patient-back',label:'BACK TO STATION',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     channel:[
@@ -1824,7 +1830,7 @@ function install(ctx){
     const clearance=mode==='procedure'?clearanceState():null;
     spatialUI.frame(c,w,h);
     const pageTitle=rod?'Instrument mechanics research':menuPage==='session-review'?'Reference motion review':menuPage==='haptic-lab'?'Instrument contact laboratory':menuPage==='spatial-cal'?'Spatial bench calibration':menuPage==='patient'?'Reference patient station':menuPage==='ebus'?'EBUS instrument research':menuPage==='research'?'Source research evidence':menuPage==='mr'?'Mixed reality placement':
-      menuPage==='suite-science'?'Integrated scientific console':menuPage==='measured'?'Measured respiratory physiology':menuPage==='trace'?'Physical instrument trace':
+      menuPage==='suite-science'?'Integrated scientific console':menuPage==='computed-physiology'?'Computed network fields':menuPage==='measured'?'Measured respiratory physiology':menuPage==='trace'?'Physical instrument trace':
       menuPage==='station'?'Bronchoscopy workstation':menuPage==='scope-setup'?'Reference scope and optics':
       menuPage==='channel'?'Working channel':
       menuPage==='imaging'?'Imaging laboratory':
@@ -1921,6 +1927,12 @@ function install(ctx){
       spatialUI.text(c,m.loaded?'Measured recording · '+m.total+' samples ready for replay':'Measured recording · import CSV in desktop Session tools',42,246,w-84,{size:22,min:16});
       spatialUI.text(c,'SEPARATE MEASURED AND COMPUTED VALUES · NO COUPLING',42,298,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();
     }
+    if(menuPage==='computed-physiology'){
+      const s=computedReview.snapshot();c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);
+      spatialUI.text(c,s.loaded?(s.quantity==='pressure_Pa'?'NODE PRESSURE · ':'BRANCH FLOW · ')+s.id+' · '+s.value.toPrecision(5)+' '+s.unit:'IMPORT COMPUTED REVIEW JSON IN SESSION TOOLS',42,164,w-84,{size:25,min:18});
+      if(s.loaded){spatialUI.text(c,'Solved t = '+s.timeS.toFixed(3)+' s · '+(s.timeIndex+1)+'/'+s.retained+' retained / '+s.solved+' solved',42,194,w-84,{size:22,min:16});const d=computedReview.series(),lo=s.range[0],hi=s.range[1],span=Math.max(hi-lo,1e-20),x=i=>42+(w-84)*d.times[i]/d.times.at(-1),y=i=>281-62*(d.values[i]-lo)/span;c.fillStyle='#83b9df';for(let i=0;i<d.times.length;i++){c.fillRect(x(i)-1,y(i)-1,3,3);}c.strokeStyle='#e7ba91';c.beginPath();c.moveTo(x(s.timeIndex),214);c.lineTo(x(s.timeIndex),284);c.stroke();}
+      spatialUI.text(c,'COMPUTED SAMPLES ONLY · LOCAL FILE · NO REGISTERED OVERLAY',42,304,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();
+    }
     if(menuPage==='measured'){
       const m=measuredReplay.snapshot(),f=v=>Number.isFinite(v)?v.toFixed(3):'—';
       c.save();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);
@@ -1941,6 +1953,7 @@ function install(ctx){
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
         (!a.id.startsWith('measured-')||a.id==='measured-open'||a.id==='measured-back'||measuredReplay.snapshot().loaded) &&
+        (!a.id.startsWith('computed-')||a.id==='computed-open'||a.id==='computed-back'||computedReview.snapshot().loaded) &&
         (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference'||Boolean(patientData.fieldOverlay)) && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
       a.disabled=!available;
       const settings=station.snapshot();
@@ -2611,7 +2624,9 @@ function install(ctx){
   measuredSetup.querySelector('input').addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const epoch=++measuredLoadEpoch;measuredReplay.clear();try{if(rBro.xr.isPresenting||file.size>global.PulmoMeasuredPhysiology.maxBytes)throw Error('Import CSV outside XR, up to 16 MB');const bytes=await file.arrayBuffer(),sha=await global.PulmoMeasuredPhysiology.digest(bytes),record=global.PulmoMeasuredPhysiology.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(epoch!==measuredLoadEpoch||rBro.xr.isPresenting)return;measuredReplay.load(record,sha);measuredStatus.textContent='Loaded · '+record.sampleCount+' samples · '+record.durationS.toFixed(2)+' s';paint();}catch(err){if(epoch===measuredLoadEpoch)measuredStatus.textContent='Rejected: '+err.message;}});
   measuredSetup.querySelector('button').onclick=()=>{measuredLoadEpoch++;measuredReplay.clear();measuredStatus.textContent='No recording loaded.';paint();};
   addEventListener('pagehide',()=>{measuredLoadEpoch++;measuredReplay.clear();});
-  const dockTools=document.createElement('details');dockTools.className='ps-dock-tools';const toolSummary=document.createElement('summary');toolSummary.textContent='Session tools';const toolsPanel=document.createElement('div');toolsPanel.className='ps-tools-panel';toolsPanel.append(traceButton,instrumentSetup,researchSetup,measuredSetup,motionSetup,reportButton);dockTools.append(toolSummary,toolsPanel);
+  const computedSetup=document.createElement('details');computedSetup.id='pulmo-xr-computed-physiology';computedSetup.innerHTML='<summary>Computed network fields</summary><p>Import a local computed-review JSON exported by the Python workflow before entering XR. Science / Layout → Computed fields. No registration or procedure coupling.</p><input type="file" accept=".json,application/json" aria-label="Computed physiology review"><button type="button">Clear result</button><p role="status">No result loaded.</p>';
+  const computedStatus=computedSetup.querySelector('[role="status"]');computedSetup.querySelector('input').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const epoch=++computedEpoch;computedReview.clear();try{if(rBro.xr.isPresenting||file.size>2000000)throw Error('Import local JSON outside XR, up to 2 MB');const d=JSON.parse(await file.text());if(epoch!==computedEpoch||rBro.xr.isPresenting)return;const s=computedReview.load(d);computedStatus.textContent='Loaded · '+s.channels+' channels · '+s.retained+' retained samples';paint();}catch(err){if(epoch===computedEpoch)computedStatus.textContent='Rejected: '+err.message;}};computedSetup.querySelector('button').onclick=()=>{computedEpoch++;computedReview.clear();computedStatus.textContent='No result loaded.';paint();};addEventListener('pagehide',()=>{computedEpoch++;computedReview.clear();});
+  const dockTools=document.createElement('details');dockTools.className='ps-dock-tools';const toolSummary=document.createElement('summary');toolSummary.textContent='Session tools';const toolsPanel=document.createElement('div');toolsPanel.className='ps-tools-panel';toolsPanel.append(traceButton,instrumentSetup,researchSetup,measuredSetup,computedSetup,motionSetup,reportButton);dockTools.append(toolSummary,toolsPanel);
   dockControls.append(dockLabel,arButton,button,dockTools);launchDock.append(runtimeStatus,dockControls);document.body.appendChild(launchDock);
   const syncDock=()=>{launchDock.hidden=rBro.xr.isPresenting||document.getElementById('splash')?.style.display!=='none';};
   if(splash&&typeof MutationObserver!=='undefined')new MutationObserver(syncDock).observe(splash,{attributes:true,attributeFilter:['style']});syncDock();
