@@ -2,6 +2,7 @@
 
 No personal data, clinical calibration, CT segmentation or hosted job submission.
 """
+import argparse
 import json
 import subprocess
 import sys
@@ -16,10 +17,35 @@ from anatomical_flow_workflow import run as steady
 from transient_flow_workflow import run as transient
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="pulmo-bridge-") as tmp:
-        root = Path(tmp)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--csv", type=Path, help="Original processed CPAP-format CSV; local only")
+    parser.add_argument("--output", type=Path, help="New directory for original-recording benchmark evidence")
+    args = parser.parse_args()
+    if bool(args.csv) != bool(args.output):
+        parser.error("--csv and --output must be used together")
+    if args.csv:
+        source = args.csv.resolve(strict=True)
+        if not source.is_file() or source.stat().st_size>16000000:
+            parser.error("Expected a bounded CSV file")
+        out = args.output.resolve()
+        if out.exists() or out==source or out in source.parents:
+            parser.error("Output must be a separate new directory")
+        # No writes to the original recording. Publish only successful local run.
+        out.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".pulmo-bridge-",dir=out.parent) as tmp:
+            root=Path(tmp)/"benchmark";root.mkdir()
+            execute(root,source)
+            if out.exists():raise ValueError("Output appeared during benchmark")
+            root.rename(out)
+    else:
+        with tempfile.TemporaryDirectory(prefix="pulmo-bridge-") as tmp:
+            execute(Path(tmp),None)
+
+def execute(root,source):
+        tmp=str(root)
         js = ROOT / "tests/hosted/physiology-solver-bridge.cjs"
-        subprocess.run(["node", str(js), "prepare", tmp], check=True)
+        extra=[str(source)] if source else []
+        subprocess.run(["node", str(js), "prepare", tmp,*extra], check=True)
         b = json.loads((root / "boundary.json").read_text())
         config = json.loads((root / "draft.json").read_text())
         pkg = root / "branches"
@@ -64,7 +90,17 @@ def main():
         assert q["max_nodal_residual_m3_s"]<1e-12
         assert q["max_step_energy_residual_J"]<1e-10
         print("PASS actual steady and transient workflow; manifest assets, conservation and incomplete draft rejection",json.dumps(q),flush=True)
-        subprocess.run(["node",str(js),"review",tmp],check=True)
+        subprocess.run(["node",str(js),"review",tmp,*extra],check=True)
+        (root/"benchmark-classification.json").write_text(json.dumps({
+            "classification":"ASSUMED_CIRCULAR_BRANCH_BENCHMARK_NOT_RECONSTRUCTED_ANATOMY",
+            "source":"OPERATOR_SUPPLIED_RECORDING_UNVERIFIED" if source else "MANUFACTURED",
+            "assumed_radius_mm":2.0,"assumed_length_mm":10.0,
+            "viscosity_Pa_s":1.8e-5,"density_kg_m3":1.2,
+            "reference_pressure_Pa":0.0,"injection_node":0,"edge_id":0,
+            "compliance_included":False,"pressure_measurement_used":False,
+            "independent_validation":False,"clinical_validated":False,
+            "model_limitations":"Rigid linear resistance, imposed flow, no compliance or reconstructed anatomy; no patient association."
+        },indent=2))
 
 if __name__=="__main__":
     main()

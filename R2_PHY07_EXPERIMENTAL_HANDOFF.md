@@ -9,3 +9,13 @@ Manufactured CSV in the processed CPAP schema is parsed by the actual JS importe
 3. Export measured flow boundary and incomplete draft; specify justified resistance/geometry, pressure references, compliance and initial conditions where required; review flow sign, alignment and provenance. Do not equate Venturi throat gauge pressure with alveolar pressure. Attestation requires an operator's actual review.
 4. Execute the existing transient solver, retain its manifest and full NPZ, and inspect numerical residuals. Export the bounded display trace for local comparison. Report dependent input reproduction separately from holdout validation.
 5. For physical comparison use independently calibrated observations and explicit clock alignment, not an assumed identity mapping. A real case and the original CSV are required for experimental acceptance. Physical Quest testing remains separate.
+
+## PHY08 — Local original-recording benchmark
+
+The existing worker CI now runs the cross-language fixture (the standalone initial workflow failed before allocating jobs). For an original processed CSV on a local clone, install requirements-registration.txt in a Python environment, ensure Node is present, and run:
+
+```bash
+python tests/hosted/physiology_solver_bridge.py --csv /path/to/recording.csv --output /path/to/new-benchmark
+````
+
+This selects the second threshold candidate, prepares a conservative flow input, executes the exact steady and transient workflow on an explicitly assumed circular branch, and keeps the local source summary, input boundary, original unattested draft, actual solved package and comparison summary. It never writes to the source file or uploads data. No measured pressure is imposed; no compliance, actual reconstruction, subject association, calibration or independent model validation. Source SHA-256 is checked again after the solve. Output is published only on successful completion. The generated benchmark artifacts must not be interpreted as anatomical or clinical data: the source hashes in the manufactured geometry are placeholders. For real research use a separately reviewed anatomical network and the hosted case workflow instead.
