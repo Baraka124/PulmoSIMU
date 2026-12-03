@@ -30,5 +30,5 @@ test('actual original advance and branch clearance evaluate the declared diamete
  assert.equal(scope.segId,1);assert.equal(scope.t,0);assert.equal(scope.history.length,1);assert.equal(scope.atBranch,false);
 });
 test('XR20 retains reachable interaction and explicit fallback routes',()=>{
- for(const s of ["function frameGroup(distance=.76,width=.52)","confirmOrManualMR()","scope-forward","scope-back","nativeLayersOptIn=false","instrument.inputAxis","floorGranted","if(pressed&&!handPinched[i]&&handNeutral[i])","updateHandVisual(i,source,frame,space)","ctx.getMRHiddenObjects?.()"])assert.ok(xr.includes(s),s);
+ for(const s of ["function frameGroup(distance=.76,width=.52)","confirmOrManualMR()","scope-forward","scope-back","nativeLayersOptIn=false","instrument.inputAxis","floorGranted","if(!directHandCapture[i]&&pressed&&!handPinched[i]&&handNeutral[i])","updateHandVisual(i,source,frame,space)","ctx.getMRHiddenObjects?.()"])assert.ok(xr.includes(s),s);
 });

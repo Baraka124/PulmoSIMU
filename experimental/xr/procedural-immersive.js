@@ -915,7 +915,7 @@ function install(ctx){
         const near=(!occupied&&xrPresentation==='vr'&&placed&&!panelEdit)?directPanelContact(pA):null;
         const touch=handTouch[i].step({contact:near,valid:!occupied&&state.ready,eligible:extended&&!pressed});
         directHandCapture[i]=Boolean(near||touch.capture);directHandHover[i]=touch.hover??null;
-        if(touch.capture){handMenuBlocked[source.handedness]=true;scope.velocity=0;scopeSteering=null;if(touch.action&&now-directPressAt>=200){directPressAt=now;attempts.menuActions++;activate(touch.action);}}
+        if(directHandCapture[i]){handMenuBlocked[source.handedness]=true;scope.velocity=0;scopeSteering=null;if(touch.action&&now-directPressAt>=200){directPressAt=now;attempts.menuActions++;activate(touch.action);}}
         if(!directHandCapture[i]&&pressed&&!handPinched[i]&&handNeutral[i]){
           const hit=handRayFresh[i]&&!occupied?panelIntersection(rayFrom(i)):null;
           if(hit){handMenuBlocked[source.handedness]=true;scope.velocity=0;if(hit.action){attempts.menuActions++;activate(hit.action);}else{grabFeedback='PANEL SURFACE / NO CONTROL SELECTED';paint();}}
