@@ -41,6 +41,8 @@ function procedureSlots({layout="stacked",focus=false,reading=false}={}){
  const ebus={depth:1.55,right:2.12,y:.20,scale:.75};
  return {monitor,guide,console,rail,ebus};
 }
+// Single-console clinical presentation. Hidden legacy lanes retain safe coordinates.
+function clinicalSlots({focus=false,reading=false}={}){const slots=procedureSlots({focus,reading});slots.console={depth:.58,right:-.52,y:-.18,scale:reading?.896:.8};slots.monitor={depth:1.55,right:.91,y:.22,scale:focus?.98:.89};slots.ebus={depth:1.55,right:2.08,y:.19,scale:.75};return slots;}
 // The original anatomical layout is not a procedure layout. A gamepad
 // exposing xr-standard trigger[0] has one authoritative rising-edge path.
 function selectionSource(gamepad){return gamepad?.buttons?.[0]?'GAMEPAD_EDGE':'WEBXR_EVENT';}
@@ -132,6 +134,6 @@ function videoCadenceGovernor(){
  },snapshot(){return {cadenceAdjustments:adjustments,meanVideoCpuMs:lastMeanMs,measurement:"CPU_SUBMISSION_TIME_ONLY_NO_GPU_TIMING",automaticResolutionChanges:0};}});
 }
 root.PulmoXRBronchoscopyStation=Object.freeze({
- create:make,procedureSlots,selectionSource,uiFocusGate,triggerGate,videoCadenceGovernor,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
+ create:make,procedureSlots,clinicalSlots,selectionSource,uiFocusGate,triggerGate,videoCadenceGovernor,LAYOUTS,VIDEO,OPTICS,tipStep,rollStep,velocity,rateLimit,videoCostGovernor,inputAxis:stick
 });
 })(typeof window!=='undefined'?window:globalThis);
