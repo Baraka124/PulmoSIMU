@@ -32,7 +32,14 @@ function run(source){
  check(groups.length===6,'condition stratification');check(groups[0].medianElapsedMs===100,'median');check(groups[1].condition[1]==='seated','reach condition separated');check(groups.find(g=>g.protocol==='bronchoscopy'&&g.completed===1).medianSelfReportedEffort===6,'effort summary');check(groups.find(g=>g.protocol==='bronchoscopy'&&g.incomplete===1).medianElapsedMs===null,'incomplete not in timing median');
  check(source.includes('observeProcedureTrial(time)')&&source.includes('comparativeInteractionResearch:researchSummary()'),'runtime/report wiring present');
  check(source.includes('queuedProcedureAction=null;drainingProcedureAction=true')&&source.includes("if(procedureTrial.running()&&!trialInputValid())"),'frame-coherent and modality guards present');
- check(source.includes("monitorStatus!=='live'")&&source.includes("scope.segId!==0"),'reference video and entry guards present');
+ check(source.includes("!referenceVideoReady()")&&source.includes("scope.segId!==0"),'reference video and entry guards present');
+ const video=new Function(extract('function trialVideoReady(','function referenceVideoReady(')+';return trialVideoReady')();
+ check(video('live',true),'fresh source video');check(!video('live',false),'stale source video');check(!video('unavailable',true),'unavailable source video');check(!video('live',null),'unknown source freshness');
+ const quality=new Function(extract('function createXRQualityEvidence()','const xrQualityEvidence=createXRQualityEvidence()')+';return createXRQualityEvidence')()();
+ quality.observe({console:{estimatedGlyphArcmin:18,state:'ENLARGE_OR_MOVE_CLOSER',truncatedLabels:1}});quality.observe({console:{estimatedGlyphArcmin:26,state:'TARGET_GEOMETRY_MET',truncatedLabels:0},rail:{estimatedGlyphArcmin:NaN}});
+ const qr=quality.snapshot();check(qr.observationTicks===2,'quality cadence');check(qr.panels.console.samples===2&&qr.panels.console.belowTarget===1&&qr.panels.console.minGlyphArcmin===18&&qr.panels.console.truncatedObservations===1,'quality aggregation');check(!qr.panels.rail,'invalid geometry excluded');check(!qr.physicalReadabilityVerified&&!qr.physicalOcclusionVerified,'physical evidence limitations');quality.reset();check(!quality.snapshot().observationTicks,'quality reset');
+ const end=source.slice(source.indexOf("rBro.xr.addEventListener('sessionend'"));check(end.indexOf("finishAlignment('session-ended')")<end.indexOf('mGrp.visible=originalModelVisibility')&&end.includes("stopProcedureTrial('session-ended')"),'task cleanup precedes desktop restoration');
+ check(source.includes("if(edit?.source==='controller')return true;")&&source.includes("if(object===worldMenu&&!handPanelClear(object,p))return;"),'exclusive panel ownership and overlap guard');
  t.reset();sel.reset();al.reset();check(!t.snapshot().results.length&&!sel.snapshot().results.length&&!al.snapshot().results.length,'session resets');return count;
 }
 const fs=require('node:fs');const path=require('node:path');const source=fs.readFileSync(path.join(__dirname,'..','experimental','xr','procedural-immersive.js'),'utf8');console.log('PASS HMI09–10: '+run(source)+' checks');
