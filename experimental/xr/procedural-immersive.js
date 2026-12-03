@@ -173,6 +173,8 @@ function install(ctx){
     for(const s of session?.inputSources||[]){if(!s.hand&&s.gripSpace){const p=frame?.getPose(s.gripSpace,space)?.transform?.position;if(p)controllers[s.handedness]=[p.x,p.y,p.z];}}
     embodiment.update({head:head.toArray(),right:right.toArray(),forward:forward.toArray(),floor:room.position.y,showBody:bodyEnabled&&xrPresentation==='vr',showHands:xrPresentation==='vr',samples:handSamples,controllers});
   }
+  function instrumentGripRegion(side,point,rightHeld){if(!Array.isArray(point)||point.length!==3||!point.every(Number.isFinite))return false;return side==='right'?Math.hypot(point[0],point[2])<.065&&point[1]>-.11&&point[1]<.10:side==='left'&&rightHeld&&Math.hypot(point[0],point[1]+.20,point[2])<.055;}
+  function nearInstrumentIntent(side,state){if(!handProcedure||mode!=='procedure'||xrPresentation!=='vr'||!videoScope.group.visible||!state.ready||!patientMotionAllowed())return false;const point=side==='right'&&handSteeringMode==='lever'?state.palm:state.center;if(!point)return false;videoScope.group.updateWorldMatrix(true,false);return instrumentGripRegion(side,videoScope.group.worldToLocal(new THREE.Vector3(...point)).toArray(),handHeld);}
   function parkVirtualScope(){if(parkedHandle)return;const a=procedureAnchor?.head||head,f=procedureAnchor?.forward||forward,r=procedureAnchor?.right||right;parkedHandle=patientReturn?patientStation.mouthWorld().lerp(a,.46).addScaledVector(r,.12).add(new THREE.Vector3(0,-.09,0)):a.clone().addScaledVector(f,.45).addScaledVector(r,.20).add(new THREE.Vector3(0,-.38,0));videoScope.group.position.copy(parkedHandle);videoScope.group.quaternion.identity();videoScope.group.updateWorldMatrix(true,false);}
   function updateBareHandScope(dt){
     const r=handSamples.right,l=handSamples.left;
@@ -190,7 +192,7 @@ function install(ctx){
     const gripPoint=handSteeringMode==='lever'?rp:ri?.center;
     videoScope.group.updateWorldMatrix(true,false);
     const localGrip=gripPoint?videoScope.group.worldToLocal(new THREE.Vector3(...gripPoint)):null;
-    const near=Boolean(localGrip&&Math.hypot(localGrip.x,localGrip.z)<.065&&localGrip.y>-.11&&localGrip.y<.10);
+    const near=Boolean(localGrip&&instrumentGripRegion('right',localGrip.toArray(),handHeld));
     const rg=rightGrip.step({valid:canGrip,closed:rClosed,near,point:gripPoint,dt});
     handHeld=rg.held;scope.velocity=0;handShaftHeld=false;
     if(handHeld){
@@ -207,11 +209,10 @@ function install(ctx){
        if(rightOrigin&&rightDeflection){const e=new THREE.Euler().setFromQuaternion(rightOrigin.clone().invert().multiply(q),'YXZ');scope.roll=instrument.rateLimit(scope.roll,rightDeflection.roll+e.y,dt,2.0);}
       }else if(rightOrigin&&rightDeflection){const e=new THREE.Euler().setFromQuaternion(rightOrigin.clone().invert().multiply(q),'YXZ');scope.deflH=instrument.rateLimit(scope.deflH,safe(-1,1,rightDeflection.h+e.y/.65),dt);scope.deflV=instrument.rateLimit(scope.deflV,safe(-1,1,rightDeflection.v-e.x/.65),dt);}
      }else thumbLever.reset();
-     const guide=new THREE.Vector3(0,-.20,0).applyQuaternion(handleQ).add(videoScope.group.position);
      const relative=lp?videoScope.group.worldToLocal(new THREE.Vector3(...lp)).toArray():null;
      const radial=ebusProbe.snapshot().mode==='radial';
      if(radial){leftGrip.reset();driveProbe(lp,Boolean(li?.pinched),Boolean(li?.ready&&!handMenuBlocked.left&&lp),dt,handleQ);}
-     const lg=leftGrip.step({valid:Boolean(li?.ready&&lp&&!handMenuBlocked.left&&!radial&&!probeLocked()),closed:Boolean(li?.pinched),near:Boolean(lp&&new THREE.Vector3(...lp).distanceTo(guide)<.055),point:relative,axis:[0,-1,0],dt});
+     const lg=leftGrip.step({valid:Boolean(li?.ready&&lp&&!handMenuBlocked.left&&!radial&&!probeLocked()),closed:Boolean(li?.pinched),near:Boolean(relative&&instrumentGripRegion('left',relative,handHeld)),point:relative,axis:[0,-1,0],dt});
      handShaftHeld=lg.held;
      const length=pathCurves[scope.segId]?.getLength()*getMmPerSceneUnit(),mm=lg.deltaMm*handGain;
      if(lg.held&&Number.isFinite(length)&&length>0){if(mm>0){if(!scope.atBranch){advance(mm/length);handFeedMm+=Math.abs(mm);}}else if(mm<0){retract(-mm/length);handFeedMm+=Math.abs(mm);}}
@@ -714,6 +715,7 @@ function install(ctx){
   function refreshProcedureInput(){if(mode!=='procedure'||xrPresentation!=='vr'||procedureTrial.running())return;const f=procedureInputFacts(),next=chooseProcedureInput(procedureInputPreference,handProcedure,f.handsReady,f.handsPresent,f.controllersReady);if(next===handProcedure)return;handProcedure=next;procedureInputChanges++;scope.velocity=0;scopeSteering=null;shaftClutch.reset();clutchAxis=null;clutchHeld=false;resetEmbodiedGrip();if(!next)resetControllerRecovery();grabFeedback=next?'HANDS / OPEN HANDS THEN GRASP HANDLE':'CONTROLLERS / RELEASE CONTROLS TO RESUME';paint();}
   function procedureInput(){const f=procedureInputFacts();return handProcedure?{source:'hand',valid:f.handsReady&&deviceVisible}:{source:'controller',valid:f.controllersReady};}
   function trialVideoReady(status,fresh){return status==='live'&&fresh===true;}
+  function monitorPresentation(status,fresh,ageMs,nativeActive){return {imageVisible:status==='live'&&!nativeActive&&(fresh===true||Number.isFinite(ageMs)&&ageMs>=0),insertionAllowed:trialVideoReady(status,fresh),stale:status==='live'&&fresh!==true&&Number.isFinite(ageMs)&&ageMs>=0};}
   function referenceVideoReady(){return trialVideoReady(monitorStatus,liveVideo.snapshot(lastFrame||performance.now()).fresh);}
   function procedureTrialAllowed(){return active&&viewerValid&&mode==='procedure'&&getClinMode()==='nav'&&xrPresentation==='vr'&&getMeshMode()==='reference'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&ebusProbe.snapshot().mode==='off'&&channel.snapshot().tool==='none'&&!physicalControl?.snapshot().armed&&!spatialCal.snapshot().armed&&!panelEdit&&!localRecording.snapshot().running;}
   function startProcedureTrial(){if(!procedureTrialAllowed()||procedureTrial.running()||!worldMenu.visible||menuPage!=='hmi-procedure'||!referenceVideoReady()||scope.segId!==0||scope.t<0||scope.t>.03||scope.atBranch||Math.abs(scope.velocity)>.0001||Math.abs(scope.deflH)>.05||Math.abs(scope.deflV)>.05||handHeld||handShaftHeld||clutchHeld||scopeSteering)return false;const input=procedureInput(),arc=procedureArc(0,scope.t);if(!input.valid||arc===null||!SEG_MAP[0]?.children?.includes(1)||!pathCurves[1])return false;const diam=getScopeDiameterMm();let fits;try{fits=global.PulmoXR08.assessLumenClearance({segment:SEG_MAP[1],t:.35,scopeDiameterMm:diam,mmPerSceneUnit:getMmPerSceneUnit()});}catch{return false;}if(!fits?.canAdvance)return false;procedureEffort=null;procedurePaintAt=-Infinity;return procedureTrial.start({source:input.source,gain:input.source==='hand'?handGain:1,steering:input.source==='hand'?handSteeringMode:'controller',insertionProfile:station.snapshot().control,diameterMm:diam,startArcMm:arc},performance.now());}
@@ -1030,7 +1032,7 @@ function install(ctx){
         handNeutral[i]=state.ready;
         const pressed=!handGrasped[i]&&state.pinched;
         // While an instrument or anatomy is held, do not acquire a UI surface.
-        const occupied=Boolean(grab[i]||handGrasped[i]||(handProcedure&&(source.handedness==='right'?handHeld:handShaftHeld)));
+        const toolNear=nearInstrumentIntent(source.handedness,state);const occupied=Boolean(grab[i]||handGrasped[i]||toolNear||(handProcedure&&(source.handedness==='right'?handHeld:handShaftHeld)));
         if(alignment.running()&&alignmentStep('hand',i,state.ready,pressed,proxy.position,proxy.quaternion)){directHandCapture[i]=true;directHandHover[i]=null;handMenuBlocked[source.handedness]=true;handTouch[i].reset();graspGates[i].reset();handPinched[i]=pressed;continue;}
         if(stepHandPanel(i,state,proxy.position,occupied,now)){directHandCapture[i]=true;directHandHover[i]=null;handMenuBlocked[source.handedness]=true;handTouch[i].reset();graspGates[i].reset();handPinched[i]=pressed;continue;}
         if(stepExamCapture(i,state,proxy.position,occupied)){directHandCapture[i]=true;directHandHover[i]=null;handTouch[i].reset();graspGates[i].reset();handPinched[i]=pressed;continue;}
@@ -1942,7 +1944,7 @@ function install(ctx){
     'procedure-navigation':[{id:'scope-forward',label:'ADVANCE STEP',u:.05,v:.54,w:.43,h:.12},{id:'scope-back',label:'WITHDRAW STEP',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'station-control',label:'INSERTION CONTROL',u:.52,v:.69,w:.43,h:.12},{id:'procedure-home',label:'BACK',u:.05,v:.84,w:.90,h:.12}],
     'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'monitor-focus',label:'MONITOR SIZE',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'computed-open',label:'COMPUTED FIELDS',u:.05,v:.84,w:.43,h:.12},{id:'proc-open',label:'PROCEDURE TRIAL',u:.52,v:.84,w:.43,h:.12}],
     'computed-physiology':[{id:'computed-channel',label:'NEXT CHANNEL',u:.05,v:.54,w:.43,h:.12},{id:'computed-clear',label:'CLEAR RESULT',u:.52,v:.54,w:.43,h:.12},{id:'computed-prev',label:'PREVIOUS SAMPLE',u:.05,v:.69,w:.43,h:.12},{id:'computed-next',label:'NEXT SAMPLE',u:.52,v:.69,w:.43,h:.12},{id:'computed-back',label:'SCIENCE CONSOLE',u:.05,v:.84,w:.90,h:.12}],
-    'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
+    'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.095},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.095},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.65,w:.43,h:.095},{id:'optical-light',label:'LIGHTING',u:.52,v:.65,w:.43,h:.095},{id:'station-video',label:'VIDEO QUALITY',u:.05,v:.76,w:.43,h:.095},{id:'monitor-focus',label:'MONITOR SIZE',u:.52,v:.76,w:.43,h:.095},{id:'monitor-recenter',label:'RECENTER',u:.05,v:.87,w:.43,h:.095},{id:'scope-setup-back',label:'BACK',u:.52,v:.87,w:.43,h:.095}],
     patient:[{id:'patient-toggle',label:'PATIENT STATION',u:.05,v:.54,w:.43,h:.12},{id:'patient-view',label:'PATIENT VIEW',u:.52,v:.54,w:.43,h:.12},{id:'device-visible',label:'VIRTUAL SCOPE',u:.05,v:.69,w:.43,h:.12},{id:'hand-control-open',label:'HAND CONTROL',u:.52,v:.69,w:.43,h:.12},{id:'patient-back',label:'BACK TO STATION',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     channel:[
       {id:'channel-cycle',label:'SELECT ACCESSORY',u:.05,v:.54,w:.43,h:.095},
@@ -3088,7 +3090,7 @@ function install(ctx){
         space:rBro.xr.getReferenceSpace(),position:{x:p.x,y:p.y,z:p.z},
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
       // If a previously successful render is merely stale, keep the last source image visibly marked PAUSED / STALE. A failed render may have overwritten it, so do not display on error.
-      monitorImage.visible=mode==='procedure'&&monitorStatus==='live'&&!nativeActive&&(videoFresh||liveVideo.snapshot(time).ageMs!==null);
+      monitorImage.visible=mode==='procedure'&&monitorPresentation(monitorStatus,videoFresh,liveVideo.snapshot(time).ageMs,nativeActive).imageVisible;
       if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},xrPresentation==='vr'&&mode==='procedure'?null:monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
