@@ -155,10 +155,10 @@ function install(ctx){
   const handSeen=[false,false],handPinched=[false,false],grabSource=[null,null];
   // Render only actually tracked WebXR joints. No avatar or fabricated poses.
   const embodiment=global.PulmoXREmbodiment.createVisual(THREE,scene);
-  let bodyEnabled=true,handProcedure=false,handSamples={},handMenuBlocked={left:false,right:false},parkedHandle=null,rightOrigin=null,rightDeflection=null,handHeld=false;
+  let bodyEnabled=true,handProcedure=false,procedureInputPreference='auto',procedureInputChanges=0,handSamples={},handMenuBlocked={left:false,right:false},parkedHandle=null,rightOrigin=null,rightDeflection=null,handHeld=false;
   const rightGrip=global.PulmoXREmbodiment.createGrip(),leftGrip=global.PulmoXREmbodiment.createGrip(),handPrecision=global.PulmoXRHandPrecision,thumbLever=handPrecision.createLever();
   let handSteeringMode='lever',handleOffset=null,handShaftHeld=false,handFeedMm=0,handGain=1;
-  function resetEmbodiedGrip(){rightGrip.reset();leftGrip.reset();probeGrip.reset();thumbLever.reset();rightOrigin=null;rightDeflection=null;handleOffset=null;handHeld=false;handShaftHeld=false;parkedHandle=null;}
+  function resetEmbodiedGrip(preservePark=false){rightGrip.reset();leftGrip.reset();probeGrip.reset();thumbLever.reset();rightOrigin=null;rightDeflection=null;handleOffset=null;handHeld=false;handShaftHeld=false;if(!preservePark)parkedHandle=null;}
   function updateHandVisual(i,source,frame,space){
     const points={},radii={};let orientation=null;
     for(const n of global.PulmoXREmbodiment.names){const joint=source.hand.get(n),p=joint&&frame.getJointPose(joint,space),t=p?.transform;if(t?.position&&[t.position.x,t.position.y,t.position.z].every(Number.isFinite)){points[n]=[t.position.x,t.position.y,t.position.z];if(Number.isFinite(p.radius))radii[n]=p.radius;if(n==='wrist'&&t.orientation)orientation=[t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w];}}
@@ -170,9 +170,9 @@ function install(ctx){
     embodiment.update({head:head.toArray(),right:right.toArray(),forward:forward.toArray(),floor:room.position.y,showBody:bodyEnabled&&xrPresentation==='vr',showHands:xrPresentation==='vr',samples:handSamples,controllers});
   }
   function updateBareHandScope(dt){
-    const r=handSamples.right,l=handSamples.left,session=rBro.xr.getSession(),hasController=Array.from(session?.inputSources||[]).some(s=>!s.hand&&s.gamepad);
-    const valid=trialInputValid()&&patientMotionAllowed()&&handProcedure&&mode==='procedure'&&xrPresentation==='vr'&&viewerValid&&getMeshMode()==='reference'&&!hasController&&!physicalControl?.snapshot().armed&&!accessoryDeployed()&&!panelEdit&&deviceVisible;
-    if(!valid){resetEmbodiedGrip();return false;}
+    const r=handSamples.right,l=handSamples.left;
+    const valid=trialInputValid()&&patientMotionAllowed()&&handProcedure&&mode==='procedure'&&xrPresentation==='vr'&&viewerValid&&getMeshMode()==='reference'&&!physicalControl?.snapshot().armed&&!accessoryDeployed()&&!panelEdit&&deviceVisible;
+    if(!valid){resetEmbodiedGrip(true);return false;}
     const points=s=>s?.points||{},ori=r?.orientation,ri=r?.intent,li=l?.intent,oldHeld=handHeld;
     const rp=ri?.palm,lp=li?.center;
     if(!parkedHandle){parkedHandle=patientReturn?patientStation.mouthWorld().lerp(head,.46).add(new THREE.Vector3(0,-.09,0)):head.clone().addScaledVector(forward,.45).addScaledVector(right,.20).add(new THREE.Vector3(0,-.38,0));videoScope.group.position.copy(parkedHandle);videoScope.group.quaternion.identity();}
@@ -231,6 +231,7 @@ function install(ctx){
   function updateVideoScope(frame,dt){
     if(procedureTrial.running()&&!trialInputValid()){scope.velocity=0;shaftClutch.reset();clutchHeld=false;clutchAxis=null;resetEmbodiedGrip();videoScope.group.visible=false;return;}
     if(updateBareHandScope(dt))return;
+    if(mode==='procedure'&&handProcedure){scope.velocity=0;shaftClutch.reset();clutchHeld=false;clutchAxis=null;return;}
     const session=rBro.xr.getSession(),space=rBro.xr.getReferenceSpace();
     const rightSource=Array.from(session?.inputSources||[]).find(s=>s.handedness==='right'&&s.gripSpace&&!s.hand);
     const leftSource=Array.from(session?.inputSources||[]).find(s=>s.handedness==='left'&&s.gripSpace&&!s.hand);
@@ -510,13 +511,14 @@ function install(ctx){
     if(previousMode!==next){monitorFocus=false;menuPage=next==='procedure'?'station':xrPresentation==='ar'&&!placed?'mr':'primary';actionHitbox=panelLayouts[menuPage];hoverPanels.fill(null);}
     if(scopeScreen)scopeScreen.visible=next==='procedure';
     if(next!=='procedure'){ebusScreen.visible=false;endoscopyTower.hide();ultrasoundTower.hide();}
-    if(guidePlane)guidePlane.visible=next==='procedure'&&guideVisible;
+    if(guidePlane)guidePlane.visible=next==='procedure'&&guideVisible&&xrPresentation!=='vr';
     if(next==='anatomy'){scope.velocity=0;if(active&&physicalControl?.snapshot().armed&&previousMode==='procedure')physicalControl.stop('PROCEDURE_EXIT');}
     updateRouteOverlay();
     if(next==='procedure'){
       if(previousMode!==next){procedureAnchor=null;worldMenu.visible=true;compactDock.visible=false;}
       camScope.fov=station.snapshot().fovDegrees;
       camScope.updateProjectionMatrix();
+      if(previousMode!==next&&xrPresentation==='vr'&&active&&viewerValid&&!patientReturn){enterPatientStation();refreshProcedureInput();}
       positionPanels();
     }else if(active&&viewerValid)positionPanels();
     paint();return true;
@@ -701,7 +703,10 @@ function install(ctx){
   function comparativeSummary(selection,align,procedure){const groups=new Map(),median=a=>{const b=a.filter(Number.isFinite).sort((x,y)=>x-y);return b.length?(b[(b.length-1)>>1]+b[b.length>>1])/2:null;};for(const [protocol,records] of [['selection',selection],['alignment',align],['bronchoscopy',procedure]])for(const row of records){const condition=protocol==='selection'?[row.source,row.reachProfile??'unspecified',row.readingMode??null,row.consoleScale??null]:protocol==='alignment'?[row.source,row.gain]:[row.source,row.gain,row.steering,row.insertionProfile,row.diameterMm];const key=JSON.stringify([protocol,...condition]);if(!groups.has(key))groups.set(key,{protocol,condition,rows:[]});groups.get(key).rows.push(row);}return Array.from(groups.values(),g=>{const done=g.rows.filter(x=>x.completed);return {protocol:g.protocol,condition:g.condition,attempted:g.rows.length,completed:done.length,incomplete:g.rows.length-done.length,medianElapsedMs:median(done.map(x=>x.elapsedMs)),medianPositionErrorMm:median(done.map(x=>x.positionErrorMm??x.endpoint?.positionErrorMm)),medianOrientationErrorDeg:median(done.map(x=>x.orientationErrorDeg)),medianHeadingErrorDeg:median(done.map(x=>x.endpoint?.headingErrorDeg)),medianTrackingInterruptions:median(done.map(x=>x.trackingInterruptions)),medianWrongTarget:median(done.map(x=>x.wrongTarget)),medianWrongAcceptedBranches:median(done.map(x=>x.wrongAcceptedBranches)),medianReturnErrorMm:median(done.map(x=>x.returnErrorMm)),medianBlockedAdvanceCalls:median(done.map(x=>x.blockedAdvanceCalls)),medianGripEngagements:median(done.map(x=>x.gripEngagements)),medianConsoleDistanceM:median(done.map(x=>x.consoleDistanceM)),effortResponses:done.filter(x=>Number.isFinite(x.effortRating)).length,medianSelfReportedEffort:median(done.map(x=>x.effortRating)),descriptiveOnly:true};});}
   const procedureTrial=createProcedureTrial();let procedureEffort=null,procedurePaintAt=-Infinity,queuedProcedureAction=null,drainingProcedureAction=false;
   function procedureArc(id,t){const c=pathCurves[id],m=global.PulmoXRReferenceMotion,mm=getMmPerSceneUnit();if(!c||!m||!Number.isFinite(mm)||mm<=0||!Number.isFinite(t))return null;try{const n=m.arc(m.table(c,mm),t);return Number.isFinite(n)?n:null;}catch{return null;}}
-  function procedureInput(){const src=Array.from(rBro.xr.getSession()?.inputSources||[]),pads=src.filter(x=>!x.hand&&x.gamepad);if(handProcedure)return {source:'hand',valid:pads.length===0&&Boolean(handSamples.left?.intent?.ready&&handSamples.right?.intent?.ready)&&deviceVisible};return {source:'controller',valid:!handProcedure&&['left','right'].every(side=>pads.some(x=>x.handedness===side&&currentControllerPose[controllerSources.indexOf(x)]))};}
+  function chooseProcedureInput(preference,current,handsReady,handsPresent,controllersReady){if(preference==='hands')return true;if(preference==='controllers')return false;if(handsReady)return true;if(current&&(handsPresent||!controllersReady))return true;return false;}
+  function procedureInputFacts(){const src=Array.from(rBro.xr.getSession()?.inputSources||[]),pads=src.filter(x=>!x.hand&&x.gamepad),controllersReady=['left','right'].every(side=>pads.some(x=>x.handedness===side&&currentControllerPose[controllerSources.indexOf(x)]===true));return {controllersReady,handsReady:Boolean(handSamples.left?.intent?.ready&&handSamples.right?.intent?.ready),handsPresent:Boolean(handSamples.left||handSamples.right)};}
+  function refreshProcedureInput(){if(mode!=='procedure'||xrPresentation!=='vr'||procedureTrial.running())return;const f=procedureInputFacts(),next=chooseProcedureInput(procedureInputPreference,handProcedure,f.handsReady,f.handsPresent,f.controllersReady);if(next===handProcedure)return;handProcedure=next;procedureInputChanges++;scope.velocity=0;scopeSteering=null;shaftClutch.reset();clutchAxis=null;clutchHeld=false;resetEmbodiedGrip(true);if(!next)resetControllerRecovery();grabFeedback=next?'HANDS / OPEN HANDS THEN GRASP HANDLE':'CONTROLLERS / RELEASE CONTROLS TO RESUME';paint();}
+  function procedureInput(){const f=procedureInputFacts();return handProcedure?{source:'hand',valid:f.handsReady&&deviceVisible}:{source:'controller',valid:f.controllersReady};}
   function trialVideoReady(status,fresh){return status==='live'&&fresh===true;}
   function referenceVideoReady(){return trialVideoReady(monitorStatus,liveVideo.snapshot(lastFrame||performance.now()).fresh);}
   function procedureTrialAllowed(){return active&&viewerValid&&mode==='procedure'&&getClinMode()==='nav'&&xrPresentation==='vr'&&getMeshMode()==='reference'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&ebusProbe.snapshot().mode==='off'&&channel.snapshot().tool==='none'&&!physicalControl?.snapshot().armed&&!spatialCal.snapshot().armed&&!panelEdit&&!localRecording.snapshot().running;}
@@ -717,8 +722,8 @@ function install(ctx){
     if(mode==='procedure'){
       if(!procedureAnchor||recenter){procedureAnchor={head:head.clone(),forward:forward.clone(),right:forward.clone().cross(new THREE.Vector3(0,1,0)).normalize()};panelPinned.clear();}
       const a=procedureAnchor,layout=station.snapshot().layout;
-      const slots=instrument.procedureSlots({layout,focus:monitorFocus,reading:readingMode});
-      const audit=spatialExperience.procedureAudit(slots);if(!audit.layoutClear){grabFeedback='LAYOUT REJECTED / RESTORE STANDARD';return;}
+      const clinical=xrPresentation==='vr',slots=clinical?instrument.clinicalSlots({focus:monitorFocus,reading:readingMode}):instrument.procedureSlots({layout,focus:monitorFocus,reading:readingMode});
+      const audit=spatialExperience.procedureAudit(slots,clinical?(radialEnabled?['monitor','console','ebus']:['monitor','console']):undefined);if(!audit.layoutClear){grabFeedback='LAYOUT REJECTED / RESTORE STANDARD';return;}
       compositionEvidence={...audit,pinnedWindows:0,layoutEvents:++compositionCount};
       for(const [object,spec] of [[scopeScreen,slots.monitor],[guidePlane,slots.guide],[worldMenu,slots.console],[compactDock,slots.rail],[ebusScreen,slots.ebus]]){
         if(!object)continue;
@@ -817,7 +822,7 @@ function install(ctx){
     if(grabSource[i]==='hand'){grab[i].precisionStart={position:mGrp.position.clone(),quaternion:mGrp.quaternion.clone()};}
   }
   function startGrab(i,source='controller',input='grip',nearEvidence=null){
-    if(procedureTrial.running()&&(procedureTrial.current().source!=='controller'||source!=='controller'||!trialInputValid()))return false;
+    if(mode==='procedure'&&handProcedure&&source==='controller')return false;if(procedureTrial.running()&&(procedureTrial.current().source!=='controller'||source!=='controller'||!trialInputValid()))return false;
     if(spatialCal.snapshot().armed||benchAligned||examCapture.current()||panelEdit||benchmark.running()||alignment.running())return false;
     const side=controllerSide[i]||controllerSources[i]?.handedness;
     if(source==='controller'&&input==='grip'&&active&&menuPage==='panel-edit'){if(mode==='procedure'){uiFocus[i].capture();scope.velocity=0;grabFeedback='FIXED PROCEDURE LANES / USE SIZE PRESET OR RESET';paint();return false;}const object=selectedPanel();if(startPanelEdit(i,object)){scope.velocity=0;scopeSteering=null;shaftClutch.reset();if(physicalControl?.snapshot().armed)physicalControl.stop('WINDOW_EDIT');grabFeedback='HOLD GRIP / MOVE SELECTED WINDOW';paint();return true;}}
@@ -993,7 +998,7 @@ function install(ctx){
         if(!o||![o.x,o.y,o.z,o.w].every(Number.isFinite)||Math.hypot(o.x,o.y,o.z,o.w)<.5)continue;
         const state=handIntent[i].step({id:source,time:now,index:[a.x,a.y,a.z],thumb:[b.x,b.y,b.z],wrist:wristPos,palm,neutral:Boolean(middle&&palm&&Math.hypot(...middle.map((x,k)=>x-palm[k]))>.035)});
         if(!state.valid)continue;
-        if(state.sourceChanged){if(alignment.current()?.source==='hand'&&alignment.current()?.owner===i)alignmentStep('hand',i,false,false,null,null);if(panelEdit?.source==='hand'&&panelEdit.i===i)stopPanelEdit('tracking-loss');examCapture.end(i);graspGates[i].reset();if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip();if(handSide[i])handMenuBlocked[handSide[i]]=false;}
+        if(state.sourceChanged){if(alignment.current()?.source==='hand'&&alignment.current()?.owner===i)alignmentStep('hand',i,false,false,null,null);if(panelEdit?.source==='hand'&&panelEdit.i===i)stopPanelEdit('tracking-loss');examCapture.end(i);graspGates[i].reset();if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip(true);if(handSide[i])handMenuBlocked[handSide[i]]=false;}
         handSide[i]=source.handedness;
         const pA=new THREE.Vector3(...state.index),pB=new THREE.Vector3(...state.thumb);
         const proxy=handProxies[i];
@@ -1052,7 +1057,7 @@ function install(ctx){
       }
     }
     for(let i=0;i<2;i++)if(!found[i]||!valid[i]){
-      if(panelEdit?.source==='hand'&&panelEdit.i===i){stopPanelEdit('tracking-loss');paint();}if(examCapture.end(i))paint();graspGates[i].reset();if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip();}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
+      if(panelEdit?.source==='hand'&&panelEdit.i===i){stopPanelEdit('tracking-loss');paint();}if(examCapture.end(i))paint();graspGates[i].reset();if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip(true);}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
       handSeen[i]=false;handPinched[i]=true;handGrasped[i]=false;handNeutral[i]=false;handIntent[i].reset();handTouch[i].reset();directHandCapture[i]=false;
       if(contactMarkers[i])contactMarkers[i].visible=false;
       if(grabSource[i]==='hand')release(i,'hand');
@@ -1218,6 +1223,7 @@ function install(ctx){
       // A short unmoved tap summons the same original mesh within reach.
       startGrab(i,'controller','trigger');
     }else if(mode==='procedure'){
+      if(handProcedure)return;
       if(procedureTrial.running()){if(procedureTrial.current().source==='controller'&&trialInputValid()&&scope.atBranch)confirmAimedBranch();return;}
       const intent=deviceLab.triggerIntent({atBranch:scope.atBranch,side,tool:channel.snapshot().tool});
       if(intent==='BRANCH'){if(!accessoryDeployed()&&!probeLocked())confirmAimedBranch();else{grabFeedback='RETRACT ACCESSORY BEFORE NAVIGATION';paint();}}
@@ -1273,7 +1279,9 @@ function install(ctx){
     if(action==='console-collapse'){worldMenu.visible=false;compactDock.visible=true;hoverPanels.fill(null);stopPanelEdit();positionPanels();paint();return;}
     if(action==='console-reading'){readingMode=!readingMode;panelPinned.delete(worldMenu);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
-    if(action==='dock-guide'||action==='monitor-guide'){if(mode!=='procedure')return;guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();contextActions++;paint();return;}
+    if(action==='dock-guide'||action==='monitor-guide'||action==='procedure-navigation'){if(mode!=='procedure')return;if(xrPresentation==='vr'){menuPage='procedure-navigation';actionHitbox=panelLayouts[menuPage];guidePlane.visible=false;worldMenu.visible=true;compactDock.visible=false;}else{guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();}contextActions++;paint();return;}
+    if(action==='procedure-home'){menuPage='station';actionHitbox=panelLayouts.station;worldMenu.visible=true;paint();return;}
+    if(action==='monitor-console'){if(mode!=='procedure')return;worldMenu.visible=!worldMenu.visible;hoverPanels.fill(null);paint();return;}
     if(action==='monitor-quality'){activate('station-video');return;}
     if(action==='scope-setup'){menuPage='scope-setup';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='scope-setup-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
@@ -1412,11 +1420,11 @@ function install(ctx){
       paint();return;
     }
     if(action==='body-toggle'){bodyEnabled=!bodyEnabled;paint();return;}
-    if(action==='hand-procedure'){handProcedure=!handProcedure;resetEmbodiedGrip();scope.velocity=0;grabFeedback=handProcedure?'OPEN HANDS / GRASP HANDLE / PINCH SHAFT':'CONTROLLER MODE';paint();return;}
+    if(action==='hand-procedure'){const options=['auto','hands','controllers'];procedureInputPreference=options[(options.indexOf(procedureInputPreference)+1)%3];refreshProcedureInput();grabFeedback='INPUT PREFERENCE / '+procedureInputPreference.toUpperCase();paint();return;}
     if(action==='hand-gain'){if(grab.some(Boolean)||handHeld)return;const gs=handPrecision.gains;handGain=gs[(gs.indexOf(handGain)+1)%gs.length];grabFeedback='HAND MOTION GAIN '+handGain+'X';paint();return;}
     if(action==='hand-steering'){if(handHeld)return;handSteeringMode=handSteeringMode==='lever'?'wrist':'lever';resetEmbodiedGrip();scope.velocity=0;grabFeedback='HAND STEERING / '+handSteeringMode.toUpperCase();paint();return;}
     if(action==='hand-control-open'){menuPage='hand-control';actionHitbox=panelLayouts[menuPage];paint();return;}
-    if(action==='hand-control-back'){menuPage=mode==='procedure'?'patient':'precision';actionHitbox=panelLayouts[menuPage];paint();return;}
+    if(action==='hand-control-back'){menuPage=mode==='procedure'?'station':'precision';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='spatial-open'){menuPage='spatial-cal';actionHitbox=panelLayouts['spatial-cal'];paint();return;}
     if(action==='spatial-pivot'||action==='spatial-jig'){if(mode!=='anatomy'||!viewerValid){grabFeedback='CALIBRATE IN ANATOMY MODE';paint();return;}try{invalidateBench();release(0);release(1);spatialCal.begin(action==='spatial-pivot'?'pivot':'jig');showPassiveProxy=true;grabFeedback='ARM CAPTURE / RIGHT TRIGGER AT LANDMARK';}catch(e){grabFeedback=e.message;}paint();return;}
     if(action==='spatial-capture'){spatialCal.arm();paint();return;}
@@ -1428,7 +1436,7 @@ function install(ctx){
     if(action==='spatial-back'){menuPage=xrPresentation==='ar'?'mr':'advanced';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='patient-open'){menuPage='patient';actionHitbox=panelLayouts.patient;paint();return;}
     if(action==='patient-toggle'){if(patientReturn){if(probeLocked()||accessoryDeployed()){grabFeedback='RETRACT ACCESSORY BEFORE LEAVING STATION';paint();return;}leavePatientStation();grabFeedback='REFERENCE EXPLORATION RESTORED';}else enterPatientStation();paint();return;}
-    if(action==='patient-view'){if(patientReturn){const modes=['external','transparent','internal'];patientView=modes[(modes.indexOf(patientView)+1)%3];patientStation.setView(patientView);}paint();return;}
+    if(action==='patient-view'){if(patientReturn){const modes=['external','transparent'];patientView=modes[(modes.indexOf(patientView)+1)%3];patientStation.setView(patientView);}paint();return;}
     if(action==='patient-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
     if(action==='research-open'){
       menuPage='research';actionHitbox=panelLayouts.research;hoverPanels.fill(null);grabFeedback='READ-ONLY LOCAL SNAPSHOT / REFERENCE SCOPE UNCHANGED';paint();return;
@@ -1561,6 +1569,7 @@ function install(ctx){
       }
     }
     if(action==='tool')setClinMode(modes[(modes.indexOf(getClinMode())+1)%modes.length]);
+    if(action==='guide'&&mode==='procedure'&&xrPresentation==='vr'){activate('procedure-navigation');return;}
     if(action==='guide'){
       guideVisible=!guideVisible;
       if(guidePlane)guidePlane.visible=mode==='procedure'&&guideVisible;positionPanels();
@@ -1694,6 +1703,7 @@ function install(ctx){
         continue;
       }
       if(mode!=='procedure')continue;
+      if(handProcedure||!referenceVideoReady()){scope.velocity=0;scopeSteering=null;continue;}
       if(!trialInputValid()){scope.velocity=0;scopeSteering=null;continue;}
       if(uiFocus.some(g=>g.active())||handMenuBlocked.left||handMenuBlocked.right){scope.velocity=0;continue;}
       if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||ebusProbe.snapshot().mode==='radial'||panelEdit){scope.velocity=0;continue;}
@@ -1756,11 +1766,11 @@ function install(ctx){
   const patientStation=global.PulmoXRPatient.createVisual(THREE,scene);
   let patientReturn=null,patientZone={allowed:false,state:'INACTIVE'},patientView='external',patientZoneLast=null;
   function patientMotionAllowed(){return !patientData.hostedRodControls&&(!campusActive||(!campusPending&&viewerValid&&global.PulmoReferenceCampus.procedureAllowed(campus.G,campusLocal())))&&(!patientReturn||Boolean(viewerValid&&patientStation.zone(head.toArray()).allowed));}
-  function advance(amount){if(!trialInputValid()){scope.velocity=0;return;}if(!patientMotionAllowed()){scope.velocity=0;return;}const prior=scope.t,id=scope.segId;const was=scope.atBranch;const r=sourceAdvance(amount);if(scope.motionEvidence?.blocked){if(procedureTrial.running())procedureTrial.blocked();grabFeedback='INSERTION BLOCKED / '+scope.motionEvidence.reason;}if(!was&&scope.atBranch){guideVisible=true;guidePlane.visible=true;panelPinned.delete(guidePlane);positionPanels();paint();}if(amount>0){lastAdvanceAt=performance.now();lastAdvanceBlocked=scope.segId===id&&Math.abs(scope.t-prior)<1e-7&&!scope.atBranch;}return r;}
+  function advance(amount){if(!trialInputValid()){scope.velocity=0;return;}if(!patientMotionAllowed()||!referenceVideoReady()){scope.velocity=0;return;}const prior=scope.t,id=scope.segId;const was=scope.atBranch;const r=sourceAdvance(amount);if(scope.motionEvidence?.blocked){if(procedureTrial.running())procedureTrial.blocked();grabFeedback='INSERTION BLOCKED / '+scope.motionEvidence.reason;}if(!was&&scope.atBranch){guideVisible=true;if(xrPresentation==='vr'){guidePlane.visible=false;worldMenu.visible=true;compactDock.visible=false;hoverPanels.fill(null);}else{guidePlane.visible=true;panelPinned.delete(guidePlane);positionPanels();}paint();}if(amount>0){lastAdvanceAt=performance.now();lastAdvanceBlocked=scope.segId===id&&Math.abs(scope.t-prior)<1e-7&&!scope.atBranch;}return r;}
   function retract(amount){if(!trialInputValid()){scope.velocity=0;return;}lastAdvanceAt=-Infinity;lastAdvanceBlocked=false;if(!patientMotionAllowed()){scope.velocity=0;return;}return sourceRetract(amount);}
   function junctionRows(){try{const basis=ctx.getOpticalBasis?.()||global.PulmoXRVideoScope.poseBasis(THREE,pathCurves[scope.segId].getTangent(Math.min(.999,scope.t)),scope.roll,scope.deflH,scope.deflV,CFG.deflMax);return global.PulmoXRJunction.choices({segment:SEG_MAP[scope.segId],segments:SEG_MAP,curves:pathCurves,diameterMm:getScopeDiameterMm(),mmPerUnit:getMmPerSceneUnit(),clearance:global.PulmoXR08.assessLumenClearance,heading:basis.direction.toArray(),field:ctx.getLumenField?.()});}catch{return [];}}
-  function confirmAimedBranch(){if(!scope.atBranch||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=global.PulmoXRJunction.aimed(junctionRows());if(r)enterBranch(r.index);else{guideVisible=true;guidePlane.visible=true;positionPanels();grabFeedback='AIM AMBIGUOUS / SELECT LABELLED BRANCH';paint();}}
-  function enterBranch(index){if(!trialInputValid())return;if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=junctionRows()[index];if(!scope.atBranch||!r?.available){if(procedureTrial.running())procedureTrial.branch(r?.id,false);scope.velocity=0;grabFeedback='BRANCH BLOCKED / '+(r?.reason||'NO SOURCE');paint();return;}const ok=sourceEnterBranch(index);if(procedureTrial.running())procedureTrial.branch(r.id,Boolean(ok));if(ok){scope.velocity=0;scopeSteering=null;grabFeedback='BRANCH SELECTED / '+r.label+' / ADVANCE TO ENTER';}return ok;}
+  function confirmAimedBranch(){if(!scope.atBranch||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=global.PulmoXRJunction.aimed(junctionRows());if(r)enterBranch(r.index);else{guideVisible=true;if(xrPresentation==='vr'){guidePlane.visible=false;worldMenu.visible=true;compactDock.visible=false;}else{guidePlane.visible=true;positionPanels();}grabFeedback='AIM AMBIGUOUS / SELECT LABELLED BRANCH';paint();}}
+  function enterBranch(index){if(!trialInputValid()||!referenceVideoReady())return;if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||physicalControl?.snapshot().armed)return;const r=junctionRows()[index];if(!scope.atBranch||!r?.available){if(procedureTrial.running())procedureTrial.branch(r?.id,false);scope.velocity=0;grabFeedback='BRANCH BLOCKED / '+(r?.reason||'NO SOURCE');paint();return;}const ok=sourceEnterBranch(index);if(procedureTrial.running())procedureTrial.branch(r.id,Boolean(ok));if(ok){scope.velocity=0;scopeSteering=null;grabFeedback='BRANCH SELECTED / '+r.label+' / ADVANCE TO ENTER';paint();}return ok;}
   function leavePatientStation(){
     if(!patientReturn)return;const old=patientReturn;patientReturn=null;
     mGrp.position.copy(old.position);mGrp.quaternion.copy(old.quaternion);mGrp.scale.copy(old.scale);mGrp.updateMatrixWorld(true);scaleMode=old.scaleMode;
@@ -1784,7 +1794,7 @@ function install(ctx){
     if(getMeshMode()!=='reference'||mode!=='procedure'||xrPresentation!=='vr'){leavePatientStation();return;}
     patientStation.group.visible=viewerValid;
     patientZone=viewerValid?patientStation.zone(head.toArray()):{allowed:false,state:'NO_TRACKED_OPERATOR'};
-    if(!patientMotionAllowed()){scope.velocity=0;scopeSteering=null;resetEmbodiedGrip();shaftClutch.reset();clutchAxis=null;clutchHeld=false;if(physicalControl?.snapshot().armed)physicalControl.stop('OPERATOR_OUTSIDE_REFERENCE_ZONE');}
+    if(!patientMotionAllowed()){scope.velocity=0;scopeSteering=null;resetEmbodiedGrip(true);shaftClutch.reset();clutchAxis=null;clutchHeld=false;if(physicalControl?.snapshot().armed)physicalControl.stop('OPERATOR_OUTSIDE_REFERENCE_ZONE');}
     if(patientZoneLast!==patientZone.state){patientZoneLast=patientZone.state;grabFeedback=patientZone.allowed?'REFERENCE PATIENT / OPERATOR ZONE':'APPROACH HEAD OF BED / MOTION BLOCKED';paint();}
   }
   const plinth=new THREE.Mesh(new THREE.CylinderGeometry(.72,.78,.055,64),
@@ -1919,15 +1929,12 @@ function install(ctx){
       {id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}
     ],
     station:[
-      {id:'suite-open',label:'SCIENCE / LAYOUT',u:.05,v:.54,w:.43,h:.095},
-      {id:'station-video',label:'VIDEO DETAIL',u:.52,v:.54,w:.43,h:.095},
-      {id:'scope-setup',label:'SCOPE / OPTICS',u:.05,v:.65,w:.43,h:.095},
-      {id:'station-control',label:'FINE CONTROL',u:.52,v:.65,w:.43,h:.095},
-      {id:'patient-open',label:'PATIENT STATION',u:.05,v:.76,w:.43,h:.095},
-      {id:'optical-light',label:'LIGHTING',u:.52,v:.76,w:.43,h:.095},
-      {id:'channel-open',label:'WORKING CHANNEL',u:.05,v:.87,w:.43,h:.095},
-      {id:'back-expert',label:'BACK',u:.52,v:.87,w:.43,h:.095}
+      {id:'procedure-navigation',label:'NAVIGATION',u:.05,v:.54,w:.43,h:.095},{id:'hand-control-open',label:'INPUT & HANDS',u:.52,v:.54,w:.43,h:.095},
+      {id:'scope-setup',label:'SCOPE / OPTICS',u:.05,v:.65,w:.43,h:.095},{id:'patient-open',label:'PATIENT & BED',u:.52,v:.65,w:.43,h:.095},
+      {id:'channel-open',label:'WORKING CHANNEL',u:.05,v:.76,w:.43,h:.095},{id:'suite-open',label:'RESEARCH TOOLS',u:.52,v:.76,w:.43,h:.095},
+      {id:'anatomy',label:'RETURN TO ANATOMY',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
+    'procedure-navigation':[{id:'scope-forward',label:'ADVANCE STEP',u:.05,v:.54,w:.43,h:.12},{id:'scope-back',label:'WITHDRAW STEP',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'station-control',label:'INSERTION CONTROL',u:.52,v:.69,w:.43,h:.12},{id:'procedure-home',label:'BACK',u:.05,v:.84,w:.90,h:.12}],
     'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'station-layout',label:'DISPLAY LAYOUT',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'computed-open',label:'COMPUTED FIELDS',u:.05,v:.84,w:.43,h:.12},{id:'proc-open',label:'PROCEDURE TRIAL',u:.52,v:.84,w:.43,h:.12}],
     'computed-physiology':[{id:'computed-channel',label:'NEXT CHANNEL',u:.05,v:.54,w:.43,h:.12},{id:'computed-clear',label:'CLEAR RESULT',u:.52,v:.54,w:.43,h:.12},{id:'computed-prev',label:'PREVIOUS SAMPLE',u:.05,v:.69,w:.43,h:.12},{id:'computed-next',label:'NEXT SAMPLE',u:.52,v:.69,w:.43,h:.12},{id:'computed-back',label:'SCIENCE CONSOLE',u:.05,v:.84,w:.90,h:.12}],
     'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
@@ -1993,7 +2000,9 @@ function install(ctx){
   };
   for(const actions of Object.values(panelLayouts))actions.push({id:'console-reading',label:'Read',u:.68,v:.018,w:.14,h:.066},{id:'console-collapse',label:'Minimize',u:.83,v:.018,w:.14,h:.066});
   actionHitbox=panelLayouts.primary;
+  function clinicalBranchActions(rows,running){const out=rows.slice(0,3).map((r,i)=>({id:'guide-branch'+i,label:r.label||'Branch '+(i+1),branchAvailable:r.available===true,u:.05+(i%2)*.47,v:.54+Math.floor(i/2)*.11,w:.43,h:.095}));out.push(running?{id:'proc-cancel',label:'CANCEL TRIAL',u:.05,v:.87,w:.90,h:.095}:{id:'scope-back',label:'WITHDRAW STEP',u:.05,v:.87,w:.43,h:.095});if(!running)out.push({id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095});return out;}
   function paint(){
+    const clinicalBranch=mode==='procedure'&&xrPresentation==='vr'&&scope.atBranch;if(mode==='procedure'&&xrPresentation==='vr')actionHitbox=clinicalBranch?clinicalBranchActions(junctionRows(),procedureTrial.running()):panelLayouts[menuPage];
     const c=panelCtx,w=1024,h=600;delete controlTypography.console;
     const audit=getPatientAudit?.();
     const role=getMeshMode();
@@ -2006,7 +2015,7 @@ function install(ctx){
       :'PROCEDURAL REFERENCE · UNCALIBRATED';
     const clearance=mode==='procedure'?clearanceState():null;
     spatialUI.frame(c,w,h);
-    const pageTitle=rod?'Instrument mechanics research':menuPage==='session-review'?'Reference motion review':menuPage==='haptic-lab'?'Instrument contact laboratory':menuPage==='spatial-cal'?'Spatial bench calibration':menuPage==='patient'?'Reference patient station':menuPage==='ebus'?'EBUS instrument research':menuPage==='research'?'Source research evidence':menuPage==='mr'?'Mixed reality placement':
+    const pageTitle=clinicalBranch?'Choose airway branch':menuPage==='procedure-navigation'?'Airway navigation':rod?'Instrument mechanics research':menuPage==='session-review'?'Reference motion review':menuPage==='haptic-lab'?'Instrument contact laboratory':menuPage==='spatial-cal'?'Spatial bench calibration':menuPage==='patient'?'Reference patient station':menuPage==='ebus'?'EBUS instrument research':menuPage==='research'?'Source research evidence':menuPage==='mr'?'Mixed reality placement':
       menuPage==='suite-science'?'Integrated scientific console':menuPage==='computed-physiology'?'Computed network fields':menuPage==='measured'?'Measured respiratory physiology':menuPage==='trace'?'Physical instrument trace':
       menuPage==='station'?'Bronchoscopy workstation':menuPage==='scope-setup'?'Reference scope and optics':
       menuPage==='channel'?'Working channel':
@@ -2125,13 +2134,14 @@ function install(ctx){
       const hist=measuredReplay.history();if(hist.length>1){let peak=.001;for(const x of hist)if(Number.isFinite(x.flowLS))peak=Math.max(peak,Math.abs(x.flowLS));const t0=Math.max(0,m.elapsedS-5),d=Math.max(.001,m.elapsedS-t0);c.strokeStyle='#344752';c.beginPath();c.moveTo(42,266);c.lineTo(w-42,266);c.stroke();c.strokeStyle='#83b9df';c.lineWidth=2;c.beginPath();let drawing=false;for(const x of hist){if(x.flowLS===null){drawing=false;continue;}const px=42+(w-84)*(x.timeS-t0)/d,py=266-25*x.flowLS/peak;if(!drawing||x.breakBefore)c.moveTo(px,py);else c.lineTo(px,py);drawing=true;}c.stroke();}
       spatialUI.text(c,'LOCAL SOURCE REPLAY · NO SOLVER OR ANATOMY COUPLING',42,304,w-84,{size:18,min:14,color:spatialUI.C.warn});c.restore();
     }
+    if(mode==='procedure'&&xrPresentation==='vr'&&(menuPage==='station'||menuPage==='procedure-navigation'||clinicalBranch)){const f=procedureInputFacts();c.fillStyle='#101b23';c.fillRect(35,142,w-70,175);spatialUI.text(c,clinicalBranch?'Select a source branch / withdraw to return':(SEG_MAP[scope.segId]?.name||'Reference airway'),42,172,w-84,{size:30,min:21,color:spatialUI.C.accent});spatialUI.text(c,'INPUT '+procedureInputPreference.toUpperCase()+' / '+(handProcedure?'HANDS':'CONTROLLERS')+' · '+(handProcedure?(f.handsReady?'2 HANDS READY':'OPEN / SHOW BOTH HANDS'):(f.controllersReady?'READY':'AWAITING INPUT')),42,226,w-84,{size:22,min:16});spatialUI.text(c,referenceVideoReady()?'SOURCE VIDEO READY / REFERENCE SIMULATION':'VIDEO NOT FRESH / INSERTION PAUSED',42,285,w-84,{size:20,min:15,color:spatialUI.C.warn});}
     spatialUI.line(c,42,318,w-84);
     for(const a of actionHitbox){
       const x=a.u*w,y=a.v*h,width=a.w*w,height=a.h*h;
       const selected=a.id===mode||(a.id==='scale'&&scaleMode==='source-derived')||(a.id==='travel-toggle'&&travelMode);
       const hovered=hoverPanels.includes(a.id);
-      const roomRoutes=hosted?global.PulmoHostedCampus.roomRoutes(hosted,currentCampusZone()):[];const available=(!a.id.startsWith('hosted-room-')||Boolean(roomRoutes.length&&(a.id!=='hosted-room-load'||hostedDestination!==hosted.routeId))) && (a.id!=='hosted-fields'||!campusActive||Boolean(hosted&&global.PulmoHostedCampus.roomState(hosted,currentCampusZone(),numerical).ready)) && (!a.id.startsWith('hosted-')||Boolean(hosted&&!hosted.pending&&(a.id!=='hosted-fields'||numerical)&&(a.id!=='hosted-transfer'||hostedDestination!==hosted.routeId))) && (!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
-        (a.id!=='proc-start'||!procedureTrial.running()) && (a.id!=='proc-mark'||procedureTrial.current()?.phase==='outbound'&&scope.segId===1) && (a.id!=='proc-submit'||procedureTrial.current()?.phase==='return'&&scope.segId===0&&scope.t<=.03) && (a.id!=='proc-cancel'||procedureTrial.running()) && (!procedureTrial.running()||['proc-mark','proc-submit','proc-cancel','exit'].includes(a.id)) && (!a.id.startsWith('effort-')||Boolean(procedureTrial.snapshot().results.at(-1)?.completed)) && (a.id!=='align-open'||mode==='anatomy'&&xrPresentation==='vr'&&!section&&!caliperArmed&&!benchAligned&&!patientData.hostedCampusControls&&!patientData.hostedRodControls&&!patientData.hostedNumericalControls) && (!['align-submit','align-cancel'].includes(a.id)||alignment.running()) && (a.id!=='align-submit'||Boolean(alignment.current()?.grips&&!alignmentGrip)) && (!alignment.running()||['align-submit','align-cancel','exit'].includes(a.id)) && (a.id!=='bench-open'||mode==='anatomy'&&xrPresentation==='vr') && (a.id!=='bench-start'||!benchmark.running()) && (a.id!=='bench-cancel'||benchmark.running()) && (!a.id.startsWith('bench-target-')||benchmark.running()) && (!benchmark.running()||a.id.startsWith('bench-target-')||a.id==='bench-cancel'||a.id==='exit') && (a.id!=='panel-reach'||mode==='anatomy'&&xrPresentation==='vr'&&!benchAligned&&!spatialCal.snapshot().armed) && (a.id!=='exam-open'||mode==='anatomy') && (a.id!=='caliper-arm'||mode==='anatomy'&&!inspectMode&&!section&&!benchAligned) && (a.id!=='section-toggle'||menuPage!=='exam-equipment'||Boolean(section||inspectMode&&selectedLobe)) &&
+      const roomRoutes=hosted?global.PulmoHostedCampus.roomRoutes(hosted,currentCampusZone()):[];const available=(a.branchAvailable!==false) && (!a.id.startsWith('guide-branch')||referenceVideoReady()&&!accessoryDeployed()&&!probeLocked()&&!physicalControl?.snapshot().armed) && (!a.id.startsWith('hosted-room-')||Boolean(roomRoutes.length&&(a.id!=='hosted-room-load'||hostedDestination!==hosted.routeId))) && (a.id!=='hosted-fields'||!campusActive||Boolean(hosted&&global.PulmoHostedCampus.roomState(hosted,currentCampusZone(),numerical).ready)) && (!a.id.startsWith('hosted-')||Boolean(hosted&&!hosted.pending&&(a.id!=='hosted-fields'||numerical)&&(a.id!=='hosted-transfer'||hostedDestination!==hosted.routeId))) && (!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
+        (a.id!=='proc-start'||!procedureTrial.running()) && (a.id!=='proc-mark'||procedureTrial.current()?.phase==='outbound'&&scope.segId===1) && (a.id!=='proc-submit'||procedureTrial.current()?.phase==='return'&&scope.segId===0&&scope.t<=.03) && (a.id!=='proc-cancel'||procedureTrial.running()) && (!procedureTrial.running()||['proc-mark','proc-submit','proc-cancel','exit','guide-branch0','guide-branch1','guide-branch2'].includes(a.id)) && (!a.id.startsWith('effort-')||Boolean(procedureTrial.snapshot().results.at(-1)?.completed)) && (a.id!=='align-open'||mode==='anatomy'&&xrPresentation==='vr'&&!section&&!caliperArmed&&!benchAligned&&!patientData.hostedCampusControls&&!patientData.hostedRodControls&&!patientData.hostedNumericalControls) && (!['align-submit','align-cancel'].includes(a.id)||alignment.running()) && (a.id!=='align-submit'||Boolean(alignment.current()?.grips&&!alignmentGrip)) && (!alignment.running()||['align-submit','align-cancel','exit'].includes(a.id)) && (a.id!=='bench-open'||mode==='anatomy'&&xrPresentation==='vr') && (a.id!=='bench-start'||!benchmark.running()) && (a.id!=='bench-cancel'||benchmark.running()) && (!a.id.startsWith('bench-target-')||benchmark.running()) && (!benchmark.running()||a.id.startsWith('bench-target-')||a.id==='bench-cancel'||a.id==='exit') && (a.id!=='panel-reach'||mode==='anatomy'&&xrPresentation==='vr'&&!benchAligned&&!spatialCal.snapshot().armed) && (a.id!=='exam-open'||mode==='anatomy') && (a.id!=='caliper-arm'||mode==='anatomy'&&!inspectMode&&!section&&!benchAligned) && (a.id!=='section-toggle'||menuPage!=='exam-equipment'||Boolean(section||inspectMode&&selectedLobe)) &&
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
@@ -2141,7 +2151,7 @@ function install(ctx){
       a.disabled=!available;
       const settings=station.snapshot();
       const label=a.id==='align-gain'?'HAND GAIN / '+alignmentGain+'X':a.id==='panel-reach'?'REACH / '+reachProfile.toUpperCase():a.id==='inspect'&&hosted?'SCIENTIFIC STATIONS':a.id==='inspect'&&numerical?'NUMERICAL FIELDS':a.id==='anatomy'&&campusActive&&mode==='anatomy'&&menuPage==='primary'?'ROOM SCIENTIFIC CONSOLE':a.id==='view'&&campusActive?'LABORATORY STATIONS':a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
-        a.id==='record-share'?(localShare?'STOP LOCAL OBSERVER':'LOCAL OBSERVER'):a.id==='review-play'?(reviewPlaying?'PAUSE REVIEW':'PLAY REVIEW'):a.id==='haptic-cue'?(cueEngine.snapshot().enabled?'CONTACT CUES ON':'CONTACT CUES OFF'):a.id==='spatial-proxy'?(showPassiveProxy?'POINTER ON':'POINTER OFF'):a.id==='spatial-planes'?(planeMaskEnabled?'PLANE MASK ON':'PLANE MASK OFF'):a.id==='patient-toggle'?(patientReturn?'LEAVE PATIENT':'ENTER PATIENT STATION'):a.id==='patient-view'?'VIEW '+patientView.toUpperCase():a.id==='body-toggle'?(bodyEnabled?'BODY ON':'BODY OFF'):a.id==='hand-procedure'?(handProcedure?'HAND PROCEDURE ON':'HAND PROCEDURE OFF'):
+        a.id==='record-share'?(localShare?'STOP LOCAL OBSERVER':'LOCAL OBSERVER'):a.id==='review-play'?(reviewPlaying?'PAUSE REVIEW':'PLAY REVIEW'):a.id==='haptic-cue'?(cueEngine.snapshot().enabled?'CONTACT CUES ON':'CONTACT CUES OFF'):a.id==='spatial-proxy'?(showPassiveProxy?'POINTER ON':'POINTER OFF'):a.id==='spatial-planes'?(planeMaskEnabled?'PLANE MASK ON':'PLANE MASK OFF'):a.id==='patient-toggle'?(patientReturn?'LEAVE PATIENT':'ENTER PATIENT STATION'):a.id==='patient-view'?'VIEW '+patientView.toUpperCase():a.id==='body-toggle'?(bodyEnabled?'BODY ON':'BODY OFF'):a.id==='hand-procedure'?('INPUT / '+procedureInputPreference.toUpperCase()):
         a.id==='ebus-mode'?'TYPE '+ebusProbe.snapshot().mode.toUpperCase():a.id==='radial-toggle'?(radialEnabled?'EBUS ON':'EBUS OFF'):
         a.id==='radial-coupling'?(radialCoupling==='air'?'AIR':'IDEAL FLUID'):
         a.id==='radial-range'?'RANGE '+radialRange+' MM':
@@ -2211,10 +2221,10 @@ function install(ctx){
   const monitorHousing=spatialGeometry.monitorHousing(THREE,monitorRoot);
   const monitorControlsCanvas=document.createElement('canvas');monitorControlsCanvas.width=1024;monitorControlsCanvas.height=128;const monitorControlsCtx=monitorControlsCanvas.getContext('2d'),monitorControlsTex=new THREE.CanvasTexture(monitorControlsCanvas);monitorControlsTex.encoding=THREE.sRGBEncoding;
   const monitorToolbar=new THREE.Mesh(new THREE.PlaneGeometry(.70,.078),new THREE.MeshBasicMaterial({map:monitorControlsTex}));monitorToolbar.name='endoscope-independent-control-shelf';monitorToolbar.position.set(0,-.395,.005);monitorRoot.add(monitorToolbar);
-  const monitorActions=[{id:'monitor-focus',label:'Focus',u:.015,v:.10,w:.18,h:.80},{id:'monitor-quality',label:'Quality',u:.21,v:.10,w:.18,h:.80},{id:'monitor-guide',label:'Guide',u:.405,v:.10,w:.18,h:.80},{id:'monitor-station',label:'Settings',u:.60,v:.10,w:.18,h:.80},{id:'monitor-recenter',label:'Recenter',u:.795,v:.10,w:.19,h:.80}];
+  const monitorActions=[{id:'monitor-console',label:'Console',u:.015,v:.10,w:.30,h:.80},{id:'monitor-quality',label:'Quality',u:.35,v:.10,w:.30,h:.80},{id:'monitor-recenter',label:'Recenter',u:.685,v:.10,w:.30,h:.80}];
   const monitorControlSurface=spatialGeometry.create(THREE,monitorToolbar,{width:.70,height:.078,radius:2.5,deckStart:0,depth:.017,texture:monitorControlsTex});
   function paintMonitorControls(){
-    const titles=monitorActions.map(a=>a.id==='monitor-focus'?(monitorFocus?'Restore':'Focus'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.id==='monitor-station'?'Setup':a.label);
+    const titles=monitorActions.map(a=>a.id==='monitor-console'?(worldMenu.visible?'Hide controls':'Controls'):a.id==='monitor-focus'?(monitorFocus?'Restore':'Focus'):a.id==='monitor-guide'?(guideVisible?'Hide guide':'Guide'):a.id==='monitor-quality'?station.snapshot().capture.label:a.id==='monitor-station'?'Setup':a.label);
     uiPaintCache.paint('monitor-controls',[titles,hoverPanels.filter(id=>monitorActions.some(a=>a.id===id))],()=>{delete controlTypography.monitorControls;monitorControlsCtx.clearRect(0,0,1024,128);monitorActions.forEach((a,i)=>recordControl('monitorControls',spatialUI.control(monitorControlsCtx,{x:a.u*1024,y:a.v*128,w:a.w*1024,h:a.h*128,title:titles[i],hovered:hoverPanels.includes(a.id),available:true,action:a.id,physical:true})));monitorControlsTex.needsUpdate=true;});
     monitorControlSurface.setActions(monitorActions);monitorControlSurface.update(hoverPanels);
   }
@@ -2287,7 +2297,7 @@ function install(ctx){
   function paintMonitorChrome(){
     monitorHousing.setStatus(monitorStatus);
     const settings=station.snapshot(),seg=SEG_MAP[scope.segId],live=liveVideo.snapshot(videoClock);
-    const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'STALE'):monitorStatus.toUpperCase();
+    const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'PAUSED / STALE'):monitorStatus==='unavailable'?'SOURCE UNAVAILABLE':monitorStatus.toUpperCase();
     const blocked=Boolean(scope.motionEvidence?.blocked),pending=shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING';
     const status=blocked?'BLOCKED':pending?'CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' / '+settings.fovDegrees+'°';
     const detail=blocked?String(scope.motionEvidence.reason||'RETRACT').replaceAll('_',' '):'Path '+Math.round(scope.depth)+' mm';
@@ -2611,7 +2621,7 @@ function install(ctx){
     calibratedSimulatorInput:physicalControl?.snapshot()||null,
     XR17CInstrumentTrace:traceSummary(),
     XR17CTrackedControllerProxy:toolProxy.snapshot(),
-    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,clinicalNavigation:false,handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()})),manipulation:{mode:handTransformMode,axis:handAxis,directGrasps:handDirectGrasps,pairFrames:handPairFrames,pairPauses:handPairPauses,physicalAccuracyVerified:false,gain:handGain},instrumentHands:{steering:handSteeringMode,thumb:thumbLever.snapshot(),commandedFeedTravelMm:handFeedMm,shaftHeld:handShaftHeld,physicalCalibration:false}},
+    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,procedureInputPreference,procedureInputChanges,procedureInputFacts:procedureInputFacts(),clinicalNavigation:false,handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()})),manipulation:{mode:handTransformMode,axis:handAxis,directGrasps:handDirectGrasps,pairFrames:handPairFrames,pairPauses:handPairPauses,physicalAccuracyVerified:false,gain:handGain},instrumentHands:{steering:handSteeringMode,thumb:thumbLever.snapshot(),commandedFeedTravelMm:handFeedMm,shaftHeld:handShaftHeld,physicalCalibration:false}},
     virtualVideoScope:{visible:videoScope.group.visible,clutchHeld,referenceDimensions:videoScope.reference,calibrated:false},
     deviceLab:{depthOpticsAvailable,opticsEnabled,opticsApplied:Boolean(depthOpticsAvailable&&opticsEnabled),shaft:shaftEvidence,channel:channel.snapshot()},
     instrumentInputs:{tipH:scope.deflH,tipV:scope.deflV,shaftRollRad:scope.roll},
@@ -2869,12 +2879,12 @@ function install(ctx){
     rBro.xr.setReferenceSpace?.(null);clearSpatialCalibration();planeMaskEnabled=false;spatialFinal=null;workspaceMoves=0;workspaceRelayout=false;travelMode=false;travelSteps=0;travelBlocked=0;resetTravelGates();panelOffset=0;panelMoves=0;panelTarget='monitor';handPanelMoves=handPanelLosses=handPanelBlocked=0;reachProfile='standard';panelPinned.clear();panelEdit=null;environmentEvidence=upgrade.observeEnvironment(null);environmentLast=-Infinity;regionalDisplay=false;regionalLast=-Infinity;regionalEvidenceFinal=null;contactProxy={state:'UNAVAILABLE'};sectionAxis='x';sectionFraction=.5;mrAnchorFault=false;accessoryLast=-Infinity;regionalEvidence.reset();mrQuality.reset();couplingEvidence.reset();handGrasped.fill(false);accessoryEvidence={state:'UNAVAILABLE'};
     active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;xrQualityEvidence.reset();resetControllerRecovery();handNeutral.fill(false);resetHandIntent(true);
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
-    guideVisible=true;guideStep=0;guideActions=0;
+    guideVisible=false;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
     procedureAnchor=null;selectGates.forEach(g=>g.reset());uiFocus.forEach(g=>g.reset());videoIntervalFloor=0;monitorBudget=instrument.videoCadenceGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
     motionEnabled=false;motionEvidence=respiratoryMotion.reset();motionReport=null;ctx.setReferenceMotion?.(1);
-    ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;resetEmbodiedGrip();
+    ebusProbe.reset();probeGrip.reset();ebusVisual.hide();radialEnabled=false;radialCoupling='air';radialLast=-Infinity;radialRange=20;radialEvidence=null;bodyEnabled=true;handProcedure=false;procedureInputPreference='auto';procedureInputChanges=0;resetEmbodiedGrip();
     toolProxy.reset();toolProxyOverlay.visible=false;
     physicalBench?.reset();
     scopeTarget.setSize(station.snapshot().capture.width,station.snapshot().capture.height);
@@ -2934,7 +2944,7 @@ function install(ctx){
         ctx.setReferenceMotion?.(1);procedureMetrics.suspend();health.event('viewerPoseLost');health.endFrame({poseAvailable:false});
         nativeQuad?.update({visible:false});
         if(physicalControl?.snapshot().armed)physicalControl.stop('TRACKING_LOST');
-        viewerValid=false;ebusScreen.visible=false;endoscopyTower.hide();ultrasoundTower.hide();if(benchAligned){invalidateBench();mGrp.visible=false;placed=false;}clearSpatialCalibration();patientStation.group.visible=false;compactDock.visible=false;scope.velocity=0;stopPanelEdit();regionalEvidence.suspend();release(0);release(1);
+        viewerValid=false;if(benchAligned){invalidateBench();mGrp.visible=false;placed=false;}clearSpatialCalibration();scope.velocity=0;stopPanelEdit();regionalEvidence.suspend();release(0);release(1);
         ebusVisual.hide();probeGrip.reset();toolProxyOverlay.visible=false;videoScope.group.visible=false;shaftClutch.reset();clutchAxis=null;clutchHeld=false;
         if(mrReticle)mrReticle.visible=false;
         handSeen.fill(false);handPinched.fill(false);handGrasped.fill(false);mrQuality.observe(null);embodiment.reset();resetEmbodiedGrip();handSamples={};handMenuBlocked={left:false,right:false};
@@ -2983,8 +2993,8 @@ function install(ctx){
       poll(dt);
       if(analogChangedAt&&!grab.some(Boolean)&&performance.now()-analogChangedAt>380)
         finishViewChange();
-      updateTrackedHands(frame);if(queuedProcedureAction){const q=queuedProcedureAction;queuedProcedureAction=null;drainingProcedureAction=true;try{activate(q.action,q.inputSource,q.inputOwner);}finally{drainingProcedureAction=false;}}updateAlignment(time);if(benchmark.running()&&(menuPage!=='hmi-benchmark'||!worldMenu.visible||mode!=='anatomy'))benchmark.finish(performance.now(),'workspace-changed');if(benchmark.running()){const b=benchmark.current();benchmark.observe(b.source==='controller-ray'?currentControllerPose[b.owner]:handSeen[b.owner]&&(b.source!=='hand-ray'||handRayFresh[b.owner]));}updateEmbodiedBody(frame);updateSummon();updateGrab();updateExamVisual();if(examCapture.current()&&menuPage==='exam-equipment'&&time-examPaintAt>120){examPaintAt=time;paint();}for(let i=0;i<2;i++){const anchor=handAnchors[i],marker=contactMarkers[i];if(anchor&&grabSource[i]==='hand'&&mode==='anatomy'){anchor.mesh.updateWorldMatrix(true,false);marker.position.copy(anchor.mesh.localToWorld(anchor.local.clone()));marker.visible=true;}else marker.visible=false;}updatePanelEdit(dt);updateSteering();
-      compactDock.visible=active&&viewerValid&&!worldMenu.visible;
+      updateTrackedHands(frame);refreshProcedureInput();if(queuedProcedureAction){const q=queuedProcedureAction;queuedProcedureAction=null;drainingProcedureAction=true;try{activate(q.action,q.inputSource,q.inputOwner);}finally{drainingProcedureAction=false;}}updateAlignment(time);if(benchmark.running()&&(menuPage!=='hmi-benchmark'||!worldMenu.visible||mode!=='anatomy'))benchmark.finish(performance.now(),'workspace-changed');if(benchmark.running()){const b=benchmark.current();benchmark.observe(b.source==='controller-ray'?currentControllerPose[b.owner]:handSeen[b.owner]&&(b.source!=='hand-ray'||handRayFresh[b.owner]));}updateEmbodiedBody(frame);updateSummon();updateGrab();updateExamVisual();if(examCapture.current()&&menuPage==='exam-equipment'&&time-examPaintAt>120){examPaintAt=time;paint();}for(let i=0;i<2;i++){const anchor=handAnchors[i],marker=contactMarkers[i];if(anchor&&grabSource[i]==='hand'&&mode==='anatomy'){anchor.mesh.updateWorldMatrix(true,false);marker.position.copy(anchor.mesh.localToWorld(anchor.local.clone()));marker.visible=true;}else marker.visible=false;}updatePanelEdit(dt);updateSteering();
+      if(mode==='procedure'&&xrPresentation==='vr'){guidePlane.visible=false;compactDock.visible=false;}else compactDock.visible=active&&viewerValid&&!worldMenu.visible;
       updateToolProxy();updateVideoScope(frame,dt);updatePointerAim(time);
       for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.update(hoverPanels,time);sampleVisualGeometry(time);
       // The identical SI-unit R3 solver used in the research laboratory;
@@ -3070,7 +3080,8 @@ function install(ctx){
       const nativeActive=nativeQuad?.update({renderer:rBro,frame,target:scopeTarget,
         space:rBro.xr.getReferenceSpace(),position:{x:p.x,y:p.y,z:p.z},
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
-      monitorImage.visible=mode==='procedure'&&videoFresh&&monitorStatus==='live'&&!nativeActive;
+      // If a previously successful render is merely stale, keep the last source image visibly marked PAUSED / STALE. A failed render may have overwritten it, so do not display on error.
+      monitorImage.visible=mode==='procedure'&&monitorStatus==='live'&&!nativeActive&&(videoFresh||liveVideo.snapshot(time).ageMs!==null);
       if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
