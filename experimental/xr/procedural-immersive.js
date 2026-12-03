@@ -2302,8 +2302,8 @@ function install(ctx){
     if(!regionalOverlay){regionalOverlay=new THREE.Group();regionalOverlay.name='AG03 regional reference ventilation display';for(const l of lobes){const marker=new THREE.Mesh(new THREE.SphereGeometry(.035,12,8),new THREE.MeshBasicMaterial({color:0x77aabb,transparent:true,opacity:.85,depthWrite:false}));marker.userData.lobe=l.id;regionalOverlay.add(marker);}mGrp.add(regionalOverlay);}
     regionalOverlay.visible=regionalDisplay&&mode==='procedure'&&getMeshMode()==='reference';if(!regionalOverlay.visible||now-regionalLast<400)return;regionalLast=now;const values=regionalEvidence.snapshot().regions;const baseline=.0025/5;for(const marker of regionalOverlay.children){const l=lobes.find(v=>v.id===marker.userData.lobe);if(!l)continue;l.mesh.geometry.computeBoundingBox();const center=l.mesh.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(l.mesh.matrixWorld);marker.position.copy(mGrp.worldToLocal(center));const value=values[l.id]?.netM3;const scale=upgrade.regionalDisplayScale(value,baseline);marker.visible=scale!==null;if(scale!==null){marker.scale.setScalar(1+8*(scale-1));marker.material.color.setHex(scale>=1?0x6da9bd:0xc4a076);}}}
   function paintMonitorChrome(){
-    monitorHousing.setStatus(monitorStatus);
     const settings=station.snapshot(),seg=SEG_MAP[scope.segId],live=liveVideo.snapshot(videoClock);
+    monitorHousing.setStatus(monitorStatus==='live'&&!live.fresh?'unavailable':monitorStatus);
     const state=monitorStatus==='live'?(live.fresh?'LIVE SIM':'PAUSED'):monitorStatus==='unavailable'?'UNAVAILABLE':monitorStatus.toUpperCase();
     const blocked=Boolean(scope.motionEvidence?.blocked),pending=shaftEvidence.reason==='CURRENT_SHAFT_CERTIFICATE_PENDING';
     const status=blocked?'BLOCKED':pending?'CHECK PENDING':scopeTarget.width+'×'+scopeTarget.height+' / '+settings.fovDegrees+'°';
@@ -2888,7 +2888,7 @@ function install(ctx){
     rBro.xr.setReferenceSpace?.(null);clearSpatialCalibration();planeMaskEnabled=false;spatialFinal=null;workspaceMoves=0;workspaceRelayout=false;travelMode=false;travelSteps=0;travelBlocked=0;resetTravelGates();panelOffset=0;panelMoves=0;panelTarget='monitor';handPanelMoves=handPanelLosses=handPanelBlocked=0;reachProfile='standard';panelPinned.clear();panelEdit=null;environmentEvidence=upgrade.observeEnvironment(null);environmentLast=-Infinity;regionalDisplay=false;regionalLast=-Infinity;regionalEvidenceFinal=null;contactProxy={state:'UNAVAILABLE'};sectionAxis='x';sectionFraction=.5;mrAnchorFault=false;accessoryLast=-Infinity;regionalEvidence.reset();mrQuality.reset();couplingEvidence.reset();handGrasped.fill(false);accessoryEvidence={state:'UNAVAILABLE'};
     active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;xrQualityEvidence.reset();resetControllerRecovery();handNeutral.fill(false);resetHandIntent(true);
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
-    guideVisible=false;guideStep=0;guideActions=0;
+    guideVisible=xrPresentation==='ar';guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
     procedureAnchor=null;selectGates.forEach(g=>g.reset());uiFocus.forEach(g=>g.reset());videoIntervalFloor=0;monitorBudget=instrument.videoCadenceGovernor();station.reset();const labProfile=global.PulmoLaboratoryBridge?.fromQuery(new URLSearchParams(location.search));if(labProfile)for(const [key,value] of Object.entries(labProfile))station.set(key,value);channel.reset();insertedShaft.hide();opticsEnabled=false;procedureMetrics.reset(SEGS);
     registrationObserver.reset();registrationEvidence=registrationObserver.snapshot();contactEvidence=global.PulmoXRContactInterface.evaluate();resetHapticContext();hapticFinal=null;
@@ -3091,7 +3091,7 @@ function install(ctx){
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
       // If a previously successful render is merely stale, keep the last source image visibly marked PAUSED / STALE. A failed render may have overwritten it, so do not display on error.
       monitorImage.visible=mode==='procedure'&&monitorPresentation(monitorStatus,videoFresh,liveVideo.snapshot(time).ageMs,nativeActive).imageVisible;
-      if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},xrPresentation==='vr'&&mode==='procedure'?null:monitorImage.material);
+      if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state,primaryMonitorOnly:xrPresentation==='vr'&&mode==='procedure'},xrPresentation==='vr'&&mode==='procedure'?null:monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
       try{rBro.render(scene,vrCam)}
@@ -3115,7 +3115,7 @@ function install(ctx){
       presentationOptimization:uiPaintCache.snapshot(),
       xrFoveation:qualityStatus,
       sessionType:xrPresentation==='ar'?'immersive-ar':'immersive-vr',
-      procedureGuide:{visible:guideVisible,step:guideStep,actions:guideActions},
+      procedureGuide:{visible:Boolean(guidePlane?.visible),presentation:xrPresentation==='vr'?'INTEGRATED_CONSOLE':'SEPARATE_REFERENCE_GUIDE',step:guideStep,actions:guideActions},
       procedureStation:station.snapshot(),
       nativeQuadEvidence:nativeQuad?.snapshot()||null,
       xrCapabilityEvidence:xrCapabilities.snapshot(),
