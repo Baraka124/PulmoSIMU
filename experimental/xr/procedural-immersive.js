@@ -270,6 +270,8 @@ function install(ctx){
   let boundsCache=null,limitsApplied=0,scaleClamps=0,workspaceClamps=0;
   const viewHistory=global.PulmoXRViewHistory.create(24);
   let pivotMode='center',axisMode='yaw',analogChangedAt=0;
+  const handManip=global.PulmoXRHandManipulation,graspGates=[handManip.createGraspGate(),handManip.createGraspGate()],handAnchors=[null,null];
+  let handTransformMode='free',handAxis='free',grabRebase=false,handPairRebase=false,handPairFrames=0,handPairPauses=0,handDirectGrasps=0;
   let orientationLocked=false,orientationAnchor=null,ctSpatial=null,ctAxis='axial';
   const viewPose=()=>({
     position:mGrp.position.toArray(),quaternion:mGrp.quaternion.toArray(),
@@ -413,7 +415,7 @@ function install(ctx){
     if(source&&grabSource[i]&&grabSource[i]!==source)return;
     if(input&&grab[i]&&grab[i].input!==input)return;
     const endedGrab=grab[i];
-    lobeGrabs[i]=null;
+    lobeGrabs[i]=null;handAnchors[i]=null;
     grab[i]=null;grabSource[i]=null;
     if(endedGrab&&!grab.some(Boolean))finishViewChange();
     if(endedGrab){
@@ -423,9 +425,9 @@ function install(ctx){
       if(source==='controller')haptic(i,.10,22);
     }
     if(scopeSteering?.i===i&&(!source||source==='controller'))scopeSteering=null;
-    if(grab[0]&&!grab[1])capture(0);
-    if(grab[1]&&!grab[0])capture(1);
-    gesture=null;
+    if(grab[0]&&!grab[1]){if(endedGrab?.input==='grasp'||source==='hand'||grabSource[0]==='hand')grabRebase=true;else capture(0);}
+    if(grab[1]&&!grab[0]){if(endedGrab?.input==='grasp'||source==='hand'||grabSource[1]==='hand')grabRebase=true;else capture(1);}
+    gesture=null;handPairRebase=false;
   };
   // Actual source centerlines and scope position, independent of the optical feed.
   const routeOverlay=new THREE.Group();routeOverlay.name='xr21-source-airway-location';routeOverlay.visible=false;mGrp.add(routeOverlay);
@@ -707,14 +709,14 @@ function install(ctx){
     compositionCount++;compositionEvidence={method:result.method,reports:result.reports,protectedEnvelope,pinnedWindows:fixed.length,layoutEvents:compositionCount,physicalOcclusionVerified:false};
   }
   let lastContact=null;
-  function surfaceContact(i,source='controller'){
+  function surfaceContact(i,source='controller',radius=source==='hand'?.045:.155){
     const controller=source==='hand'?handProxies[i]:trackedController(i);
     if(!controller||!global.PulmoXRSurface)return {hit:false,reason:'tracker-unavailable'};
     controller.updateMatrixWorld(true);
     const point=controller.getWorldPosition(new THREE.Vector3());
     try{
       const result=global.PulmoXRSurface.contact(THREE,surfaceTarget(),point,
-        {radius:.155,maxMeshes:256});
+        {radius,maxMeshes:256});
       lastContact={hit:result.hit,reason:result.reason,
         distanceM:result.distanceM};
       return result;
@@ -730,7 +732,7 @@ function install(ctx){
     grip.updateMatrixWorld(true);mGrp.updateMatrixWorld(true);
     grab[i].relative.copy(grip.matrixWorld).invert().multiply(mGrp.matrixWorld);
   }
-  function startGrab(i,source='controller',input='grip'){
+  function startGrab(i,source='controller',input='grip',nearEvidence=null){
     if(spatialCal.snapshot().armed||benchAligned)return false;
     const side=controllerSide[i]||controllerSources[i]?.handedness;
     if(source==='controller'&&input==='grip'&&active&&menuPage==='panel-edit'){if(mode==='procedure'){uiFocus[i].capture();scope.velocity=0;grabFeedback='FIXED PROCEDURE LANES / USE SIZE PRESET OR RESET';paint();return false;}const object=selectedPanel();if(startPanelEdit(i,object)){scope.velocity=0;scopeSteering=null;shaftClutch.reset();if(physicalControl?.snapshot().armed)physicalControl.stop('WINDOW_EDIT');grabFeedback='HOLD GRIP / MOVE SELECTED WINDOW';paint();return true;}}
@@ -752,10 +754,10 @@ function install(ctx){
     const grip=source==='hand'?handProxies[i]:trackedController(i);
     if(!grip)return false;
     // A near-hand contact is tested against original mesh triangles.
-    const near=surfaceContact(i,source);
+    const near=nearEvidence||surfaceContact(i,source,source==='hand'&&input!=='grasp'?.035:undefined);
     // If the anatomy is beyond arm's reach, pointing + holding either
     // trigger or grip also acquires the ORIGINAL mesh via triangle raycast.
-    const remote=!near.hit
+    const remote=!near.hit&&(source==='controller'||(input!=='grasp'&&handRayFresh[i]))
       ?(source==='controller'?chosen.organ:global.PulmoXRRemoteTarget.pick(THREE,hands[i],surfaceTarget(),{maxDistance:2.5})):null;
     if(!near.hit&&!remote?.hit){
       attempts.rejected++;
@@ -766,6 +768,7 @@ function install(ctx){
         distanceM:null};
       paint();return false;
     }
+    function markAnchor(){if(source!=='hand'||!near.hit||!near.point)return;const mesh=surfaceTarget().map(o=>o.getObjectByProperty('uuid',near.meshUuid)).find(Boolean);if(mesh){mesh.updateWorldMatrix(true,false);handAnchors[i]={mesh,local:mesh.worldToLocal(new THREE.Vector3(...near.point))};handDirectGrasps++;}}
     if(inspectMode){
       const lobe=lobes.find(l=>l.mesh===remote?.object||l.mesh.uuid===near.meshUuid);
       if(!lobe)return false;
@@ -773,7 +776,7 @@ function install(ctx){
       if(lobeGrabs.some(g=>g?.members.some(m=>members.includes(m.lobe))))return false;
       grip.updateMatrixWorld(true);
       lobeGrabs[i]={lobe,members:members.map(l=>{l.mesh.updateMatrixWorld(true);return {lobe:l,relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(l.mesh.matrixWorld)}})};
-      grabSource[i]=source;grab[i]={input,method:'lobe-inspection'};selectedLobe=lobe.id;
+      grabSource[i]=source;grab[i]={input,method:'lobe-inspection'};markAnchor();selectedLobe=lobe.id;
       grabFeedback='INSPECT / '+lobe.name.toUpperCase();paint();return true;
     }
     if(analogChangedAt)finishViewChange();
@@ -788,14 +791,14 @@ function install(ctx){
       startPosition:mGrp.position.clone(),startQuaternion:mGrp.quaternion.clone()};
     capture(i);
     if(source==='controller')haptic(i,.31,48);
-    grabFeedback='HOLD '+input.toUpperCase()+' / MOVE CONTROLLER / '+method.toUpperCase();
+    markAnchor();grabFeedback='HOLD '+input.toUpperCase()+' / '+(source==='hand'?'MOVE HAND':'MOVE CONTROLLER')+' / '+method.toUpperCase();
     if(grab[0]&&grab[1]){
       effectiveGrip(0).updateWorldMatrix(true,false);
       effectiveGrip(1).updateWorldMatrix(true,false);
       const a=effectiveGrip(0).getWorldPosition(new THREE.Vector3());
       const b=effectiveGrip(1).getWorldPosition(new THREE.Vector3());
       gesture={a:a.clone(),b:b.clone(),center:a.clone().add(b).multiplyScalar(.5),
-        position:mGrp.position.clone(),quat:mGrp.quaternion.clone(),scale:mGrp.scale.x};
+        position:mGrp.position.clone(),quat:mGrp.quaternion.clone(),scale:mGrp.scale.x};handPairRebase=grabSource.every(s=>s==='hand');grabRebase=false;
     }else gesture=null;
     paint();
     return true;
@@ -819,9 +822,22 @@ function install(ctx){
       }return;
     }
     const previousPosition=mGrp.position.clone(),previousOrientation=mGrp.quaternion.clone();
+    if(grabRebase){grabRebase=false;for(let i=0;i<2;i++)if(grab[i])capture(i);return;}
     if(grab[0]&&grab[1]&&gesture){
       effectiveGrip(0).updateMatrixWorld(true);effectiveGrip(1).updateMatrixWorld(true);
       const a=effectiveGrip(0).getWorldPosition(new THREE.Vector3()),b=effectiveGrip(1).getWorldPosition(new THREE.Vector3());
+      if(grabSource.every(s=>s==='hand')){
+        if(a.distanceTo(b)<.08){handPairRebase=true;handPairPauses++;return;}
+        if(handPairRebase){gesture={a:a.clone(),b:b.clone(),center:a.clone().add(b).multiplyScalar(.5),position:mGrp.position.clone(),quat:mGrp.quaternion.clone(),scale:mGrp.scale.x};handPairRebase=false;return;}
+        const left=handSide[0]==='left'?0:handSide[1]==='left'?1:-1;if(left<0||handSide[1-left]!=='right'){handPairRebase=true;return;}
+        const first=left===0?gesture.a:gesture.b,second=left===0?gesture.b:gesture.a;
+        const plan=handManip.plan({left:first.toArray(),right:second.toArray(),currentLeft:(left===0?a:b).toArray(),currentRight:(left===0?b:a).toArray(),mode:handTransformMode,axis:handAxis});
+        if(!plan){handPairRebase=true;handPairPauses++;return;}
+        const scaling=limits.clampScale(gesture.scale*plan.scaleRatio,modelExtent()),rotation=new THREE.Quaternion(...plan.quaternion);
+        if(orientationLocked)rotation.identity();
+        const offset=gesture.position.clone().sub(new THREE.Vector3(...plan.pivot)).applyQuaternion(rotation).multiplyScalar(scaling/gesture.scale);
+        mGrp.position.copy(new THREE.Vector3(...plan.target)).add(offset);mGrp.quaternion.copy(rotation).multiply(gesture.quat);mGrp.scale.setScalar(scaling);handPairFrames++;
+      }else{
       const initial=gesture.b.clone().sub(gesture.a),current=b.clone().sub(a);
       const sizing=limits.scaleFromHands(gesture.scale,initial.length(),
         current.length(),modelExtent());
@@ -832,6 +848,7 @@ function install(ctx){
       mGrp.position.copy(a.add(b).multiplyScalar(.5)).add(offset);
       mGrp.quaternion.copy(rotation).multiply(gesture.quat);
       mGrp.scale.setScalar(scaling);
+      }
     }else{
       const i=grab[0]?0:1;
       effectiveGrip(i).updateMatrixWorld(true);
@@ -852,7 +869,7 @@ function install(ctx){
       attempts.movedFrames++;
   }
   const handNeutral=[false,false],handIntent=[0,1].map(()=>global.PulmoXRHandIntent.createHand()),handTouch=[0,1].map(()=>global.PulmoXRHandIntent.createTouch()),directHandCapture=[false,false],directHandHover=[null,null],handRayFresh=[false,false],handSide=[null,null];let directPressAt=-Infinity;
-  function resetHandIntent(counts=false){handIntent.forEach(g=>counts?g.resetCounts():g.reset());handTouch.forEach(g=>counts?g.resetCounts():g.reset());directHandCapture.fill(false);directHandHover.fill(null);handRayFresh.fill(false);handSide.fill(null);handMenuBlocked={left:false,right:false};if(counts)directPressAt=-Infinity;}
+  function resetHandIntent(counts=false){graspGates.forEach(g=>g.reset());handAnchors.fill(null);grabRebase=handPairRebase=false;if(counts){handPairFrames=handPairPauses=handDirectGrasps=0;handTransformMode=handAxis='free';}handIntent.forEach(g=>counts?g.resetCounts():g.reset());handTouch.forEach(g=>counts?g.resetCounts():g.reset());directHandCapture.fill(false);directHandHover.fill(null);handRayFresh.fill(false);handSide.fill(null);handMenuBlocked={left:false,right:false};if(counts)directPressAt=-Infinity;}
   function directPanelContact(point){const candidates=[];for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface]){let visible=true;for(let p=surface.root;p;p=p.parent)if(!p.visible){visible=false;break;}if(!visible)continue;const hit=surface.touchAt(point);if(hit)candidates.push({...hit,key:surface.root.uuid+'|'+hit.key});}return candidates.sort((a,b)=>Math.abs(a.depth)-Math.abs(b.depth))[0]||null;}
   function updateTrackedHands(frame){
     const now=performance.now();
@@ -879,7 +896,7 @@ function install(ctx){
         if(!o||![o.x,o.y,o.z,o.w].every(Number.isFinite)||Math.hypot(o.x,o.y,o.z,o.w)<.5)continue;
         const state=handIntent[i].step({id:source,time:now,index:[a.x,a.y,a.z],thumb:[b.x,b.y,b.z],wrist:wristPos,palm,neutral:Boolean(middle&&palm&&Math.hypot(...middle.map((x,k)=>x-palm[k]))>.035)});
         if(!state.valid)continue;
-        if(state.sourceChanged){if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip();if(handSide[i])handMenuBlocked[handSide[i]]=false;}
+        if(state.sourceChanged){graspGates[i].reset();if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip();if(handSide[i])handMenuBlocked[handSide[i]]=false;}
         handSide[i]=source.handedness;
         const pA=new THREE.Vector3(...state.index),pB=new THREE.Vector3(...state.thumb);
         const proxy=handProxies[i];
@@ -893,7 +910,7 @@ function install(ctx){
         }
         proxy.position.copy(pA).add(pB).multiplyScalar(.5);
         const palmJoint=source.hand.get('middle-finger-phalanx-proximal');const palmPose=palmJoint&&frame.getJointPose(palmJoint,space)?.transform?.position;
-        if(handGrasped[i]&&palmPose)proxy.position.set(palmPose.x,palmPose.y,palmPose.z);
+        if(handGrasped[i])proxy.position.set(...state.palm);
         const wrist=source.hand.get('wrist');
         const w=wrist?frame.getJointPose(wrist,space):null;
         if(w?.transform?.orientation){
@@ -903,10 +920,7 @@ function install(ctx){
         proxy.updateMatrixWorld(true);valid[i]=true;
         handSeen[i]=true;
         updateHandVisual(i,source,frame,space);
-        if(contactMarkers[i]){
-          contactMarkers[i].position.copy(proxy.position);
-          contactMarkers[i].visible=mode==='anatomy';
-        }
+        if(contactMarkers[i])contactMarkers[i].visible=false;
         handNeutral[i]=state.ready;
         const pressed=!handGrasped[i]&&state.pinched;
         // While an instrument or anatomy is held, do not acquire a UI surface.
@@ -917,11 +931,12 @@ function install(ctx){
         directHandCapture[i]=Boolean(near||touch.capture);directHandHover[i]=touch.hover??null;
         if(directHandCapture[i]){handMenuBlocked[source.handedness]=true;scope.velocity=0;scopeSteering=null;if(touch.action&&now-directPressAt>=200){directPressAt=now;attempts.menuActions++;activate(touch.action);}}
         if(!directHandCapture[i]&&pressed&&!handPinched[i]&&handNeutral[i]){
-          const hit=handRayFresh[i]&&!occupied?panelIntersection(rayFrom(i)):null;
+          const anatomyNear=mode==='anatomy'&&placed&&!occupied?surfaceContact(i,'hand',.035):null;
+          const hit=!anatomyNear?.hit&&handRayFresh[i]&&!occupied?panelIntersection(rayFrom(i)):null;
           if(hit){handMenuBlocked[source.handedness]=true;scope.velocity=0;if(hit.action){attempts.menuActions++;activate(hit.action);}else{grabFeedback='PANEL SURFACE / NO CONTROL SELECTED';paint();}}
           else if(mode==='anatomy'&&!occupied){
             if(xrPresentation==='ar'&&!placed){confirmOrManualMR();}
-            else if(handRayFresh[i]||surfaceContact(i,'hand').hit)startGrab(i,'hand');
+            else if(handRayFresh[i]||anatomyNear?.hit)startGrab(i,'hand','pinch',anatomyNear);
           }else if(mode==='procedure'&&!handProcedure&&scope.atBranch&&!accessoryDeployed()&&!probeLocked()){
             confirmAimedBranch();
           }
@@ -929,12 +944,13 @@ function install(ctx){
         handPinched[i]=pressed;if(!pressed&&!directHandCapture[i])handMenuBlocked[source.handedness]=false;
         // A closed-hand grasp is separate from pinch/menu input and only acquires near anatomy.
         const closed=mode==='anatomy'&&placed&&!pressed&&upgrade.grasp({wrist:wristPos,palm,index:pA.toArray(),middle:joint('middle-finger-tip'),ring:joint('ring-finger-tip'),pinky:joint('pinky-finger-tip'),thumb:pB.toArray(),held:handGrasped[i]});
-        if(closed&&!handGrasped[i]&&!grab[i]&&handNeutral[i]&&!directHandCapture[i]){if(palm){proxy.position.set(...palm);proxy.updateMatrixWorld(true);}const near=surfaceContact(i,'hand');if(near.hit){startGrab(i,'hand','grasp');handGrasped[i]=grabSource[i]==='hand';}}
+        const graspEdge=graspGates[i].step({valid:mode==='anatomy'&&placed&&state.ready&&!directHandCapture[i]&&!pressed,closed,open:!closed&&Boolean(middle&&palm&&Math.hypot(...middle.map((x,k)=>x-palm[k]))>.045),time:now});
+        if(graspEdge&&!handGrasped[i]&&!grab[i]&&handNeutral[i]&&!directHandCapture[i]){proxy.position.set(...state.palm);proxy.updateMatrixWorld(true);const near=surfaceContact(i,'hand',.045);if(near.hit){startGrab(i,'hand','grasp',near);handGrasped[i]=grabSource[i]==='hand';}}
         if(!closed&&handGrasped[i]){release(i,'hand','grasp');handGrasped[i]=false;}
       }
     }
     for(let i=0;i<2;i++)if(!found[i]||!valid[i]){
-      if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip();}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
+      graspGates[i].reset();if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip();}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
       handSeen[i]=false;handPinched[i]=true;handGrasped[i]=false;handNeutral[i]=false;handIntent[i].reset();handTouch[i].reset();directHandCapture[i]=false;
       if(contactMarkers[i])contactMarkers[i].visible=false;
       if(grabSource[i]==='hand')release(i,'hand');
@@ -1362,6 +1378,7 @@ function install(ctx){
       grabFeedback='PROCEDURE STATION / '+key.toUpperCase()+' UPDATED';
       paint();return;
     }
+    if(action==='hand-transform'||action==='hand-axis'){if(mode!=='anatomy'||grab.some(Boolean))return;const list=action==='hand-transform'?handManip.modes:handManip.axes;if(action==='hand-transform')handTransformMode=list[(list.indexOf(handTransformMode)+1)%list.length];else handAxis=list[(list.indexOf(handAxis)+1)%list.length];grabFeedback='TWO HANDS / '+handTransformMode.toUpperCase()+' / AXIS '+handAxis.toUpperCase();paint();return;}
     if(action==='undo'||action==='redo'){
       if(!stepViewHistory(action))grabFeedback='NO '+action.toUpperCase()+' VIEW AVAILABLE';
       paint();return;
@@ -1822,12 +1839,14 @@ function install(ctx){
     'haptic-lab':[{id:'haptic-cue',label:'CONTACT CUES',u:.05,v:.54,w:.43,h:.12},{id:'haptic-arm',label:'ARM LOCAL DRY RUN',u:.52,v:.54,w:.43,h:.12},{id:'haptic-stop',label:'STOP DRY RUN',u:.05,v:.69,w:.43,h:.12},{id:'haptic-back',label:'BACK TO TRACE',u:.52,v:.69,w:.43,h:.12},{id:'session-review-open',label:'MOTION REVIEW',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
     'session-review':[{id:'record-start',label:'START RECORDING',u:.05,v:.54,w:.43,h:.095},{id:'record-stop',label:'STOP / REVIEW',u:.52,v:.54,w:.43,h:.095},{id:'review-prev',label:'PREVIOUS SECOND',u:.05,v:.65,w:.43,h:.095},{id:'review-next',label:'NEXT SECOND',u:.52,v:.65,w:.43,h:.095},{id:'review-play',label:'PLAY / PAUSE',u:.05,v:.76,w:.43,h:.095},{id:'record-share',label:'LOCAL OBSERVER',u:.52,v:.76,w:.43,h:.095},{id:'review-back',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'record-clear',label:'CLEAR RECORDING',u:.52,v:.87,w:.43,h:.095}],
     precision:[
-      {id:'undo',label:'UNDO',u:.05,v:.54,w:.43,h:.12},
-      {id:'redo',label:'REDO',u:.52,v:.54,w:.43,h:.12},
-      {id:'pivot',label:'PIVOT CENTER',u:.05,v:.69,w:.43,h:.12},
-      {id:'axis',label:'AXIS YAW',u:.52,v:.69,w:.43,h:.12},
-      {id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},
-      {id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}
+      {id:'undo',label:'UNDO',u:.05,v:.54,w:.43,h:.095},
+      {id:'redo',label:'REDO',u:.52,v:.54,w:.43,h:.095},
+      {id:'pivot',label:'PIVOT CENTER',u:.05,v:.65,w:.43,h:.095},
+      {id:'axis',label:'AXIS YAW',u:.52,v:.65,w:.43,h:.095},
+      {id:'hand-transform',label:'HANDS FREE',u:.05,v:.76,w:.43,h:.095},
+      {id:'hand-axis',label:'HAND AXIS FREE',u:.52,v:.76,w:.43,h:.095},
+      {id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},
+      {id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ]
   };
   for(const actions of Object.values(panelLayouts))actions.push({id:'console-reading',label:'Read',u:.68,v:.018,w:.14,h:.066},{id:'console-collapse',label:'Minimize',u:.83,v:.018,w:.14,h:.066});
@@ -1999,6 +2018,7 @@ function install(ctx){
         a.id==='station-optics'?'VIEW '+settings.fovDegrees+' DEG':
         a.id==='station-control'?(settings.control==='fine'?'FINE INSERTION':'STANDARD INSERTION'):
         a.id==='scale'&&role==='patient'&&getCTStudy?.()?'CT SECTIONS':
+        a.id==='hand-transform'?'HANDS '+handTransformMode.toUpperCase():a.id==='hand-axis'?'HAND AXIS '+handAxis.toUpperCase():
         a.id==='axis'&&orientationLocked?'ORIENTATION LOCKED':
         a.id==='ct-axis'?'PLANE '+ctAxis.toUpperCase():
         a.id==='ct-sections'&&ctSpatial?(ctSpatial.snapshot().visible?'HIDE MPR':'SHOW MPR'):
@@ -2439,7 +2459,7 @@ function install(ctx){
     calibratedSimulatorInput:physicalControl?.snapshot()||null,
     XR17CInstrumentTrace:traceSummary(),
     XR17CTrackedControllerProxy:toolProxy.snapshot(),
-    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,clinicalNavigation:false,handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()}))},
+    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,clinicalNavigation:false,handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()})),manipulation:{mode:handTransformMode,axis:handAxis,directGrasps:handDirectGrasps,pairFrames:handPairFrames,pairPauses:handPairPauses,physicalAccuracyVerified:false}},
     virtualVideoScope:{visible:videoScope.group.visible,clutchHeld,referenceDimensions:videoScope.reference,calibrated:false},
     deviceLab:{depthOpticsAvailable,opticsEnabled,opticsApplied:Boolean(depthOpticsAvailable&&opticsEnabled),shaft:shaftEvidence,channel:channel.snapshot()},
     instrumentInputs:{tipH:scope.deflH,tipV:scope.deflV,shaftRollRad:scope.roll},
@@ -2805,7 +2825,7 @@ function install(ctx){
       poll(dt);
       if(analogChangedAt&&!grab.some(Boolean)&&performance.now()-analogChangedAt>380)
         finishViewChange();
-      updateTrackedHands(frame);updateEmbodiedBody(frame);updateSummon();updateGrab();updatePanelEdit(dt);updateSteering();
+      updateTrackedHands(frame);updateEmbodiedBody(frame);updateSummon();updateGrab();for(let i=0;i<2;i++){const anchor=handAnchors[i],marker=contactMarkers[i];if(anchor&&grabSource[i]==='hand'&&mode==='anatomy'){anchor.mesh.updateWorldMatrix(true,false);marker.position.copy(anchor.mesh.localToWorld(anchor.local.clone()));marker.visible=true;}else marker.visible=false;}updatePanelEdit(dt);updateSteering();
       compactDock.visible=active&&viewerValid&&!worldMenu.visible;
       updateToolProxy();updateVideoScope(frame,dt);updatePointerAim(time);
       for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.update(hoverPanels,time);sampleVisualGeometry(time);

@@ -9,15 +9,15 @@ function createFilter(){let raw=null,value=null,velocity=[0,0,0],at=null;
  const dt=(time-at)/1000;if(dt<=0||dt>.12||dist(point,raw)>.16){reset();return null;}
  const k=alpha(1,dt);velocity=velocity.map((v,i)=>v+k*((point[i]-raw[i])/dt-v));const f=alpha(2+8*Math.hypot(...velocity),dt);value=value.map((v,i)=>v+f*(point[i]-v));raw=point.slice();at=time;return value.slice();}
  return {reset,step};}
-function createHand(){const filter=createFilter(),thumbFilter=createFilter();let source=null,ready=false,openSince=null,pinched=false;let stats={validFrames:0,lostFrames:0,discontinuities:0,pinchStarts:0};
- function reset(){source=null;ready=false;openSince=null;pinched=false;filter.reset();thumbFilter.reset();}
+function createHand(){const filter=createFilter(),thumbFilter=createFilter(),palmFilter=createFilter();let source=null,ready=false,openSince=null,pinched=false;let stats={validFrames:0,lostFrames:0,discontinuities:0,pinchStarts:0};
+ function reset(){source=null;ready=false;openSince=null;pinched=false;filter.reset();thumbFilter.reset();palmFilter.reset();}
  function step({id,time,index,thumb,wrist,palm,neutral}={}){if(!id||!Number.isFinite(time)||![index,thumb,wrist,palm].every(finite3)){stats.lostFrames++;reset();return {valid:false};}
  const sourceChanged=id!==source;if(sourceChanged){reset();source=id;}const palmLength=dist(wrist,palm);if(palmLength<.035||palmLength>.13){stats.lostFrames++;reset();return {valid:false};}
- const i=filter.step(index,time),b=thumbFilter.step(thumb,time);if(!i||!b){stats.discontinuities++;reset();return {valid:false};}
+ const i=filter.step(index,time),b=thumbFilter.step(thumb,time),p=palmFilter.step(palm,time);if(!i||!b||!p){stats.discontinuities++;reset();return {valid:false};}
  const close=clamp(palmLength*.34,.018,.032),release=clamp(palmLength*.62,.034,.060),d=dist(index,thumb),was=pinched;
  if(!ready){if(neutral&&d>release){if(openSince===null)openSince=time;if(time-openSince>=80)ready=true;}else openSince=null;}
  pinched=ready&&(was?d<release:d<=close);if(pinched&&!was)stats.pinchStarts++;stats.validFrames++;
- return {valid:true,sourceChanged,ready,pinched,started:pinched&&!was,released:was&&!pinched,index:i,thumb:b,center:i.map((v,k)=>(v+b[k])/2),pinchDistance:d,closeM:close,releaseM:release};}
+ return {valid:true,sourceChanged,ready,pinched,started:pinched&&!was,released:was&&!pinched,index:i,thumb:b,palm:p,center:i.map((v,k)=>(v+b[k])/2),pinchDistance:d,closeM:close,releaseM:release};}
  return {step,reset,resetCounts(){stats={validFrames:0,lostFrames:0,discontinuities:0,pinchStarts:0};reset();},snapshot:()=>({...stats,ready,pinched,headsetValidated:false})};}
 function createTouch(){let armed=null,locked=false,needsClear=true,previous=null;let stats={presses:0,blocked:0};
  function reset(){armed=null;locked=false;needsClear=true;previous=null;}

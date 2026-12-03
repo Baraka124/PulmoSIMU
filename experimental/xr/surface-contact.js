@@ -52,7 +52,7 @@ function contact(THREE,roots,point,{radius=.155,maxMeshes=256}={}){
  if(!closest)return Object.freeze({hit:false,reason:'no-triangle-contact',distanceM:null});
  return Object.freeze({hit:true,reason:'mesh-surface',distanceM:closest.distance,
   // Stable object identity for selection only; no personal identifiers.
-  meshUuid:closest.object.uuid});
+  meshUuid:closest.object.uuid,point:closest.point.toArray()});
 }
 global.PulmoXRSurface=Object.freeze({contact,directions:DIRECTIONS.length});
 })(typeof window!=='undefined'?window:globalThis);
