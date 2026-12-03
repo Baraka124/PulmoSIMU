@@ -83,7 +83,7 @@ function install(ctx){
   const mrQuality=upgrade.createTrackingQuality(),couplingEvidence=upgrade.createCouplingEvidence();
   let inspectionFilter='all',inspectionVisibilitySaved=null,workspaceMoves=0,workspaceRelayout=false,travelMode=false,travelSteps=0,travelBlocked=0,accessoryEvidence={state:'UNAVAILABLE'};
   const handGrasped=[false,false],travelGates=[global.PulmoXRRecovery.createTravel(),global.PulmoXRRecovery.createTravel()];
-  let panelEdit=null,panelMoves=0,panelTarget='monitor',environmentEvidence=upgrade.observeEnvironment(null),environmentLast=-Infinity,regionalDisplay=false,regionalOverlay=null,regionalLast=-Infinity,regionalEvidenceFinal=null,contactProxy={state:'UNAVAILABLE'};
+  let panelEdit=null,panelMoves=0,panelTarget='monitor',handPanelMoves=0,handPanelLosses=0,handPanelBlocked=0,reachProfile='standard',environmentEvidence=upgrade.observeEnvironment(null),environmentLast=-Infinity,regionalDisplay=false,regionalOverlay=null,regionalLast=-Infinity,regionalEvidenceFinal=null,contactProxy={state:'UNAVAILABLE'};
   const panelPinned=new Set();
   const regionalEvidence=upgrade.createRegionalEvidence();
   let section=null,sectionAxis='x',sectionFraction=.5,sectionSaved=[],sectionClipWas=false,panelOffset=0,accessoryLast=-Infinity,mrAnchorFault=false;
@@ -440,7 +440,7 @@ function install(ctx){
   const trackedController=i=>currentControllerPose[i]?(controllerSources[i]?.gripSpace?grips[i]:hands[i]):null;
   const effectiveGrip=i=>grabSource[i]==='hand'?handProxies[i]:trackedController(i);
   const release=(i,source=null,input=null)=>{
-    if(panelEdit?.i===i&&(!source||source==='controller')&&(!input||input==='grip'))stopPanelEdit();
+    if(panelEdit?.i===i&&(!source||source===(panelEdit.source||'controller'))&&(!input||input==='grip'))stopPanelEdit();
     if(source&&grabSource[i]&&grabSource[i]!==source)return;
     if(input&&grab[i]&&grab[i].input!==input)return;
     const endedGrab=grab[i];
@@ -636,7 +636,7 @@ function install(ctx){
       });
     }catch{return null}
   }
-  function workspaceCanMove(){return !benchAligned&&!spatialCal.snapshot().armed&&active&&viewerValid&&placed&&xrPresentation==='vr'&&mode==='anatomy'&&!grab.some(Boolean)&&!handGrasped.some(Boolean)&&!workspaceRelayout&&!panelEdit&&!physicalControl?.snapshot().armed&&!summonTween;}
+  function workspaceCanMove(){return !benchAligned&&!spatialCal.snapshot().armed&&active&&viewerValid&&placed&&xrPresentation==='vr'&&mode==='anatomy'&&!grab.some(Boolean)&&!handGrasped.some(Boolean)&&!workspaceRelayout&&!panelEdit&&!examCapture.current()&&!physicalControl?.snapshot().armed&&!summonTween;}
   function resetTravelGates(){travelGates.forEach(g=>g.reset());}
   function toggleTravel(){
     if(travelMode){travelMode=false;resetTravelGates();resetControllerRecovery();handNeutral.fill(false);grabFeedback='ANATOMY CONTROLS / STICKS TRANSFORM ORGAN';paint();return true;}
@@ -655,9 +655,17 @@ function install(ctx){
     catch(error){grabFeedback='WORKSPACE OFFSET UNAVAILABLE';paint();return false;}
   }
   function selectedPanel(){return panelTarget==='ebus'?ebusScreen:panelTarget==='guide'?guidePlane:panelTarget==='menu'?worldMenu:scopeScreen;}
-  function stopPanelEdit(){if(panelEdit){panelPinned.add(panelEdit.object);panelEdit=null;panelMoves++;}}
-  function startPanelEdit(i,object){if(mode==='procedure')return false;if(!object?.visible||panelEdit||!viewerValid)return false;const grip=trackedController(i);if(!grip)return false;grip.updateWorldMatrix(true,false);object.updateWorldMatrix(true,false);panelEdit={i,object,relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(object.matrixWorld)};return true;}
-  function updatePanelEdit(dt){if(!panelEdit)return;const {i,object,relative}=panelEdit;const grip=trackedController(i);if(!grip||!controllerSources[i]||!viewerValid){stopPanelEdit();return;}grip.updateWorldMatrix(true,false);const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();new THREE.Matrix4().multiplyMatrices(grip.matrixWorld,relative).decompose(p,q,s);const bounded=upgrade.boundedPanelPosition(head.toArray(),p.toArray());if(!bounded)return;const step=upgrade.limitedStep(object.position.toArray(),bounded,dt,1.8);if(step)object.position.set(...step);object.lookAt(head);object.updateWorldMatrix(true,false);}
+  function stopPanelEdit(reason='release'){if(panelEdit){const edit=panelEdit;panelPinned.add(edit.object);panelEdit=null;panelMoves++;if(edit.source==='hand'){if(reason==='tracking-loss')handPanelLosses++;if(edit.moved)handPanelMoves++;grabFeedback=reason==='tracking-loss'?'HAND TRACKING LOST / WINDOW POSITION PRESERVED':'WINDOW RELEASED / POSITION PRESERVED';}}}
+  function startPanelEdit(i,object){if(mode==='procedure')return false;if(!object?.visible||panelEdit||!viewerValid)return false;const grip=trackedController(i);if(!grip)return false;grip.updateWorldMatrix(true,false);object.updateWorldMatrix(true,false);panelEdit={i,object,source:'controller',relative:new THREE.Matrix4().copy(grip.matrixWorld).invert().multiply(object.matrixWorld)};return true;}
+  function updatePanelEdit(dt){if(!panelEdit||panelEdit.source==='hand')return;const {i,object,relative}=panelEdit;const grip=trackedController(i);if(!grip||!controllerSources[i]||!viewerValid){stopPanelEdit();return;}grip.updateWorldMatrix(true,false);const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();new THREE.Matrix4().multiplyMatrices(grip.matrixWorld,relative).decompose(p,q,s);const bounded=upgrade.boundedPanelPosition(head.toArray(),p.toArray());if(!bounded)return;const step=upgrade.limitedStep(object.position.toArray(),bounded,dt,1.8);if(step)object.position.set(...step);object.lookAt(head);object.updateWorldMatrix(true,false);}
+  // HMI09: explicit near-header pinch clutch, exclusive to the anatomy console.
+  const reachProfiles={standard:{depth:.91,side:.72,y:-.02,scale:1,railDepth:.98,railSide:.46,railY:-.43},near:{depth:.64,side:.49,y:-.14,scale:.82,railDepth:.60,railSide:.30,railY:-.30},seated:{depth:.70,side:.50,y:-.30,scale:.86,railDepth:.64,railSide:.30,railY:-.36}};
+  function handHeaderCandidate(x,y,z){return [x,y,z].every(Number.isFinite)&&x>=-.40&&x<=.04&&y>=.155&&y<=.24&&z>=-.018&&z<=.075;}
+  function handPanelClear(object,point){const d=point.clone().sub(head);const R=forward.clone().cross(new THREE.Vector3(0,1,0)).normalize();const e=spatialExperience.panelEnvelope({right:d.dot(R),y:d.y,depth:d.dot(forward),scale:object.scale.x},.82,.48);if(!e)return false;if(!mGrp.visible)return true;if(!boundsCache)return false;const half=boundsCache.size.clone().multiplyScalar(.5),center=boundsCache.center;const pts=[];mGrp.updateWorldMatrix(true,false);for(const x of [-half.x,half.x])for(const y of [-half.y,half.y])for(const z of [-half.z,half.z]){const p=center.clone().add(new THREE.Vector3(x,y,z)).applyMatrix4(mGrp.matrixWorld).sub(head);pts.push([p.dot(R),p.y,p.dot(forward)]);}const anatomy=spatialExperience.envelope(pts);return Boolean(anatomy&&spatialExperience.overlap(e,anatomy)<1e-8);}
+  function stepHandPanel(i,state,point,occupied,now){const edit=panelEdit;const allowed=active&&viewerValid&&placed&&mode==='anatomy'&&xrPresentation==='vr'&&menuPage==='panel-edit'&&worldMenu.visible&&!benchAligned&&!spatialCal.snapshot().armed&&!physicalControl?.snapshot().armed&&!examCapture.current()&&!grab.some(Boolean)&&!handGrasped.some(Boolean)&&!workspaceRelayout&&!summonTween;
+    if(edit?.source==='hand'){if(edit.i!==i)return true;if(!allowed||occupied||!state.ready||!state.pinched){stopPanelEdit(!state.ready?'tracking-loss':'release');paint();return true;}const dt=Math.min(.05,Math.max(0,(now-edit.at)/1000));edit.at=now;const desired=edit.start.clone().add(point.clone().sub(edit.anchor));const bounded=upgrade.boundedPanelPosition(head.toArray(),desired.toArray());const next=bounded&&upgrade.limitedStep(edit.object.position.toArray(),bounded,dt,1.0);if(next){const p=new THREE.Vector3(...next);if(handPanelClear(edit.object,p)){edit.object.position.copy(p);edit.object.lookAt(head);edit.object.updateWorldMatrix(true,false);edit.moved=edit.moved||edit.start.distanceTo(p)>.005;}else handPanelBlocked++;}return true;}
+    if(edit||!allowed||occupied||!state.ready||!state.started)return false;worldMenu.updateWorldMatrix(true,false);const q=worldMenu.worldToLocal(point.clone());if(!handHeaderCandidate(q.x,q.y,q.z))return false;panelPinned.add(worldMenu);panelEdit={i,object:worldMenu,source:'hand',start:worldMenu.position.clone(),anchor:point.clone(),at:now,moved:false};scope.velocity=0;scopeSteering=null;shaftClutch.reset();grabFeedback='PINCH HELD / MOVE WINDOW / RELEASE TO FIX';paint();return true;
+  }
   let procedureAnchor=null;
   function positionPanels(recenter=false){
     if(!viewerValid)return;
@@ -677,12 +685,13 @@ function install(ctx){
     if(worldMenu&&!panelPinned.has(worldMenu)){
       // Independent world-space panel, placed only on intentional layout
       // changes or recenter. It does not follow the viewer every XR frame.
-      worldMenu.position.copy(head).addScaledVector(forward,.91).addScaledVector(right,-.72+panelOffset);
-      worldMenu.position.y-=.02;
-      worldMenu.scale.setScalar(readingMode?1.24:1);worldMenu.lookAt(head);
+      const p=reachProfiles[reachProfile],sign=panelOffset>0?1:-1;
+      worldMenu.position.copy(head).addScaledVector(forward,p.depth).addScaledVector(right,sign*p.side);
+      worldMenu.position.y+=p.y;
+      worldMenu.scale.setScalar(p.scale*(readingMode?1.24:1));worldMenu.lookAt(head);
       worldMenu.updateWorldMatrix(true,false);
     }
-    if(compactDock){compactDock.position.copy(head).addScaledVector(forward,.98).addScaledVector(right,-.46+panelOffset*.65);compactDock.position.y-=.43;compactDock.lookAt(head);compactDock.updateWorldMatrix(true,false);}
+    if(compactDock){const p=reachProfiles[reachProfile],sign=panelOffset>0?1:-1;compactDock.position.copy(head).addScaledVector(forward,p.railDepth).addScaledVector(right,sign*p.railSide);compactDock.position.y+=p.railY;compactDock.lookAt(head);compactDock.updateWorldMatrix(true,false);}
     const pose=station.snapshot().pose;
     function place(object,spec){
       if(!object||panelPinned.has(object))return;
@@ -938,7 +947,7 @@ function install(ctx){
         if(!o||![o.x,o.y,o.z,o.w].every(Number.isFinite)||Math.hypot(o.x,o.y,o.z,o.w)<.5)continue;
         const state=handIntent[i].step({id:source,time:now,index:[a.x,a.y,a.z],thumb:[b.x,b.y,b.z],wrist:wristPos,palm,neutral:Boolean(middle&&palm&&Math.hypot(...middle.map((x,k)=>x-palm[k]))>.035)});
         if(!state.valid)continue;
-        if(state.sourceChanged){examCapture.end(i);graspGates[i].reset();if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip();if(handSide[i])handMenuBlocked[handSide[i]]=false;}
+        if(state.sourceChanged){if(panelEdit?.source==='hand'&&panelEdit.i===i)stopPanelEdit('tracking-loss');examCapture.end(i);graspGates[i].reset();if(grabSource[i]==='hand')release(i,'hand');handGrasped[i]=false;handPinched[i]=false;handTouch[i].reset();resetEmbodiedGrip();if(handSide[i])handMenuBlocked[handSide[i]]=false;}
         handSide[i]=source.handedness;
         const pA=new THREE.Vector3(...state.index),pB=new THREE.Vector3(...state.thumb);
         const proxy=handProxies[i];
@@ -967,6 +976,7 @@ function install(ctx){
         const pressed=!handGrasped[i]&&state.pinched;
         // While an instrument or anatomy is held, do not acquire a UI surface.
         const occupied=Boolean(grab[i]||handGrasped[i]||(handProcedure&&(source.handedness==='right'?handHeld:handShaftHeld)));
+        if(stepHandPanel(i,state,proxy.position,occupied,now)){directHandCapture[i]=true;directHandHover[i]=null;handMenuBlocked[source.handedness]=true;handTouch[i].reset();graspGates[i].reset();handPinched[i]=pressed;continue;}
         if(stepExamCapture(i,state,proxy.position,occupied)){directHandCapture[i]=true;directHandHover[i]=null;handTouch[i].reset();graspGates[i].reset();handPinched[i]=pressed;continue;}
         const tipBase=joint('index-finger-phalanx-proximal'),extended=Boolean(tipBase&&Math.hypot(...state.index.map((v,k)=>v-tipBase[k]))>.035);
         const near=(!occupied&&xrPresentation==='vr'&&placed&&!panelEdit)?directPanelContact(pA):null;
@@ -995,7 +1005,7 @@ function install(ctx){
       }
     }
     for(let i=0;i<2;i++)if(!found[i]||!valid[i]){
-      if(examCapture.end(i))paint();graspGates[i].reset();if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip();}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
+      if(panelEdit?.source==='hand'&&panelEdit.i===i){stopPanelEdit('tracking-loss');paint();}if(examCapture.end(i))paint();graspGates[i].reset();if(handSeen[i]){health.event('handTrackingLost');handIntent[i].step();resetEmbodiedGrip();}if(handSide[i])handMenuBlocked[handSide[i]]=false;handSide[i]=null;directHandHover[i]=null;
       handSeen[i]=false;handPinched[i]=true;handGrasped[i]=false;handNeutral[i]=false;handIntent[i].reset();handTouch[i].reset();directHandCapture[i]=false;
       if(contactMarkers[i])contactMarkers[i].visible=false;
       if(grabSource[i]==='hand')release(i,'hand');
@@ -1183,7 +1193,7 @@ function install(ctx){
   }
   function actuateAccessory(){const state=channel.snapshot();if(state.tool==='forceps'&&!state.jawsOpen&&state.extensionMm>=3){accessoryEvidence=checkAccessory(state.extensionMm,true);if(!accessoryEvidence.allowed){grabFeedback='ACCESSORY CLEARANCE / '+accessoryEvidence.state;return;}}channel.action();}
   function activate(action){
-    if(examCapture.current()&&!['exit','dock-exit'].includes(action))return;
+    if((examCapture.current()||panelEdit?.source==='hand')&&!['exit','dock-exit'].includes(action))return;
     if(patientData.hostedRodControls){if(action==='rod-cycle'){patientData.hostedRodControls.cycle();paint();return;}if(!['reset','exit','dock-exit','dock-open','dock-recenter','console-collapse','console-reading'].includes(action))return;}
     grabFeedback='MENU SELECTED / '+String(action||'').toUpperCase();
     if(active){for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.press(action,performance.now());}
@@ -1203,7 +1213,7 @@ function install(ctx){
     if(action==='monitor-recenter'){if(mode==='procedure'){stopPanelEdit();positionPanels(true);paint();}return;}
     if(action==='scope-center-tip'){if(mode==='procedure'&&patientMotionAllowed()&&!accessoryDeployed()&&!probeLocked()&&!physicalControl?.snapshot().armed){scope.velocity=0;scopeSteering=null;scope.deflH=0;scope.deflV=0;scope.junctionPose=null;updateScope();grabFeedback='TIP CENTERED / REFERENCE AXIS / NO INSERTION';}paint();return;}
     if(action==='monitor-focus'){if(mode!=='procedure')return;monitorFocus=!monitorFocus;panelPinned.delete(scopeScreen);panelPinned.delete(guidePlane);positionPanels();contextActions++;paint();return;}
-    if(action==='dock-open'){worldMenu.visible=true;compactDock.visible=false;positionPanels();paint();return;}
+    if(action==='dock-open'){if(mode==='anatomy'){stopPanelEdit();panelPinned.delete(worldMenu);}worldMenu.visible=true;compactDock.visible=false;positionPanels();paint();return;}
     if(action==='dock-mode'){setMode(mode==='anatomy'?'procedure':'anatomy');paint();return;}
     if(action==='dock-recenter'){if(patientData.hostedRodControls){frameGroup();paint();return;}if(xrPresentation==='ar'){worldMenu.visible=true;menuPage='mr';actionHitbox=panelLayouts.mr;positionPanels();}else frameGroup();paint();return;}
     if(action==='dock-exit'){void rBro.xr.getSession()?.end();return;}
@@ -1267,7 +1277,8 @@ function install(ctx){
     if(action==='panel-select'){const targets=mode==='procedure'?(radialEnabled?['monitor','ebus','guide','menu']:['monitor','guide','menu']):['menu'];panelTarget=targets[(targets.indexOf(panelTarget)+1)%targets.length];paint();return;}
     if(action==='panel-size'){if(mode==='procedure'){if(panelTarget==='monitor')monitorFocus=!monitorFocus;else if(panelTarget==='menu')readingMode=!readingMode;else{grabFeedback='FIXED GUIDE AND EBUS SIZE / PROTECTED DISPLAY';paint();return;}positionPanels();paint();return;}const object=selectedPanel();if(object?.visible){object.scale.setScalar(object.scale.x>=1.25?.75:Math.min(1.3,object.scale.x+.15));panelPinned.add(object);}paint();return;}
     if(action==='panel-reset'){stopPanelEdit();panelPinned.clear();panelOffset=0;positionPanels(true);paint();return;}
-    if(action==='panel-compose'){if(panelEdit)return;positionPanels(true);grabFeedback=mode==='procedure'?'FIXED PROCEDURE LANES RESTORED':'WORKSPACE ARRANGED';paint();return;}
+    if(action==='panel-reach'){if(mode!=='anatomy'||xrPresentation!=='vr'||!viewerValid||panelEdit||benchAligned||spatialCal.snapshot().armed||grab.some(Boolean))return;const profiles=['standard','near','seated'];reachProfile=profiles[(profiles.indexOf(reachProfile)+1)%profiles.length];panelPinned.delete(worldMenu);positionPanels();grabFeedback='REACH PROFILE / '+reachProfile.toUpperCase()+' / GEOMETRIC PRESET';paint();return;}
+    if(action==='panel-compose'){if(panelEdit)return;panelPinned.clear();positionPanels(true);grabFeedback=mode==='procedure'?'FIXED PROCEDURE LANES RESTORED':'WORKSPACE ARRANGED';paint();return;}
     if(action==='regional-toggle'){regionalDisplay=!regionalDisplay;regionalLast=-Infinity;paint();return;}
     if(action==='workspace-open'){menuPage='workspace';actionHitbox=panelLayouts.workspace;paint();return;}
     if(action==='workspace-options'){menuPage='workspace-options';actionHitbox=panelLayouts['workspace-options'];paint();return;}
@@ -1812,7 +1823,7 @@ function install(ctx){
     research:[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.90,h:.12},{id:'research-clear',label:'CLEAR SNAPSHOT',u:.05,v:.69,w:.43,h:.12},{id:'session-review-open',label:'MOTION REVIEW',u:.52,v:.69,w:.43,h:.12},{id:'workspace-options',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}],
     'panel-edit':[
       {id:'panel-select',label:'SELECT WINDOW',u:.05,v:.54,w:.43,h:.095},{id:'panel-size',label:'RESIZE WINDOW',u:.52,v:.54,w:.43,h:.095},
-      {id:'panel-reset',label:'RESET WINDOWS',u:.05,v:.65,w:.43,h:.095},{id:'panel-compose',label:'ARRANGE WORKSPACE',u:.52,v:.65,w:.43,h:.095},{id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
+      {id:'panel-reset',label:'RESET WINDOWS',u:.05,v:.65,w:.43,h:.095},{id:'panel-compose',label:'ARRANGE WORKSPACE',u:.52,v:.65,w:.43,h:.095},{id:'panel-reach',label:'REACH PROFILE',u:.05,v:.76,w:.90,h:.095},{id:'back-expert',label:'BACK',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
     'hosted-room':[{id:'hosted-room-prev',label:'PREVIOUS RESULT',u:.05,v:.54,w:.43,h:.12},{id:'hosted-room-next',label:'NEXT RESULT',u:.52,v:.54,w:.43,h:.12},{id:'hosted-room-load',label:'LOAD CASE RESULT',u:.05,v:.69,w:.43,h:.12},{id:'hosted-fields',label:'FIELD CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'campus-nav',label:'LABORATORY STATIONS',u:.05,v:.84,w:.43,h:.12},{id:'workspace-open',label:'VIRTUAL MOVEMENT',u:.52,v:.84,w:.43,h:.12}],
     'hosted-stations':[{id:'hosted-prev',label:'PREVIOUS STATION',u:.05,v:.54,w:.43,h:.12},{id:'hosted-next',label:'NEXT STATION',u:.52,v:.54,w:.43,h:.12},{id:'hosted-transfer',label:'TRANSFER',u:.05,v:.69,w:.43,h:.12},{id:'hosted-fields',label:'FIELD CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'back-expert',label:'BACK',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
@@ -1938,7 +1949,7 @@ function install(ctx){
       menuPage==='ct'?'Source CT / spatial sections':
       mode==='procedure'?'Bronchoscopy':'Anatomical exploration';
     spatialUI.header(c,w,'PulmoSIMU  /  '+(xrPresentation==='ar'?'Mixed reality':'Spatial laboratory'),pageTitle);
-    spatialUI.text(c,(menuPage==='panel-edit'?(mode==='procedure'?'FIXED PROCEDURE LANES / SIZE PRESETS OR RESET':'HOLD CONTROLLER GRIP TO MOVE SELECTED WINDOW'):menuPage==='trace'?
+    spatialUI.text(c,(menuPage==='panel-edit'?(mode==='procedure'?'FIXED PROCEDURE LANES / SIZE PRESETS OR RESET':'PINCH UPPER LEFT HEADER OR HOLD CONTROLLER GRIP'):menuPage==='trace'?
       (replay.snapshot().loaded?
         'READ-ONLY RECORD · '+replay.snapshot().reviewIndex+' / '+(replay.snapshot().total-1):
         'NO BENCH TRACE · LOAD FROM DESKTOP FIRST')
@@ -2043,7 +2054,7 @@ function install(ctx){
       const selected=a.id===mode||(a.id==='scale'&&scaleMode==='source-derived')||(a.id==='travel-toggle'&&travelMode);
       const hovered=hoverPanels.includes(a.id);
       const roomRoutes=hosted?global.PulmoHostedCampus.roomRoutes(hosted,currentCampusZone()):[];const available=(!a.id.startsWith('hosted-room-')||Boolean(roomRoutes.length&&(a.id!=='hosted-room-load'||hostedDestination!==hosted.routeId))) && (a.id!=='hosted-fields'||!campusActive||Boolean(hosted&&global.PulmoHostedCampus.roomState(hosted,currentCampusZone(),numerical).ready)) && (!a.id.startsWith('hosted-')||Boolean(hosted&&!hosted.pending&&(a.id!=='hosted-fields'||numerical)&&(a.id!=='hosted-transfer'||hostedDestination!==hosted.routeId))) && (!a.id.startsWith('numerical-')||Boolean(numerical&&(!a.id.startsWith('numerical-time')||numerical.timeCount>1))) && (a.id!=='scale'||Boolean((audit?.sourceScaleEligible||getCTStudy?.())&&role==='patient')) &&
-        (a.id!=='exam-open'||mode==='anatomy') && (a.id!=='caliper-arm'||mode==='anatomy'&&!inspectMode&&!section&&!benchAligned) && (a.id!=='section-toggle'||menuPage!=='exam-equipment'||Boolean(section||inspectMode&&selectedLobe)) &&
+        (a.id!=='panel-reach'||mode==='anatomy'&&xrPresentation==='vr'&&!benchAligned&&!spatialCal.snapshot().armed) && (a.id!=='exam-open'||mode==='anatomy') && (a.id!=='caliper-arm'||mode==='anatomy'&&!inspectMode&&!section&&!benchAligned) && (a.id!=='section-toggle'||menuPage!=='exam-equipment'||Boolean(section||inspectMode&&selectedLobe)) &&
         (a.id!=='undo'||viewHistory.status().undo>0) &&
         (a.id!=='redo'||viewHistory.status().redo>0) &&
         (!a.id.startsWith('trace-')||a.id==='trace-open'||a.id==='trace-back'||replay.snapshot().loaded) &&
@@ -2052,7 +2063,7 @@ function install(ctx){
         (a.id!=='procedure'||role==='reference') && (a.id!=='inspect-lungs'||role==='reference'||Boolean(patientData.fieldOverlay)) && (a.id!=='travel-toggle'||travelMode||workspaceCanMove());
       a.disabled=!available;
       const settings=station.snapshot();
-      const label=a.id==='inspect'&&hosted?'SCIENTIFIC STATIONS':a.id==='inspect'&&numerical?'NUMERICAL FIELDS':a.id==='anatomy'&&campusActive&&mode==='anatomy'&&menuPage==='primary'?'ROOM SCIENTIFIC CONSOLE':a.id==='view'&&campusActive?'LABORATORY STATIONS':a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
+      const label=a.id==='panel-reach'?'REACH / '+reachProfile.toUpperCase():a.id==='inspect'&&hosted?'SCIENTIFIC STATIONS':a.id==='inspect'&&numerical?'NUMERICAL FIELDS':a.id==='anatomy'&&campusActive&&mode==='anatomy'&&menuPage==='primary'?'ROOM SCIENTIFIC CONSOLE':a.id==='view'&&campusActive?'LABORATORY STATIONS':a.id==='travel-toggle'?(travelMode?'TRAVEL ON':'TRAVEL OFF'):a.id==='console-reading'?(readingMode?'Normal':'Enlarge'):a.id==='console-collapse'?'Minimize':a.id==='trace-play'&&(replay.snapshot().playing)?'PLAYING TRACE':
         a.id==='record-share'?(localShare?'STOP LOCAL OBSERVER':'LOCAL OBSERVER'):a.id==='review-play'?(reviewPlaying?'PAUSE REVIEW':'PLAY REVIEW'):a.id==='haptic-cue'?(cueEngine.snapshot().enabled?'CONTACT CUES ON':'CONTACT CUES OFF'):a.id==='spatial-proxy'?(showPassiveProxy?'POINTER ON':'POINTER OFF'):a.id==='spatial-planes'?(planeMaskEnabled?'PLANE MASK ON':'PLANE MASK OFF'):a.id==='patient-toggle'?(patientReturn?'LEAVE PATIENT':'ENTER PATIENT STATION'):a.id==='patient-view'?'VIEW '+patientView.toUpperCase():a.id==='body-toggle'?(bodyEnabled?'BODY ON':'BODY OFF'):a.id==='hand-procedure'?(handProcedure?'HAND PROCEDURE ON':'HAND PROCEDURE OFF'):
         a.id==='ebus-mode'?'TYPE '+ebusProbe.snapshot().mode.toUpperCase():a.id==='radial-toggle'?(radialEnabled?'EBUS ON':'EBUS OFF'):
         a.id==='radial-coupling'?(radialCoupling==='air'?'AIR':'IDEAL FLUID'):
@@ -2535,6 +2546,7 @@ function install(ctx){
     scienceIntegrity:scienceSnapshot(),
     spatialCT:endedXRGeometry?.spatialCT||ctSpatial?.snapshot()||null,
     examination:examFinal||examSnapshot(),
+    handWorkspace:{reachProfile,handPanelMoves,trackingLossReleases:handPanelLosses,blockedCandidateFrames:handPanelBlocked,physicalReachVerified:false,physicalOcclusionVerified:false},
     E4Acceptance:global.PulmoXRAcceptance?.assess({
       session:health.snapshot(),xrGeometryAtExit:endedXRGeometry,
       endoscopeMonitor:{status:monitorStatus,framesRendered:monitorFrames},
@@ -2769,7 +2781,7 @@ function install(ctx){
     traceButton.style.display='none';instrumentSetup.style.display='none';
     qualityStatus=configureComfortRendering();
     reportButton.style.display='none';
-    rBro.xr.setReferenceSpace?.(null);clearSpatialCalibration();planeMaskEnabled=false;spatialFinal=null;workspaceMoves=0;workspaceRelayout=false;travelMode=false;travelSteps=0;travelBlocked=0;resetTravelGates();panelOffset=0;panelMoves=0;panelTarget='monitor';panelPinned.clear();panelEdit=null;environmentEvidence=upgrade.observeEnvironment(null);environmentLast=-Infinity;regionalDisplay=false;regionalLast=-Infinity;regionalEvidenceFinal=null;contactProxy={state:'UNAVAILABLE'};sectionAxis='x';sectionFraction=.5;mrAnchorFault=false;accessoryLast=-Infinity;regionalEvidence.reset();mrQuality.reset();couplingEvidence.reset();handGrasped.fill(false);accessoryEvidence={state:'UNAVAILABLE'};
+    rBro.xr.setReferenceSpace?.(null);clearSpatialCalibration();planeMaskEnabled=false;spatialFinal=null;workspaceMoves=0;workspaceRelayout=false;travelMode=false;travelSteps=0;travelBlocked=0;resetTravelGates();panelOffset=0;panelMoves=0;panelTarget='monitor';handPanelMoves=handPanelLosses=handPanelBlocked=0;reachProfile='standard';panelPinned.clear();panelEdit=null;environmentEvidence=upgrade.observeEnvironment(null);environmentLast=-Infinity;regionalDisplay=false;regionalLast=-Infinity;regionalEvidenceFinal=null;contactProxy={state:'UNAVAILABLE'};sectionAxis='x';sectionFraction=.5;mrAnchorFault=false;accessoryLast=-Infinity;regionalEvidence.reset();mrQuality.reset();couplingEvidence.reset();handGrasped.fill(false);accessoryEvidence={state:'UNAVAILABLE'};
     active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;resetControllerRecovery();handNeutral.fill(false);resetHandIntent(true);
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
