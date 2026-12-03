@@ -4,9 +4,10 @@ const v3=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite),sub=(a,b)=>
 const dimensions=Object.freeze({bedLengthM:2.10,bedWidthM:.72,neckHeightM:.95,mouthLocal:[0,.19,.155],bodyLengthM:1.87});
 function placement({head,forward,floor}){
  if(!v3(head)||!v3(forward)||!Number.isFinite(floor))throw Error('Invalid placement');
- const F=unit([forward[0],0,forward[2]]),R=[-F[2],0,F[0]],X=F,Y=R.map(v=>-v),Z=[0,1,0];
- const neck=[head[0]+F[0]*.83-R[0]*.36,floor+dimensions.neckHeightM,head[2]+F[2]*.83-R[2]*.36];
- return {neck,basis:[X,Y,Z],floor,orientation:'SUPINE_REFERENCE'};
+ // Head-end operator, body axis extends away from the operator. Right-handed frame.
+ const F=unit([forward[0],0,forward[2]]),R=[-F[2],0,F[0]],X=R.map(v=>-v),Y=F.map(v=>-v),Z=[0,1,0];
+ const neck=[head[0]+F[0]*.68,floor+dimensions.neckHeightM,head[2]+F[2]*.68];
+ return {neck,basis:[X,Y,Z],floor,orientation:'SUPINE_REFERENCE_HEAD_END'};
 }
 function toWorld(spec,p){return spec.neck.map((x,i)=>x+spec.basis.reduce((s,b,j)=>s+b[i]*p[j],0));}
 function toLocal(spec,p){const d=sub(p,spec.neck);return spec.basis.map(b=>dot(b,d));}
@@ -29,7 +30,15 @@ function createVisual(THREE,scene){
  function mesh(geo,mat,p,s,parent=g){const m=new THREE.Mesh(geo,mat);m.position.set(...p);m.scale.set(...s);parent.add(m);return m;}
  function ell(p,s,mat=skin){const m=mesh(sphere,mat,p,s,body);parts.push({m,mat});return m;}
  function block(p,s,mat=base){return mesh(box,mat,p,s);}
+ // Articulated-looking procedure trolley with separate platform, mattress and undercarriage.
  block([0,-.60,-.17],[.72,2.10,.10],base);
+ const trim=new THREE.MeshStandardMaterial({color:0x68828d,roughness:.88,metalness:0});
+ const padMat=new THREE.MeshStandardMaterial({color:0xc2cbca,roughness:.96});
+ block([0,-1.59,-.116],[.70,.052,.095],trim);
+ for(const x of [-.35,.35]){block([x,-.55,-.155],[.035,1.52,.045],trim);for(const y of [-.97,-.40])block([x,y,-.235],[.028,.065,.14],metal);}
+ // Low side rails remain below the patient surface and leave the head end open.
+ for(const x of [-.374,.374]){block([x,-.73,-.091],[.028,.92,.035],metal);for(const y of [-1.17,-.29])block([x,y,-.14],[.028,.027,.12],metal);}
+ block([0,-.60,-.223],[.55,1.56,.035],padMat);
  for(const s of [-1,1]){block([s*.35,-.60,-.133],[.025,2.02,.035],metal);block([s*.34,-.60,-.22],[.025,1.55,.026],metal);}
  block([0,-.60,-.10],[.68,2.03,.07],mattress);
  for(const y of [-1.61,.405])block([0,y,-.106],[.64,.028,.055],mattress);
@@ -51,7 +60,7 @@ function createVisual(THREE,scene){
  let spec=null,view='external';
  function setView(next){if(!['external','transparent','internal'].includes(next))throw Error('Invalid patient view');view=next;body.visible=next!=='internal';mouth.visible=next!=='internal';for(const {m,mat} of parts)m.material=next==='transparent'?(mat===sheet?sheetTransparent:transparent):mat;}
  function place(p){spec=p;g.position.set(...p.neck);g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...p.basis.map(v=>new THREE.Vector3(...v))));g.updateWorldMatrix(true,false);g.visible=true;setView('external');}
- return {group:g,place,setView,hide(){g.visible=false;spec=null;},mouthWorld(){return spec?new THREE.Vector3(...toWorld(spec,dimensions.mouthLocal)):null;},zone(head){return operatorZone(spec,head);},snapshot(){return {active:!!spec,view,referenceManikin:true,visualModel:'SCULPTED_SYNTHETIC_ADULT',sourceRegistered:false,upperAirwayReconstructed:false,physicalCollisionSolved:false,placement:spec?{...spec}:null};}};
+ return {group:g,place,setView,hide(){g.visible=false;spec=null;},mouthWorld(){return spec?new THREE.Vector3(...toWorld(spec,dimensions.mouthLocal)):null;},zone(head){return operatorZone(spec,head);},snapshot(){return {active:!!spec,view,referenceManikin:true,visualModel:'SCULPTED_SYNTHETIC_ADULT_ON_PROCEDURE_TROLLEY',headEndOperator:true,sourceRegistered:false,upperAirwayReconstructed:false,physicalCollisionSolved:false,placement:spec?{...spec}:null};}};
 }
 root.PulmoXRPatient=Object.freeze({dimensions,placement,toWorld,toLocal,operatorZone,createVisual});
 })(typeof window!=='undefined'?window:globalThis);
