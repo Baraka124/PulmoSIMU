@@ -96,7 +96,7 @@ function createVisual(THREE){
   leds.forEach(m=>m.scale.setScalar(rad*.14));
  }
  update();group.visible=false;
- return Object.freeze({group,update,reference:REF});
+ return Object.freeze({group,update,reference:REF,leverPad:pad});
 }
 root.PulmoXRVideoScope=Object.freeze({REF,verticalFov,poseBasis,createClutch,createVisual});
 })(typeof window!=='undefined'?window:globalThis);
