@@ -173,13 +173,14 @@ function install(ctx){
     for(const s of session?.inputSources||[]){if(!s.hand&&s.gripSpace){const p=frame?.getPose(s.gripSpace,space)?.transform?.position;if(p)controllers[s.handedness]=[p.x,p.y,p.z];}}
     embodiment.update({head:head.toArray(),right:right.toArray(),forward:forward.toArray(),floor:room.position.y,showBody:bodyEnabled&&xrPresentation==='vr',showHands:xrPresentation==='vr',samples:handSamples,controllers});
   }
+  function parkVirtualScope(){if(parkedHandle)return;const a=procedureAnchor?.head||head,f=procedureAnchor?.forward||forward,r=procedureAnchor?.right||right;parkedHandle=patientReturn?patientStation.mouthWorld().lerp(a,.46).addScaledVector(r,.12).add(new THREE.Vector3(0,-.09,0)):a.clone().addScaledVector(f,.45).addScaledVector(r,.20).add(new THREE.Vector3(0,-.38,0));videoScope.group.position.copy(parkedHandle);videoScope.group.quaternion.identity();videoScope.group.updateWorldMatrix(true,false);}
   function updateBareHandScope(dt){
     const r=handSamples.right,l=handSamples.left;
     const valid=trialInputValid()&&patientMotionAllowed()&&handProcedure&&mode==='procedure'&&xrPresentation==='vr'&&viewerValid&&getMeshMode()==='reference'&&!physicalControl?.snapshot().armed&&!accessoryDeployed()&&!panelEdit&&deviceVisible;
     if(!valid){resetEmbodiedGrip(true);return false;}
     const points=s=>s?.points||{},ori=r?.orientation,ri=r?.intent,li=l?.intent,oldHeld=handHeld;
     const rp=ri?.palm,lp=li?.center;
-    if(!parkedHandle){parkedHandle=patientReturn?patientStation.mouthWorld().lerp(head,.46).add(new THREE.Vector3(0,-.09,0)):head.clone().addScaledVector(forward,.45).addScaledVector(right,.20).add(new THREE.Vector3(0,-.38,0));videoScope.group.position.copy(parkedHandle);videoScope.group.quaternion.identity();}
+    parkVirtualScope();
     const R=points(r),palm=R['middle-finger-phalanx-proximal'],span=R.wrist&&palm?Math.hypot(...R.wrist.map((x,i)=>x-palm[i])):0;
     const fingers=['middle-finger-tip','ring-finger-tip','pinky-finger-tip'].map(k=>R[k]);
     const fingerValid=span>.035&&span<.13&&fingers.every(Boolean);
@@ -236,19 +237,19 @@ function install(ctx){
   function updateVideoScope(frame,dt){
     if(procedureTrial.running()&&!trialInputValid()){scope.velocity=0;shaftClutch.reset();clutchHeld=false;clutchAxis=null;resetEmbodiedGrip(true);return;}
     if(updateBareHandScope(dt))return;
-    if(mode==='procedure'&&handProcedure){scope.velocity=0;shaftClutch.reset();clutchHeld=false;clutchAxis=null;return;}
+    if(mode==='procedure'&&handProcedure){scope.velocity=0;shaftClutch.reset();clutchHeld=false;clutchAxis=null;if(deviceVisible&&viewerValid){parkVirtualScope();videoScope.group.visible=true;}return;}
     const session=rBro.xr.getSession(),space=rBro.xr.getReferenceSpace();
     const rightSource=Array.from(session?.inputSources||[]).find(s=>s.handedness==='right'&&s.gripSpace&&!s.hand);
     const leftSource=Array.from(session?.inputSources||[]).find(s=>s.handedness==='left'&&s.gripSpace&&!s.hand);
     const rp=rightSource&&frame?.getPose(rightSource.gripSpace,space)?.transform;
     const lp=leftSource&&frame?.getPose(leftSource.gripSpace,space)?.transform;
     const valid=mode==='procedure'&&viewerValid&&Boolean(rp)&&currentControllerPose[controllerSources.indexOf(rightSource)]===true;
-    videoScope.group.visible=valid&&deviceVisible;
-    if(valid){
+    videoScope.group.visible=Boolean(mode==='procedure'&&viewerValid&&deviceVisible&&(valid||xrPresentation==='vr'));
+    if(valid){parkedHandle=null;
       videoScope.group.position.set(rp.position.x,rp.position.y,rp.position.z);
       videoScope.group.quaternion.set(rp.orientation.x,rp.orientation.y,rp.orientation.z,rp.orientation.w);
       videoScope.update({h:scope.deflH,v:scope.deflV,roll:scope.roll,diameterMm:getScopeDiameterMm(),connected:true});
-    }
+    }else if(videoScope.group.visible){parkVirtualScope();scope.velocity=0;scopeSteering=null;}
     if(ebusProbe.snapshot().mode==='radial'){
       shaftClutch.reset();clutchAxis=null;clutchHeld=false;scope.velocity=0;
       if(valid&&patientMotionAllowed()&&lp&&currentControllerPose[controllerSources.indexOf(leftSource)]===true&&!physicalControl?.snapshot().armed&&!panelEdit)driveProbe([lp.position.x,lp.position.y,lp.position.z],Boolean(leftSource?.gamepad?.buttons?.[1]?.pressed),true,dt,videoScope.group.quaternion);else probeGrip.reset();return;
@@ -1284,7 +1285,7 @@ function install(ctx){
     if(action==='dock-channel'||action==='monitor-station'){if(mode!=='procedure')return;menuPage=action==='dock-channel'?'channel':'station';actionHitbox=panelLayouts[menuPage];worldMenu.visible=true;compactDock.visible=false;positionPanels();contextActions++;paint();return;}
     if(action==='dock-guide'||action==='monitor-guide'||action==='procedure-navigation'){if(mode!=='procedure')return;if(xrPresentation==='vr'){menuPage='procedure-navigation';actionHitbox=panelLayouts[menuPage];guidePlane.visible=false;worldMenu.visible=true;compactDock.visible=false;}else{guideVisible=!guideVisible;guidePlane.visible=guideVisible;positionPanels();}contextActions++;paint();return;}
     if(action==='procedure-home'){menuPage='station';actionHitbox=panelLayouts.station;worldMenu.visible=true;paint();return;}
-    if(action==='monitor-console'){if(mode!=='procedure')return;worldMenu.visible=!worldMenu.visible;hoverPanels.fill(null);paint();return;}
+    if(action==='monitor-console'){if(mode!=='procedure')return;worldMenu.visible=!worldMenu.visible;compactDock.visible=!worldMenu.visible;hoverPanels.fill(null);paint();return;}
     if(action==='monitor-quality'){activate('station-video');return;}
     if(action==='scope-setup'){menuPage='scope-setup';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='scope-setup-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
@@ -1438,7 +1439,7 @@ function install(ctx){
     if(action==='spatial-viewpoint'){moveWorkspace('viewpoint');paint();return;}
     if(action==='spatial-back'){menuPage=xrPresentation==='ar'?'mr':'advanced';actionHitbox=panelLayouts[menuPage];paint();return;}
     if(action==='patient-open'){menuPage='patient';actionHitbox=panelLayouts.patient;paint();return;}
-    if(action==='patient-toggle'){if(patientReturn){if(probeLocked()||accessoryDeployed()){grabFeedback='RETRACT ACCESSORY BEFORE LEAVING STATION';paint();return;}leavePatientStation();grabFeedback='REFERENCE EXPLORATION RESTORED';}else enterPatientStation();paint();return;}
+    if(action==='patient-toggle'){if(patientReturn){if(probeLocked()||accessoryDeployed()||physicalControl?.snapshot().armed){grabFeedback='RETRACT ACCESSORY BEFORE LEAVING STATION';paint();return;}leavePatientStation();grabFeedback='REFERENCE EXPLORATION RESTORED';}else enterPatientStation();paint();return;}
     if(action==='patient-view'){if(patientReturn){const modes=['external','transparent'];patientView=modes[(modes.indexOf(patientView)+1)%3];patientStation.setView(patientView);}paint();return;}
     if(action==='patient-back'){menuPage='station';actionHitbox=panelLayouts.station;paint();return;}
     if(action==='research-open'){
@@ -1706,7 +1707,7 @@ function install(ctx){
         continue;
       }
       if(mode!=='procedure')continue;
-      if(handProcedure||!referenceVideoReady()){scope.velocity=0;scopeSteering=null;continue;}
+      if(handProcedure||!referenceVideoReady()||!procedureInputFacts().controllersReady){scope.velocity=0;scopeSteering=null;continue;}
       if(!trialInputValid()){scope.velocity=0;scopeSteering=null;continue;}
       if(uiFocus.some(g=>g.active())||handMenuBlocked.left||handMenuBlocked.right){scope.velocity=0;continue;}
       if(!patientMotionAllowed()||accessoryDeployed()||probeLocked()||ebusProbe.snapshot().mode==='radial'||panelEdit){scope.velocity=0;continue;}
