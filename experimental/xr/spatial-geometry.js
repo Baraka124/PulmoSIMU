@@ -41,7 +41,7 @@ function create(T,mesh,{width,height,radius=1.8,deckStart=.54,footerStart=1,dept
     const key=new T.Group();key.name='key-'+a.id;const r={...opts,u:a.u,v:a.v,w:a.w,h:a.h,segments:5};
     const cap=new T.Mesh(patch(T,{...r,z:.012}),face);cap.name='control-surface';cap.userData.spatialAction=a.id;
     const edge=new T.Mesh(sides(T,{...r,front:.012,back:.001}),casing);
-    key.add(cap,edge);keys.add(key);records.push({id:a.id,key,cap,edge,disabled:false});
+    key.add(cap,edge);keys.add(key);records.push({id:a.id,u:a.u,v:a.v,w:a.w,h:a.h,key,cap,edge,disabled:false});
    }
   }
   for(const rec of records){const a=actions.find(a=>a.id===rec.id);rec.disabled=Boolean(a?.disabled);rec.cap.userData.disabled=rec.disabled;}
@@ -50,9 +50,21 @@ function create(T,mesh,{width,height,radius=1.8,deckStart=.54,footerStart=1,dept
   if(front&&(!base||front.distance<=base.distance+.002)){return {hit:front,id:front.object.userData.disabled?null:front.object.userData.spatialAction,control:true};}
   return base?{hit:base,id:null,control:false}:null;
  }
+ // Stable analytical contact against the same curved root and authored
+ // key rectangles. Ignore animated cap travel; depth is in display metres.
+ function touchAt(worldPoint){
+  mesh.updateWorldMatrix(true,false);const q=mesh.worldToLocal(worldPoint.clone()),scale=mesh.getWorldScale(new T.Vector3());
+  if(!Number.isFinite(scale.z)||scale.z<=0)return null;
+  const u=q.x/width+.5,v=.5-q.y/height;if(u<0||u>1||v<0||v>1)return null;
+  const rec=records.find(r=>u>=r.u&&u<=r.u+r.w&&v>=r.v&&v<=r.v+r.h);
+  const surface=point(u,v,width,height,radius,rec?.id?.length ? .012:0)[2];
+  const depth=(q.z-surface)*scale.z;
+  if(depth<-.03||depth>.075)return null;
+  return {key:signature+'|'+(rec?.id||'blank'),action:rec&&!rec.disabled?rec.id:null,depth,u,v};
+ }
  function press(id,time){if(records.some(r=>r.id===id&&!r.disabled)){pressedId=id;pressedAt=time;}}
  function update(hovered,time=NaN){for(const r of records){const isHover=!r.disabled&&hovered.includes(r.id);const travel=r.id===pressedId?root.PulmoXRSpatialExperience?.pulse(time-pressedAt)||0:0;r.key.position.z=(isHover?.003:0)+travel;}}
- const api={setActions,hit,update,press,root:mesh,snapshot:()=>({kind:'CURVED_EXTRUDED_SPATIAL_SURFACE',controls:records.length,depthM:depth,radiusM:radius})};mesh.userData.spatialSurface=api;return api;
+ const api={setActions,hit,touchAt,update,press,root:mesh,snapshot:()=>({kind:'CURVED_EXTRUDED_SPATIAL_SURFACE',controls:records.length,depthM:depth,radiusM:radius})};mesh.userData.spatialSurface=api;return api;
 }
 function monitorHousing(T,root,{width=1,height=.665,depth=.047}={}){
  const metal=new T.MeshStandardMaterial({color:0x384249,metalness:0,roughness:.97,envMapIntensity:0});

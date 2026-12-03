@@ -468,7 +468,7 @@ function install(ctx){
     }
     if(mode==='anatomy'&&next!=='anatomy'){finishViewChange();if(inspectMode)setInspection(false);}
     summonGeneration++;
-    const previousMode=mode;if(next!==previousMode){liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;}if(next!==previousMode){travelMode=false;resetTravelGates();resetControllerRecovery();handNeutral.fill(false);scope.velocity=0;}if(next!=='procedure')leavePatientStation();resetEmbodiedGrip();
+    const previousMode=mode;if(next!==previousMode){liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;}if(next!==previousMode){travelMode=false;resetTravelGates();resetControllerRecovery();handNeutral.fill(false);resetHandIntent();scope.velocity=0;}if(next!=='procedure')leavePatientStation();resetEmbodiedGrip();
     stopPanelEdit();panelPinned.clear();mode=next;grab[0]=grab[1]=null;grabSource.fill(null);
     gesture=null;scopeSteering=null;summonTween=null;
     grabFeedback='AIM AT LUNG / HOLD TRIGGER OR GRIP';
@@ -851,8 +851,11 @@ function install(ctx){
        mGrp.quaternion.angleTo(previousOrientation)>.004)
       attempts.movedFrames++;
   }
-  const handNeutral=[false,false];
+  const handNeutral=[false,false],handIntent=[0,1].map(()=>global.PulmoXRHandIntent.createHand()),handTouch=[0,1].map(()=>global.PulmoXRHandIntent.createTouch()),directHandCapture=[false,false];let directPressAt=-Infinity;
+  function resetHandIntent(counts=false){handIntent.forEach(g=>counts?g.resetCounts():g.reset());handTouch.forEach(g=>counts?g.resetCounts():g.reset());directHandCapture.fill(false);if(counts)directPressAt=-Infinity;}
+  function directPanelContact(point){const candidates=[];for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface]){let visible=true;for(let p=surface.root;p;p=p.parent)if(!p.visible){visible=false;break;}if(!visible)continue;const hit=surface.touchAt(point);if(hit)candidates.push({...hit,key:surface.root.uuid+'|'+hit.key});}return candidates.sort((a,b)=>Math.abs(a.depth)-Math.abs(b.depth))[0]||null;}
   function updateTrackedHands(frame){
+    const now=performance.now();
     handSamples={};
     const session=rBro.xr.getSession(),space=rBro.xr.getReferenceSpace();
     const found=[false,false],valid=[false,false];
@@ -870,7 +873,13 @@ function install(ctx){
         const p=frame.getJointPose(index,space),q=frame.getJointPose(thumb,space);
         if(!p?.transform?.position||!q?.transform?.position)continue;
         const a=p.transform.position,b=q.transform.position;
-        const pA=new THREE.Vector3(a.x,a.y,a.z),pB=new THREE.Vector3(b.x,b.y,b.z);
+        const joint=name=>{const j=source.hand.get(name),p=j&&frame.getJointPose(j,space)?.transform?.position;return p&&[p.x,p.y,p.z].every(Number.isFinite)?[p.x,p.y,p.z]:null;};
+        const palm=joint('middle-finger-phalanx-proximal'),wristPos=joint('wrist'),middle=joint('middle-finger-tip');
+        const wristJoint=source.hand.get('wrist'),wristPose=wristJoint&&frame.getJointPose(wristJoint,space),o=wristPose?.transform?.orientation;
+        if(!o||![o.x,o.y,o.z,o.w].every(Number.isFinite)||Math.hypot(o.x,o.y,o.z,o.w)<.5)continue;
+        const state=handIntent[i].step({id:source,time:now,index:[a.x,a.y,a.z],thumb:[b.x,b.y,b.z],wrist:wristPos,palm,neutral:Boolean(middle&&palm&&Math.hypot(...middle.map((x,k)=>x-palm[k]))>.035)});
+        if(!state.valid)continue;
+        const pA=new THREE.Vector3(...state.index),pB=new THREE.Vector3(...state.thumb);
         const proxy=handProxies[i];
         // Use this frame's real target-ray pose, even if the runtime did
         // not emit a Three controller-connected event for hand input.
@@ -896,30 +905,35 @@ function install(ctx){
           contactMarkers[i].position.copy(proxy.position);
           contactMarkers[i].visible=mode==='anatomy';
         }
-        const pinchDistance=pA.distanceTo(pB);if(!handNeutral[i]&&pinchDistance>.055){const middle=source.hand.get('middle-finger-tip'),m=middle&&frame.getJointPose(middle,space)?.transform?.position;if(m&&palmPose&&Math.hypot(m.x-palmPose.x,m.y-palmPose.y,m.z-palmPose.z)>.045)handNeutral[i]=true;}
-        const pressed=!handGrasped[i]&&(handPinched[i]?pinchDistance<.055:pinchDistance<=.026);
-        if(pressed&&!handPinched[i]&&handNeutral[i]){
-          const hit=targetPose?panelIntersection(rayFrom(i)):null;
+        handNeutral[i]=state.ready;
+        const pressed=!handGrasped[i]&&state.pinched;
+        // While an instrument or anatomy is held, do not acquire a UI surface.
+        const occupied=Boolean(grab[i]||handGrasped[i]||(handProcedure&&handHeld));
+        const tipBase=joint('index-finger-phalanx-proximal'),extended=Boolean(tipBase&&Math.hypot(...state.index.map((v,k)=>v-tipBase[k]))>.035);
+        const near=(!occupied&&xrPresentation==='vr'&&placed&&!panelEdit)?directPanelContact(pA):null;
+        const touch=handTouch[i].step({contact:near,valid:!occupied&&state.ready,eligible:extended&&!pressed});
+        directHandCapture[i]=touch.capture;
+        if(touch.capture){handMenuBlocked[source.handedness]=true;scope.velocity=0;scopeSteering=null;if(touch.action&&now-directPressAt>=200){directPressAt=now;attempts.menuActions++;activate(touch.action);}}
+        if(!touch.capture&&pressed&&!handPinched[i]&&handNeutral[i]){
+          const hit=targetPose&&!occupied?panelIntersection(rayFrom(i)):null;
           if(hit){handMenuBlocked[source.handedness]=true;scope.velocity=0;if(hit.action){attempts.menuActions++;activate(hit.action);}else{grabFeedback='PANEL SURFACE / NO CONTROL SELECTED';paint();}}
-          else if(mode==='anatomy'){
+          else if(mode==='anatomy'&&!occupied){
             if(xrPresentation==='ar'&&!placed){confirmOrManualMR();}
-            else startGrab(i,'hand');
+            else if(targetPose||surfaceContact(i,'hand').hit)startGrab(i,'hand');
           }else if(mode==='procedure'&&!handProcedure&&scope.atBranch&&!accessoryDeployed()&&!probeLocked()){
             confirmAimedBranch();
           }
         }else if(!pressed&&handPinched[i]&&grabSource[i]==='hand')release(i,'hand');
-        handPinched[i]=pressed;if(!pressed)handMenuBlocked[source.handedness]=false;
+        handPinched[i]=pressed;if(!pressed&&!touch.capture)handMenuBlocked[source.handedness]=false;
         // A closed-hand grasp is separate from pinch/menu input and only acquires near anatomy.
-        const joint=name=>{const j=source.hand.get(name),p=j&&frame.getJointPose(j,space)?.transform?.position;return p?[p.x,p.y,p.z]:null;};
-        const palm=joint('middle-finger-phalanx-proximal'),wristPos=joint('wrist');
         const closed=mode==='anatomy'&&placed&&!pressed&&upgrade.grasp({wrist:wristPos,palm,index:pA.toArray(),middle:joint('middle-finger-tip'),ring:joint('ring-finger-tip'),pinky:joint('pinky-finger-tip'),thumb:pB.toArray(),held:handGrasped[i]});
-        if(closed&&!handGrasped[i]&&!grab[i]&&handNeutral[i]){if(palm){proxy.position.set(...palm);proxy.updateMatrixWorld(true);}const near=surfaceContact(i,'hand');if(near.hit){startGrab(i,'hand','grasp');handGrasped[i]=grabSource[i]==='hand';}}
+        if(closed&&!handGrasped[i]&&!grab[i]&&handNeutral[i]&&!touch.capture){if(palm){proxy.position.set(...palm);proxy.updateMatrixWorld(true);}const near=surfaceContact(i,'hand');if(near.hit){startGrab(i,'hand','grasp');handGrasped[i]=grabSource[i]==='hand';}}
         if(!closed&&handGrasped[i]){release(i,'hand','grasp');handGrasped[i]=false;}
       }
     }
     for(let i=0;i<2;i++)if(!found[i]||!valid[i]){
       if(handSeen[i])health.event('handTrackingLost');
-      handSeen[i]=false;handPinched[i]=true;handGrasped[i]=false;handNeutral[i]=false;
+      handSeen[i]=false;handPinched[i]=true;handGrasped[i]=false;handNeutral[i]=false;handIntent[i].reset();handTouch[i].reset();directHandCapture[i]=false;
       if(contactMarkers[i])contactMarkers[i].visible=false;
       if(grabSource[i]==='hand')release(i,'hand');
     }
@@ -2284,8 +2298,9 @@ function install(ctx){
       const laser=laserLines[i],tip=laserTips[i];
       if(!laser||!tip)continue;
       const available=Boolean(currentControllerRay[i]||handSeen[i])&&(placed||xrPresentation==='ar');
-      laser.visible=Boolean(available);
+      laser.visible=Boolean(available&&!directHandCapture[i]&&!(handSeen[i]&&(grabSource[i]==='hand'||(handProcedure&&handHeld))));
       tip.visible=false;aimTargets[i]=null;
+      if(available&&!laser.visible){if(hoverPanels[i]!==null){hoverPanels[i]=null;hoverChanged=true;}continue;}
       if(!available){
         if(hoverPanels[i]!==null){hoverPanels[i]=null;hoverChanged=true}
         continue;
@@ -2421,7 +2436,7 @@ function install(ctx){
     calibratedSimulatorInput:physicalControl?.snapshot()||null,
     XR17CInstrumentTrace:traceSummary(),
     XR17CTrackedControllerProxy:toolProxy.snapshot(),
-    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,clinicalNavigation:false},
+    embodiment:{...embodiment.snapshot(),handProcedure,handHeld,bodyEnabled,clinicalNavigation:false,handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()}))},
     virtualVideoScope:{visible:videoScope.group.visible,clutchHeld,referenceDimensions:videoScope.reference,calibrated:false},
     deviceLab:{depthOpticsAvailable,opticsEnabled,opticsApplied:Boolean(depthOpticsAvailable&&opticsEnabled),shaft:shaftEvidence,channel:channel.snapshot()},
     instrumentInputs:{tipH:scope.deflH,tipV:scope.deflV,shaftRollRad:scope.roll},
@@ -2671,7 +2686,7 @@ function install(ctx){
     qualityStatus=configureComfortRendering();
     reportButton.style.display='none';
     rBro.xr.setReferenceSpace?.(null);clearSpatialCalibration();planeMaskEnabled=false;spatialFinal=null;workspaceMoves=0;workspaceRelayout=false;travelMode=false;travelSteps=0;travelBlocked=0;resetTravelGates();panelOffset=0;panelMoves=0;panelTarget='monitor';panelPinned.clear();panelEdit=null;environmentEvidence=upgrade.observeEnvironment(null);environmentLast=-Infinity;regionalDisplay=false;regionalLast=-Infinity;regionalEvidenceFinal=null;contactProxy={state:'UNAVAILABLE'};sectionAxis='x';sectionFraction=.5;mrAnchorFault=false;accessoryLast=-Infinity;regionalEvidence.reset();mrQuality.reset();couplingEvidence.reset();handGrasped.fill(false);accessoryEvidence={state:'UNAVAILABLE'};
-    active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;resetControllerRecovery();handNeutral.fill(false);
+    active=true;placed=false;viewerValid=false;lastFrame=0;lastFeed=0;resetControllerRecovery();handNeutral.fill(false);resetHandIntent(true);
     lastPanelUpdate=0;scaleMode='comfort';endedXRGeometry=null;
     guideVisible=true;guideStep=0;guideActions=0;
     campusActive=Boolean(campus&&campusScience&&xrPresentation==='vr'&&(getMeshMode()==='reference'||Boolean(patientData.hostedCampusControls)));campusPending=false;campusTransfers=0;campusMorphIndex=0;campusBench=null;campusScienceError=null;campusLastZone=null;if(campus)campus.group.visible=campusActive;
@@ -2732,7 +2747,7 @@ function install(ctx){
       health.startFrame(time);
       if(!headPose(frame)){
         liveVideo.reset();monitorStatus='not-started';monitorImage.visible=false;campus?.updateIntervention?.(null);campus?.updateHub?.(null);
-        localRecording.suspend();resetControllerRecovery();handNeutral.fill(false);
+        localRecording.suspend();resetControllerRecovery();handNeutral.fill(false);resetHandIntent();
         // Tracking loss: never continue the last object or instrument command.
         registrationEvidence=registrationObserver.step({tracked:false});contactEvidence=global.PulmoXRContactInterface.evaluate();hapticDryRun.stop('TRACKING_LOST');hapticEvidence=hapticLab.estimate();lastShaftAt=-Infinity;lastShaftSample=null;
         ctx.setReferenceMotion?.(1);procedureMetrics.suspend();health.event('viewerPoseLost');health.endFrame({poseAvailable:false});
@@ -2937,7 +2952,7 @@ function install(ctx){
       mGrp.scale.copy(saved.scale);setExtIdle(saved.extIdle);
     }
     for(let i=0;i<2;i++)grab[i]=null;
-    grabSource.fill(null);handSeen.fill(false);handPinched.fill(false);
+    grabSource.fill(null);handSeen.fill(false);handPinched.fill(false);resetHandIntent();
     contactMarkers.forEach(m=>m.visible=false);
     summonGeneration++;summonTween=null;gesture=null;scopeSteering=null;
     laserLines.forEach(line=>{if(line)line.visible=false});
@@ -2996,7 +3011,7 @@ function install(ctx){
     scaleClampEvents:scaleClamps,workspaceClampEvents:workspaceClamps,
     hoverStatus:aimTargets.map(t=>t?{hit:t.hit,reason:t.reason,distanceM:t.distanceM}:null),
     summonActive:Boolean(summonTween),
-    handTracking:handSeen.slice(),grabSources:grabSource.slice(),
+    handTracking:handSeen.slice(),grabSources:grabSource.slice(),handInteraction:handIntent.map((g,i)=>({tracking:g.snapshot(),touch:handTouch[i].snapshot()})),
     physics:physicsSnapshot,physicsError,
     sessionHealth:health.snapshot(),
     referencePhysicsStatus:global.PulmoXRReferencePhysicsStatus||'not-loaded',
