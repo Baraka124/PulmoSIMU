@@ -122,21 +122,21 @@ function install(ctx){
   }
 
   rBro.xr.enabled=true;
-  if(rBro.xr.setFramebufferScaleFactor)rBro.xr.setFramebufferScaleFactor(.78);
+  if(rBro.xr.setFramebufferScaleFactor)rBro.xr.setFramebufferScaleFactor(.90);
   // Meta Quest Browser may expose fixed foveation on its XR base layer.
   // Do not modify resolution every frame or claim proven display FPS.
   function configureComfortRendering(){
     const layer=rBro.xr.getSession()?.renderState?.baseLayer;
     try{
       if(layer&&'fixedFoveation' in layer){
-        layer.fixedFoveation=.35;
-        return 'fixed-foveation requested 0.35; headset performance unverified';
+        layer.fixedFoveation=.15;
+        return 'fixed-foveation requested 0.15; headset performance unverified';
       }
       if(typeof rBro.xr.setFoveation==='function'){
-        rBro.xr.setFoveation(.35);
-        return 'renderer foveation requested 0.35; headset performance unverified';
+        rBro.xr.setFoveation(.15);
+        return 'renderer foveation requested 0.15; headset performance unverified';
       }
-      return 'fixed-foveation unsupported; frame-buffer scale 0.78';
+      return 'fixed-foveation unsupported; frame-buffer scale 0.90';
     }catch(error){
       return 'fixed-foveation unavailable; '+String(error?.name||'browser restriction').slice(0,45);
     }
@@ -151,7 +151,7 @@ function install(ctx){
   const attempts={acceptedRay:0,acceptedNear:0,rejected:0,trigger:0,grip:0,movedFrames:0,menuActions:0,thumbstickFrames:0,panelToggles:0,hapticRequests:0};
   let lastAimTime=0,grabFeedback='AIM AT LUNG / HOLD TRIGGER OR GRIP';
   let summonTween=null;
-  const handProxies=[new THREE.Group(),new THREE.Group()];
+  const handProxies=[new THREE.Group(),new THREE.Group()],handRayObjects=[new THREE.Group(),new THREE.Group()];
   const handSeen=[false,false],handPinched=[false,false],grabSource=[null,null];
   // Render only actually tracked WebXR joints. No avatar or fabricated poses.
   const embodiment=global.PulmoXREmbodiment.createVisual(THREE,scene);
@@ -199,6 +199,7 @@ function install(ctx){
        const pad=videoScope.leverPad.getWorldPosition(new THREE.Vector3()),near=Boolean(thumb&&thumb.distanceTo(pad)<.025);
        const lever=thumbLever.step({valid:Boolean(local),near,point:local?.toArray(),value:scope.deflV,dt});
        if(lever.target!==null)scope.deflV=instrument.rateLimit(scope.deflV,lever.target,dt);
+       if(rightOrigin&&rightDeflection){const e=new THREE.Euler().setFromQuaternion(rightOrigin.clone().invert().multiply(q),'YXZ');scope.roll=instrument.rateLimit(scope.roll,rightDeflection.roll+e.y,dt,2.0);}
       }else if(rightOrigin&&rightDeflection){const e=new THREE.Euler().setFromQuaternion(rightOrigin.clone().invert().multiply(q),'YXZ');scope.deflH=instrument.rateLimit(scope.deflH,safe(-1,1,rightDeflection.h+e.y/.65),dt);scope.deflV=instrument.rateLimit(scope.deflV,safe(-1,1,rightDeflection.v-e.x/.65),dt);}
      }else thumbLever.reset();
      const guide=new THREE.Vector3(0,-.20,0).applyQuaternion(handleQ).add(videoScope.group.position);
@@ -720,10 +721,10 @@ function install(ctx){
   function positionPanels(recenter=false){
     if(!viewerValid)return;
     if(mode==='procedure'){
-      if(!procedureAnchor||recenter){procedureAnchor={head:head.clone(),forward:forward.clone(),right:forward.clone().cross(new THREE.Vector3(0,1,0)).normalize()};panelPinned.clear();}
+      if(!procedureAnchor||recenter){const spec=patientStation.snapshot().placement;if(recenter&&spec&&!patientStation.zone(head.toArray()).allowed){grabFeedback='RETURN TO HEAD END TO RECENTER';return;}const f=spec?new THREE.Vector3(...spec.basis[1]).negate():forward.clone();procedureAnchor={head:head.clone(),forward:f,right:f.clone().cross(new THREE.Vector3(0,1,0)).normalize()};panelPinned.clear();}
       const a=procedureAnchor,layout=station.snapshot().layout;
       const clinical=xrPresentation==='vr',slots=clinical?instrument.clinicalSlots({focus:monitorFocus,reading:readingMode}):instrument.procedureSlots({layout,focus:monitorFocus,reading:readingMode});
-      const audit=spatialExperience.procedureAudit(slots,clinical?(radialEnabled?['monitor','console','ebus']:['monitor','console']):undefined);if(!audit.layoutClear){grabFeedback='LAYOUT REJECTED / RESTORE STANDARD';return;}
+      const audit=spatialExperience.procedureAudit(slots,clinical?(radialEnabled?['monitor',worldMenu.visible?'console':'rail','ebus']:['monitor',worldMenu.visible?'console':'rail']):undefined);if(!audit.layoutClear){grabFeedback='LAYOUT REJECTED / RESTORE STANDARD';return;}
       compositionEvidence={...audit,pinnedWindows:0,layoutEvents:++compositionCount};
       for(const [object,spec] of [[scopeScreen,slots.monitor],[guidePlane,slots.guide],[worldMenu,slots.console],[compactDock,slots.rail],[ebusScreen,slots.ebus]]){
         if(!object)continue;
@@ -828,7 +829,7 @@ function install(ctx){
     if(source==='controller'&&input==='grip'&&active&&menuPage==='panel-edit'){if(mode==='procedure'){uiFocus[i].capture();scope.velocity=0;grabFeedback='FIXED PROCEDURE LANES / USE SIZE PRESET OR RESET';paint();return false;}const object=selectedPanel();if(startPanelEdit(i,object)){scope.velocity=0;scopeSteering=null;shaftClutch.reset();if(physicalControl?.snapshot().armed)physicalControl.stop('WINDOW_EDIT');grabFeedback='HOLD GRIP / MOVE SELECTED WINDOW';paint();return true;}}
     if(source==='controller'&&mode==='procedure'&&active&&side==='right'){
       if(input!=='grip')return false;
-      if(choosePointer(i).choice.kind==='panel'||uiFocus[i].active()){uiFocus[i].capture();scope.velocity=0;grabFeedback='PANEL FOCUS / RELEASE GRIP';paint();return false;}
+      if(choosePointer(i,'controller').choice.kind==='panel'||uiFocus[i].active()){uiFocus[i].capture();scope.velocity=0;grabFeedback='PANEL FOCUS / RELEASE GRIP';paint();return false;}
       const g=trackedController(i);if(!g)return false;
       g.updateWorldMatrix(true,false);
       scopeSteering={i,origin:g.getWorldQuaternion(new THREE.Quaternion()),
@@ -836,7 +837,7 @@ function install(ctx){
       grabFeedback='RIGHT GRIP / STEERING SOURCE SCOPE';return true;
     }
     if(!active||!placed||mode!=='anatomy'||grab[i]||section)return false;
-    const chosen=source==='controller'?choosePointer(i):null;
+    const chosen=source==='controller'?choosePointer(i,'controller'):null;
     if(chosen?.choice.kind==='panel'){
       grabFeedback='PANEL TARGETED / USE TRIGGER TO SELECT A CONTROL';
       paint();return false;
@@ -848,7 +849,7 @@ function install(ctx){
     // If the anatomy is beyond arm's reach, pointing + holding either
     // trigger or grip also acquires the ORIGINAL mesh via triangle raycast.
     const remote=!near.hit&&(source==='controller'||(input!=='grasp'&&handRayFresh[i]))
-      ?(source==='controller'?chosen.organ:global.PulmoXRRemoteTarget.pick(THREE,hands[i],surfaceTarget(),{maxDistance:2.5})):null;
+      ?(source==='controller'?chosen.organ:global.PulmoXRRemoteTarget.pick(THREE,handRayObjects[i],surfaceTarget(),{maxDistance:2.5})):null;
     if(!near.hit&&!remote?.hit){
       attempts.rejected++;
       grabFeedback=remote?.reason==='no-anatomy-source'
@@ -981,10 +982,8 @@ function install(ctx){
     if(session&&space&&frame?.getJointPose){
       for(const source of session.inputSources){
         if(!source.hand)continue;
-        // The same WebXR input source owns its grip and hand poses.
-        const mapped=controllerSources.indexOf(source);
-        const i=mapped>=0?mapped:
-          source.handedness==='left'?0:source.handedness==='right'?1:-1;
+        // Anatomical hand slots are stable by handedness, independent of controller connection order.
+        const i=source.handedness==='left'?0:source.handedness==='right'?1:-1;
         if(i<0)continue;
         found[i]=true;
         const index=source.hand.get('index-finger-tip'),thumb=source.hand.get('thumb-tip');
@@ -1006,7 +1005,7 @@ function install(ctx){
         // not emit a Three controller-connected event for hand input.
         const targetPose=source.targetRaySpace&&frame.getPose?.(source.targetRaySpace,space)?.transform;
         if(targetPose?.position&&targetPose?.orientation&&[targetPose.position.x,targetPose.position.y,targetPose.position.z,targetPose.orientation.x,targetPose.orientation.y,targetPose.orientation.z,targetPose.orientation.w].every(Number.isFinite)){
-          handRayFresh[i]=true;const h=hands[i];h.position.set(targetPose.position.x,targetPose.position.y,targetPose.position.z);
+          handRayFresh[i]=true;const h=handRayObjects[i];h.position.set(targetPose.position.x,targetPose.position.y,targetPose.position.z);
           h.quaternion.set(targetPose.orientation.x,targetPose.orientation.y,targetPose.orientation.z,targetPose.orientation.w);
           h.matrix.compose(h.position,h.quaternion,h.scale);h.matrixWorldNeedsUpdate=true;h.updateMatrixWorld(true);
         }
@@ -1037,7 +1036,7 @@ function install(ctx){
         if(directHandCapture[i]){handMenuBlocked[source.handedness]=true;scope.velocity=0;scopeSteering=null;if(touch.action&&now-directPressAt>=200){directPressAt=now;attempts.menuActions++;activate(touch.action,'hand-touch',i);}}
         if(!directHandCapture[i]&&pressed&&!handPinched[i]&&handNeutral[i]){
           const anatomyNear=mode==='anatomy'&&placed&&!occupied?surfaceContact(i,'hand',.035):null;
-          const hit=!anatomyNear?.hit&&handRayFresh[i]&&!occupied?panelIntersection(rayFrom(i)):null;
+          const hit=!anatomyNear?.hit&&handRayFresh[i]&&!occupied?panelIntersection(rayFrom(i,'hand')):null;
           if(caliperArmed&&mode==='anatomy'&&!inspectMode&&!occupied&&!grab.some(Boolean)&&anatomyNear?.hit){captureLandmark(i,anatomyNear);directHandCapture[i]=true;directHandHover[i]=null;graspGates[i].reset();}
           else if(hit){handMenuBlocked[source.handedness]=true;scope.velocity=0;if(hit.action){attempts.menuActions++;activate(hit.action,'hand-ray',i);}else{grabFeedback='PANEL SURFACE / NO CONTROL SELECTED';paint();}}
           else if(caliperArmed&&mode==='anatomy'){grabFeedback='NO NEAR SURFACE / PINCH ON ANATOMY OR CANCEL CALIPER';paint();}
@@ -1085,8 +1084,8 @@ function install(ctx){
     scope.deflV=instrument.rateLimit(scope.deflV,safe(-1,1,deflV-euler.x/0.65),Math.min(.05,(performance.now()-(scopeSteering.lastUpdate||performance.now()))/1000));
     scopeSteering.lastUpdate=performance.now();
   }
-  function rayFrom(i){
-    const source=hands[i];if(!source||(!currentControllerRay[i]&&!(handSeen[i]&&handRayFresh[i])))return null;
+  function rayFrom(i,kind='auto'){
+    const hand=kind==='hand'||kind==='auto'&&handSeen[i]&&handRayFresh[i];const source=hand?handRayObjects[i]:hands[i];if(!source||(hand?!(handSeen[i]&&handRayFresh[i]):!currentControllerRay[i]))return null;
     source.updateMatrixWorld(true);
     tempMatrix.identity().extractRotation(source.matrixWorld);
     ray.ray.origin.setFromMatrixPosition(source.matrixWorld);
@@ -1143,12 +1142,12 @@ function install(ctx){
     }
     return candidates.sort((a,b)=>a.distance-b.distance)[0]||null;
   }
-  function choosePointer(i){
-    const raycast=rayFrom(i);
+  function choosePointer(i,kind='auto'){
+    const raycast=rayFrom(i,kind);
     if(!raycast)return {panel:null,organ:null,choice:{kind:'none'}};
     const panel=panelIntersection(raycast);
     const organ=mode==='anatomy'
-      ?global.PulmoXRRemoteTarget.pick(THREE,hands[i],surfaceTarget(),{maxDistance:3.5})
+      ?global.PulmoXRRemoteTarget.pick(THREE,kind==='hand'||kind==='auto'&&handSeen[i]&&handRayFresh[i]?handRayObjects[i]:hands[i],surfaceTarget(),{maxDistance:3.5})
       :null;
     const choice=global.PulmoXRSpatialTarget.choose({panel,anatomy:organ,mode});
     return {panel,organ,choice};
@@ -1202,8 +1201,8 @@ function install(ctx){
   function onTrigger(i){
     const sideNow=controllerSide[i]||controllerSources[i]?.handedness;
     if(sideNow==='right'&&(spatialCal.snapshot().armed||performance.now()-calibrationCaptureAt<450))return;
-    if(!active||!viewerValid||!rayFrom(i)||panelEdit||uiFocus[i].active()||!selectGates[i].accept(performance.now()))return;
-    const chosen=choosePointer(i);
+    if(!active||!viewerValid||!rayFrom(i,'controller')||panelEdit||uiFocus[i].active()||!selectGates[i].accept(performance.now()))return;
+    const chosen=choosePointer(i,'controller');
     const side=controllerSide[i]||controllerSources[i]?.handedness||'unknown';
     if(chosen.choice.kind==='panel'){
       uiFocus[i].capture();scope.velocity=0;scopeSteering=null;
@@ -1935,7 +1934,7 @@ function install(ctx){
       {id:'anatomy',label:'RETURN TO ANATOMY',u:.05,v:.87,w:.43,h:.095},{id:'exit',label:'EXIT XR',u:.52,v:.87,w:.43,h:.095}
     ],
     'procedure-navigation':[{id:'scope-forward',label:'ADVANCE STEP',u:.05,v:.54,w:.43,h:.12},{id:'scope-back',label:'WITHDRAW STEP',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'station-control',label:'INSERTION CONTROL',u:.52,v:.69,w:.43,h:.12},{id:'procedure-home',label:'BACK',u:.05,v:.84,w:.90,h:.12}],
-    'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'station-layout',label:'DISPLAY LAYOUT',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'computed-open',label:'COMPUTED FIELDS',u:.05,v:.84,w:.43,h:.12},{id:'proc-open',label:'PROCEDURE TRIAL',u:.52,v:.84,w:.43,h:.12}],
+    'suite-science':[{id:'measured-open',label:'MEASURED RESPIRATION',u:.05,v:.54,w:.43,h:.12},{id:'monitor-focus',label:'MONITOR SIZE',u:.52,v:.54,w:.43,h:.12},{id:'trace-open',label:'INSTRUMENT TRACE',u:.05,v:.69,w:.43,h:.12},{id:'suite-back',label:'PROCEDURE CONTROLS',u:.52,v:.69,w:.43,h:.12},{id:'computed-open',label:'COMPUTED FIELDS',u:.05,v:.84,w:.43,h:.12},{id:'proc-open',label:'PROCEDURE TRIAL',u:.52,v:.84,w:.43,h:.12}],
     'computed-physiology':[{id:'computed-channel',label:'NEXT CHANNEL',u:.05,v:.54,w:.43,h:.12},{id:'computed-clear',label:'CLEAR RESULT',u:.52,v:.54,w:.43,h:.12},{id:'computed-prev',label:'PREVIOUS SAMPLE',u:.05,v:.69,w:.43,h:.12},{id:'computed-next',label:'NEXT SAMPLE',u:.52,v:.69,w:.43,h:.12},{id:'computed-back',label:'SCIENCE CONSOLE',u:.05,v:.84,w:.90,h:.12}],
     'scope-setup':[{id:'scope-profile',label:'SCOPE DIAMETER',u:.05,v:.54,w:.43,h:.12},{id:'station-optics',label:'ENDOSCOPE VIEW',u:.52,v:.54,w:.43,h:.12},{id:'scope-center-tip',label:'CENTER TIP',u:.05,v:.69,w:.43,h:.12},{id:'optical-light',label:'LIGHTING',u:.52,v:.69,w:.43,h:.12},{id:'scope-setup-back',label:'BACK TO STATION',u:.05,v:.84,w:.90,h:.12}],
     patient:[{id:'patient-toggle',label:'PATIENT STATION',u:.05,v:.54,w:.43,h:.12},{id:'patient-view',label:'PATIENT VIEW',u:.52,v:.54,w:.43,h:.12},{id:'device-visible',label:'VIRTUAL SCOPE',u:.05,v:.69,w:.43,h:.12},{id:'hand-control-open',label:'HAND CONTROL',u:.52,v:.69,w:.43,h:.12},{id:'patient-back',label:'BACK TO STATION',u:.05,v:.84,w:.43,h:.12},{id:'exit',label:'EXIT XR',u:.52,v:.84,w:.43,h:.12}],
@@ -2189,7 +2188,7 @@ function install(ctx){
       recordControl('console',spatialUI.control(c,{x,y,w:width,h:height,title:label,hovered,selected,available,action:a.id,physical:true}));
     }
     mainSpatialSurface.setActions(actionHitbox);mainSpatialSurface.update(hoverPanels);
-    railActions=spatialExperience.layoutRail(mode);
+    railActions=mode==='procedure'&&xrPresentation==='vr'?[{id:'dock-open',label:'OPEN CONTROLS',u:.02,v:.10,w:.96,h:.80}]:spatialExperience.layoutRail(mode);
     for(const a of railActions)a.disabled=a.id==='dock-mode'&&mode==='anatomy'&&role!=='reference';
     uiPaintCache.paint('rail',[mode,role,guideVisible,hoverPanels.filter(id=>railActions.some(a=>a.id===id))],()=>{delete controlTypography.rail;dockCtx.clearRect(0,0,1024,180);for(const a of railActions){const title=a.id==='dock-mode'?(mode==='anatomy'?'Bronchoscopy':'Anatomy'):a.id==='dock-guide'?(guideVisible?'Hide guide':'Guide'):a.label;recordControl('rail',spatialUI.control(dockCtx,{x:a.u*1024,y:a.v*180,w:a.w*1024,h:a.h*180,title,hovered:hoverPanels.includes(a.id),available:!a.disabled,action:a.id,physical:true}));}dockTex.needsUpdate=true;});
     railSurface.setActions(railActions);railSurface.update(hoverPanels);
@@ -2260,7 +2259,7 @@ function install(ctx){
     uiPaintCache.paint('ebus-status',[p.mode,p.extensionMm.toFixed(1),radialRange],()=>{c.fillStyle=spatialUI.C.surface;c.fillRect(0,0,1024,76);spatialUI.text(c,p.mode.toUpperCase()+' EBUS / REFERENCE',18,48,670,{size:35,min:27,weight:550});spatialUI.text(c,p.mode==='radial'?p.extensionMm.toFixed(1)+' mm':radialRange+' mm',1005,48,300,{size:32,min:25,align:'right',color:spatialUI.C.accent});ebusStatusTexture.needsUpdate=true;});
     ebusHousing.setStatus(!radialEvidence||['SCAN_UNAVAILABLE','ORIGIN_OUTSIDE_LUMEN','PROBE_STOWED','CLEARANCE_BLOCKED'].includes(radialEvidence.state)?'unavailable':'live');
   }
-  function updateProcedureTowers(){const enabled=active&&viewerValid&&mode==='procedure'&&xrPresentation==='vr'&&stage.snapshot().mode==='studio';const args={enabled,floor:room.position.y,room:room.position.toArray(),head:head.toArray(),patient:patientStation.snapshot().placement};endoscopyTower.update({...args,screen:scopeScreen,halfHeight:.344,lowerExtension:.10});ultrasoundTower.update({...args,screen:ebusScreen,halfHeight:.35,lowerExtension:.09});}
+  function updateProcedureTowers(){const enabled=active&&viewerValid&&mode==='procedure'&&xrPresentation==='vr';const args={enabled,floor:room.position.y,room:room.position.toArray(),head:(procedureAnchor?.head||head).toArray(),patient:patientStation.snapshot().placement};endoscopyTower.update({...args,screen:scopeScreen,halfHeight:.344,lowerExtension:.10});ultrasoundTower.update({...args,screen:ebusScreen,halfHeight:.35,lowerExtension:.09});}
   function updateEBUSAssembly(){
     if(mode!=='procedure'||getMeshMode()!=='reference'||!viewerValid){ebusVisual.hide();return;}
     const frame=ctx.getReferenceMotionFrame?.()||mGrp;frame.updateWorldMatrix(true,false);const rootCurve=pathCurves[deviceLab.ancestry(SEG_MAP,scope.segId)[0]],entry=rootCurve?.getPoint(0).applyMatrix4(frame.matrixWorld),entryDirection=rootCurve?.getTangent(0).transformDirection(frame.matrixWorld),p=ebusProbe.snapshot(),b=probeBasis(p.mode==='radial'?p.extensionMm:0),tipWorld=scope.pos.clone().applyMatrix4(frame.matrixWorld),probeWorld=new THREE.Vector3(...b.origin).applyMatrix4(frame.matrixWorld),worldPerMm=frame.getWorldScale(new THREE.Vector3()).x/(getMmPerSceneUnit()*(ctx.getReferenceMotionFactor?.()||1));
@@ -2457,7 +2456,7 @@ function install(ctx){
     }
   }
   for(let i=0;i<2;i++){
-    scene.add(handProxies[i]);
+    scene.add(handProxies[i],handRayObjects[i]);
     const marker=new THREE.Mesh(new THREE.SphereGeometry(.009,8,6),
       new THREE.MeshBasicMaterial({color:0xc0dce0,transparent:true,opacity:.76,depthTest:false}));
     marker.visible=false;marker.renderOrder=36;scene.add(marker);contactMarkers.push(marker);
@@ -2480,7 +2479,8 @@ function install(ctx){
     for(let i=0;i<2;i++){
       const laser=laserLines[i],tip=laserTips[i];
       if(!laser||!tip)continue;
-      const available=Boolean(currentControllerRay[i]||handSeen[i]&&handRayFresh[i])&&(placed||xrPresentation==='ar');
+      const handRay=Boolean(handSeen[i]&&handRayFresh[i]),rayParent=handRay?handRayObjects[i]:hands[i];if(rayParent&&laser.parent!==rayParent)rayParent.add(laser);
+      const available=Boolean(currentControllerRay[i]||handRay)&&(placed||xrPresentation==='ar');
       laser.visible=Boolean(available&&!directHandCapture[i]&&!(handSeen[i]&&(grabSource[i]==='hand'||(handProcedure&&(handSide[i]==='right'?handHeld:handShaftHeld)))));
       tip.visible=false;aimTargets[i]=null;
       if(directHandCapture[i]){const next=directHandHover[i];if(hoverPanels[i]!==next){hoverPanels[i]=next;hoverChanged=true;}continue;}
@@ -2490,7 +2490,8 @@ function install(ctx){
         continue;
       }
       // XR-12: the *same* nearest-hit router handles hover, click and grip.
-      const {panel,organ,choice}=choosePointer(i);
+      const {panel,organ,choice}=choosePointer(i,handRay?'hand':'controller');
+      if(handRay&&choice.kind==='none')laser.visible=false;
       const nextHover=choice.kind==='panel'?choice.action:null;
       if(hoverPanels[i]!==nextHover){
         if(nextHover)haptic(i,.09,16);
@@ -2994,7 +2995,7 @@ function install(ctx){
       if(analogChangedAt&&!grab.some(Boolean)&&performance.now()-analogChangedAt>380)
         finishViewChange();
       updateTrackedHands(frame);refreshProcedureInput();if(queuedProcedureAction){const q=queuedProcedureAction;queuedProcedureAction=null;drainingProcedureAction=true;try{activate(q.action,q.inputSource,q.inputOwner);}finally{drainingProcedureAction=false;}}updateAlignment(time);if(benchmark.running()&&(menuPage!=='hmi-benchmark'||!worldMenu.visible||mode!=='anatomy'))benchmark.finish(performance.now(),'workspace-changed');if(benchmark.running()){const b=benchmark.current();benchmark.observe(b.source==='controller-ray'?currentControllerPose[b.owner]:handSeen[b.owner]&&(b.source!=='hand-ray'||handRayFresh[b.owner]));}updateEmbodiedBody(frame);updateSummon();updateGrab();updateExamVisual();if(examCapture.current()&&menuPage==='exam-equipment'&&time-examPaintAt>120){examPaintAt=time;paint();}for(let i=0;i<2;i++){const anchor=handAnchors[i],marker=contactMarkers[i];if(anchor&&grabSource[i]==='hand'&&mode==='anatomy'){anchor.mesh.updateWorldMatrix(true,false);marker.position.copy(anchor.mesh.localToWorld(anchor.local.clone()));marker.visible=true;}else marker.visible=false;}updatePanelEdit(dt);updateSteering();
-      if(mode==='procedure'&&xrPresentation==='vr'){guidePlane.visible=false;compactDock.visible=false;}else compactDock.visible=active&&viewerValid&&!worldMenu.visible;
+      if(mode==='procedure'&&xrPresentation==='vr')guidePlane.visible=false;compactDock.visible=active&&viewerValid&&!worldMenu.visible;
       updateToolProxy();updateVideoScope(frame,dt);updatePointerAim(time);
       for(const surface of [mainSpatialSurface,railSurface,guideSpatialSurface,monitorControlSurface,ebusControlSurface])surface.update(hoverPanels,time);sampleVisualGeometry(time);
       // The identical SI-unit R3 solver used in the research laboratory;
@@ -3082,7 +3083,7 @@ function install(ctx){
         orientation:{x:q.x,y:q.y,z:q.z,w:q.w},visible:nativeVisible});
       // If a previously successful render is merely stale, keep the last source image visibly marked PAUSED / STALE. A failed render may have overwritten it, so do not display on error.
       monitorImage.visible=mode==='procedure'&&monitorStatus==='live'&&!nativeActive&&(videoFresh||liveVideo.snapshot(time).ageMs!==null);
-      if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},monitorImage.material);
+      if(campus&&!patientData.hostedCampusControls)campus.updateIntervention?.({active:campusActive,zone:currentCampusZone(),mode,tracking:viewerValid,fresh:videoFresh,status:monitorStatus,frames:monitorFrames,patient:Boolean(patientReturn),shaft:shaftEvidence.state},xrPresentation==='vr'&&mode==='procedure'?null:monitorImage.material);
       // Stereoscopic source render. CPU call time is NOT a GPU timing.
       const renderStarted=performance.now();
       try{rBro.render(scene,vrCam)}
