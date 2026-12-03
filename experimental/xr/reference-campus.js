@@ -41,8 +41,9 @@ function engineeringRows(q){
 // EQ05: only a fresh, successfully restored endoscopy render may be displayed.
 function interventionState(q){
  const enabled=Boolean(q&&q.active===true&&q.zone==="intervention"&&q.mode==="procedure"&&q.tracking===true);
- const live=enabled&&q.fresh===true&&q.status==="live"&&Number.isInteger(q.frames)&&q.frames>0;
- return {live,status:!enabled?"PROCEDURE INACTIVE":live?"LIVE REFERENCE ENDOSCOPY":q.status==="unavailable"?"VIDEO UNAVAILABLE":"AWAITING FRESH FRAME",patient:enabled&&q.patient===true?"REFERENCE PATIENT ACTIVE":"REFERENCE PATIENT NOT ACTIVE",shaft:enabled&&typeof q.shaft==="string"?q.shaft:"UNAVAILABLE"};
+ const primaryOnly=enabled&&q.primaryMonitorOnly===true;
+ const live=enabled&&!primaryOnly&&q.fresh===true&&q.status==="live"&&Number.isInteger(q.frames)&&q.frames>0;
+ return {live,status:!enabled?"PROCEDURE INACTIVE":primaryOnly?"PRIMARY ENDOSCOPY MONITOR":live?"LIVE REFERENCE ENDOSCOPY":q.status==="unavailable"?"VIDEO UNAVAILABLE":"AWAITING FRESH FRAME",patient:enabled&&q.patient===true?"REFERENCE PATIENT ACTIVE":"REFERENCE PATIENT NOT ACTIVE",shaft:enabled&&typeof q.shaft==="string"?q.shaft:"UNAVAILABLE"};
 }
 // EQ06: wall-mounted hub terminal; no new floor obstruction or private data.
 const hubTerminal=Object.freeze({id:"HUB-01",zone:"hub",kind:"wall-directory",x:0,y:1.55,z:-1.40,width:.94,height:.72,facing:0});
