@@ -13,16 +13,17 @@ LUL:[[-43,7,-24],8.5,7.5],LUD:[[-55,3,-7],7,5.5],LING:[[-57,22,-42],6,5],LLL:[[-
 RB1:[[35,-2,22],5,3.8],RB2:[[42,-27,-6],5,3.8],RB3:[[47,22,-7],5,3.8],RB4:[[65,28,-62],4.3,3.2],RB5:[[22,32,-66],4.2,3.1],RB6:[[44,-37,-43],5.4,4],RB7:[[24,-6,-104],4.2,3.1],RB8:[[45,24,-108],4.8,3.5],RB9:[[76,-12,-108],5,3.7],RB10:[[49,-42,-113],5,3.7],
 "LB1+2":[[-67,-18,21],5.8,4.2],LB3:[[-72,27,-10],5,3.8],LB4:[[-79,34,-47],4.5,3.3],LB5:[[-57,43,-67],4.2,3.1],LB6:[[-50,-42,-39],5.3,3.9],"LB7+8":[[-42,17,-112],5.5,4],LB9:[[-83,-22,-111],5,3.7],LB10:[[-55,-49,-115],5,3.7]});
 const evidence=freeze([{id:"TR-CT",url:"https://pmc.ncbi.nlm.nih.gov/articles/PMC2998855/",note:"Inspiratory adult CT review: tracheal length approximately 110–130 mm; reported adult coronal diameter ranges 10–25 mm across sexes. Candidate 116 mm, 17–19 mm. Not a normative individual."},{id:"MAIN-CT",url:"https://pubmed.ncbi.nlm.nih.gov/33032277/",note:"MDCT study reports right main mean approximately 13 mm and left main approximately 44 mm at deep inspiration/expiration. Candidate endpoint lengths approximately 14 and 46 mm."},{id:"VARIATION",url:"https://pubmed.ncbi.nlm.nih.gov/36000591/",note:"Systematic review of airway morphology; dimensions vary by population and measurement definition."}]);
-function create(ref=root.PulmoR3Reference){
+function create(ref=root.PulmoR3Reference,variant="R3-02A"){
+ if(!["R3-02A","R3-02C"].includes(variant))throw Error("INVALID_VARIANT");
  if(!ref?.validate().ok)throw Error("INVALID_REFERENCE");const map=new Map(),segments=[];
- for(const b of ref.spec.branches){const p=seeds[b.id];if(!p)throw Error("MISSING_SEED:"+b.id);const start=b.parent?map.get(b.parent).end:[0,0,116],end=p[0],r0=p[1]/2,r1=p[2]/2;
+ for(const b of ref.spec.branches){const p=variant==="R3-02C"&&b.id==="RMB"?[[8,-1,-13],14,12.5]:seeds[b.id];if(!p)throw Error("MISSING_SEED:"+b.id);const start=b.parent?map.get(b.parent).end:[0,0,116],end=p[0],r0=p[1]/2,r1=p[2]/2;
  const mid=lerp(start,end,.5);if(b.id==="TR")mid[1]=-2;else mid[1]+=(b.kind==="segmental"?.5:1.2);
  const points=Array.from({length:9},(_,i)=>{const t=i/8;return start.map((v,j)=>(1-t)**2*v+2*t*(1-t)*mid[j]+t*t*end[j]);});
  const radii=points.map((_,i)=>r0+(r1-r0)*i/8);let lengthMm=0;
  for(let i=1;i<points.length;i++){lengthMm+=dist(points[i-1],points[i]);segments.push({id:b.id,a:points[i-1],b:points[i],ra:radii[i-1],rb:radii[i]});}
  map.set(b.id,{id:b.id,parent:b.parent,name:b.name,lobe:b.lobe,kind:b.kind,start:[...start],end:[...end],points,radii,lengthMm,diameterStartMm:r0*2,diameterEndMm:r1*2,provenance:["TR","RMB","LMB"].includes(b.id)?"LITERATURE_CONTEXT_ENGINEERING_SEED":"ENGINEERING_SEED_UNVALIDATED"});
  }
- return freeze({version,frame,referenceVersion:ref.spec.version,branches:[...map.values()],segments,evidence,patientSpecific:false,clinicalValidated:false,procedureReady:false,wallModel:"NONE",terminalBoundary:"CLOSED_PREVIEW_CAPS",surfaceMethod:"tapered capsule field sampled on a regular grid",units:"mm"});
+ return freeze({version:variant==="R3-02C"?"R3-02C.0":version,frame,referenceVersion:ref.spec.version,branches:[...map.values()],segments,evidence,patientSpecific:false,clinicalValidated:false,procedureReady:false,wallModel:"NONE",terminalBoundary:"CLOSED_PREVIEW_CAPS",surfaceMethod:"tapered capsule field sampled on a regular grid",units:"mm"});
 }
 function validate(m,ref=root.PulmoR3Reference){
  const errors=[],map=new Map(m.branches.map(b=>[b.id,b]));const fail=(s)=>errors.push(s);
