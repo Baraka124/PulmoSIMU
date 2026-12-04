@@ -1,0 +1,14 @@
+# R3-02B — Synthetic lobar domains and fissure geometry
+
+R3-02B extends the R3-02A engineering candidate, retaining the immutable semantic atlas and carina-origin RAS-mm coordinate frame. It adds two asymmetric analytic envelopes with superior taper, medial flattening, a modeled left cardiac impression, and curved inferior surfaces. The five regions are partitions of the envelope fields using right/left oblique and right horizontal candidate fissures. The geometry is authored, not patient-derived; fissures and visceral pleural boundaries are geometric candidates, not validated biological membranes or CT segmentations. No change to the RC3A procedure engine.
+
+Research context:
+- 2024 Fleischner glossary: https://pmc.ncbi.nlm.nih.gov/articles/PMC10902601/
+- HRCT surface anatomy and variability of fissures: https://pubmed.ncbi.nlm.nih.gov/22933393/
+- CT lobar-volume reference equations with sex, age and height: https://pmc.ncbi.nlm.nih.gov/articles/PMC12021944/
+
+The analytic fields are not exact signed distances; separately extracted preview surfaces approximate shared analytic boundaries and are not certified conforming solver meshes. The selected display lattice uses 3.5 mm spacing and a fixed 0.173 mm per-axis offset factor. Earlier candidate meshes had disconnected components or degenerate faces; the final configuration has one closed component per lobe with no boundary/non-manifold edges or degenerate triangles. The fixed lattice was selected after inspection, so this is not evidence of topology convergence across resolutions. Self-intersections and surface-to-surface registration remain unverified.
+
+4 mm voxel-center geometric volumes (mL): RUL 893.632, RML 580.800, RLL 1994.112, LUL 1324.160, LLL 1996.864, total 6789.568. At 3 mm, total 6789.906 mL. These are geometry volumes, not a measured physiological lung capacity; close agreement does not demonstrate biological accuracy. All 18 segmental endpoints lie in their assigned domains. Of 243 sampled centerline points from assigned branches, 222 are in the assigned lobe. RUL, RLL and LLL each have seven proximal exceptions; full wall clearance and containment are not certified. Do not mask exceptions or force proximal segments through a fissure to claim a pass. Review hilum transitions and branching geometry in R3-02C.
+
+The inspector offers transparent/solid lobes, an exploded visualization (display-only offsets), airway-only view, branch morphometry, volume and containment review. No clinical or procedural activation, no patient-specific anatomy, no new rooms, no modifications to the existing simulation runtime. The 84 regression checks cover surface topology, finite indices, domain partition, terminal assignments, volumetric sampling sensitivity and explicit exceptions. Browser and Quest visual performance still require physical testing.
