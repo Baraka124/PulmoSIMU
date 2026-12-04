@@ -9,7 +9,7 @@ function fixture(bad=false){
 test("surface physical bounds",()=>{const m=globalThis.PulmoHostedSurface.parse(fixture());assert.equal(m.idx.length,3);assert.ok(Math.abs(m.extentMM[0]-20)<.001);assert.ok(Math.abs(m.extentMM[1]-30)<.001);});
 test("invalid triangle and truncated binary rejected",()=>{assert.throws(()=>globalThis.PulmoHostedSurface.parse(fixture(true)),/index/);assert.throws(()=>globalThis.PulmoHostedSurface.parse(fixture().slice(0,-1)),/Invalid/);});
 
-const atlas=require("../../experimental/anatomy/hosted-atlas-view.js");
+require("../../experimental/anatomy/hosted-atlas-view.js");const atlas=globalThis.PulmoHostedAtlas;
 function atlasFixture(bad=false){
  const names=["airway","artery"],m={asset:{version:"2.0"},scene:0,scenes:[{nodes:[0,1]}],nodes:[],meshes:[],materials:[],buffers:[{byteLength:168}],bufferViews:[],accessors:[]};
  for(let i=0;i<2;i++){
