@@ -31,6 +31,14 @@ class Geometry(unittest.TestCase):
         self.assertEqual(report["crop_voxel_to_ras_mm"][2][3],-6.)
         self.assertFalse(report["resampling"])
         self.assertFalse(report["solver_ready"])
+        self.assertEqual(report["pulmonary_evidence"]["state"],"REVIEW_PENDING")
+        q=w.read(out/"pulmonary-evidence"/"quality.json")
+        self.assertEqual(q["airway"]["foreground_voxels"],250)
+        self.assertEqual(q["lung_field_candidate"]["state"],"NO_CANDIDATE")
+        self.assertFalse(q["clinical_validation"])
+        import hosted_experiments as ex
+        self.assertIn("pulmonary-evidence/quality.json",ex.ANATOMY_ASSETS)
+        self.assertIn("pulmonary-evidence/lung-field-candidate.nii.gz",ex.ANATOMY_ASSETS)
         self.assertTrue((out/"airway-surface/airway.glb").is_file())
         self.assertTrue((out/"airway.nii.gz").is_file())
         self.assertEqual(report["domain"]["state"],"REVIEW_PENDING")
@@ -69,6 +77,41 @@ class Geometry(unittest.TestCase):
         self.assertFalse(result["clinical_navigation_allowed"])
         self.assertEqual(w.read(output/"domain"/"domain.json")["structure"],"pulmonary_artery")
 
+    def test_native_candidate_publication(self):
+        from pulmonary_mask_evidence import publish
+        ct=np.full((48,48,36),-1000,dtype=np.int16)
+        ct[2:-2,2:-2,:]=30
+        ct[6:18,10:24,7:25]=-820
+        ct[29:41,10:24,7:25]=-780
+        air=np.zeros_like(ct,dtype=np.uint8);air[8:10,12:14,8:12]=1
+        affine=np.diag([2.,2.,2.,1.])
+        for path,data in [(self.ct,ct),(self.mask,air)]:
+            im=nib.Nifti1Image(data,affine);im.header.set_xyzt_units("mm")
+            im.set_sform(affine,code=1);im.set_qform(None,code=0);nib.save(im,str(path))
+        destination=self.root/"native-evidence"
+        result=publish(self.ct,self.mask,destination)
+        asset=destination/result["lung_candidate_asset"]["name"]
+        im=nib.load(str(asset));self.assertTrue(np.array_equal(im.affine,affine))
+        self.assertEqual(int(np.asarray(im.dataobj).sum()),6048)
+        self.assertEqual(result["lung_candidate_asset"]["sha256"],w.sha(asset))
+        self.assertEqual(result["airway_mask_sha256"],w.sha(self.mask))
+
+    def test_pulmonary_evidence_identity(self):
+        out=self.root/"package"
+        g.geometry(self.ct,self.mask,out)
+        req={"normalized_sha256":w.sha(self.ct)}
+        qpath=out/"pulmonary-evidence"/"quality.json"
+        q=w.read(qpath)
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        self.assertEqual(r.verify_package(out,req)["pulmonary_evidence"]["state"],"REVIEW_PENDING")
+        q["ct_sha256"]="0"*64
+        w.atomic(qpath,q)
+        report=w.read(out/"geometry.json")
+        report["pulmonary_evidence"]["quality_sha256"]=w.sha(qpath)
+        w.atomic(out/"geometry.json",report)
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        with self.assertRaises(ValueError):r.verify_package(out,req)
+
     def test_grid_budget(self):
         with patch.object(g,"MAX_GRID",1):
             report=g.geometry(self.ct,self.mask,self.root/"package")
@@ -91,3 +134,4 @@ class Geometry(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

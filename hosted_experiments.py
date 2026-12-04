@@ -33,7 +33,7 @@ TIMEOUT=300
 ANATOMY_ASSETS={"geometry.json","airway.nii.gz","airway-surface/airway.glb","airway-surface/reconstruction.json","airway-surface/fidelity.json",
                 "airway-mask/topology.json","airway-mask/airway-skeleton.json","branches/branch-analysis.json",
                 "branches/branch-graph.json","branches/branch-morphometry.json","branches/spatial-evidence.json","branches/passage-bounds.json","domain/domain.json","domain/surface.npz",
-                "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json","domain/boundary-face-index.json"}
+                "domain/surface-quality.json","domain/volume-mesh.npz","domain/volume-quality.json","domain/boundary-face-index.json","pulmonary-evidence/quality.json","pulmonary-evidence/lung-field-candidate.nii.gz"}
 
 def w():
     import hosted_workflow
@@ -297,3 +297,4 @@ def asset(case,asset_id):
     if entry is None: cases.fail(404,"ASSET_NOT_FOUND")
     meta,root,rel=entry
     return check_file(root,rel,meta),meta
+

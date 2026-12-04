@@ -251,8 +251,14 @@ async function inspect(asset,data,run=epoch){
   host.append(el("h3","Deterministic sensitivity · "+data.parameter));const table=el("table"),head=el("tr");for(const x of ["Value","Peak displacement (mm)","Peak stress (Pa)","Interface residual (mm)"])head.append(el("th",x));table.append(head);
   for(const r of rows){const tr=el("tr");for(const x of [r.value,r.peak_displacement_mm,r.peak_von_mises_Pa,r.interface_residual_mm])tr.append(el("td",Number(x).toPrecision(5)));table.append(tr);}host.append(table,el("p","Fixed geometry; three deterministic runs; not statistical uncertainty."));return;
  }
+ if(data.schema==="pulmo.pulmonary-mask-evidence/1"){
+  const lung=data.lung_field_candidate,air=data.airway;
+  scientificSummary(host,"Native-grid pulmonary mask evidence",[["Lung candidate",lung?.state],["Candidate voxels",lung?.foreground_voxels],["Candidate volume",lung?.volume_ml?.toFixed(2),"mL"],["Connected components",lung?.components_6_connected],["Discarded low-attenuation voxels",lung?.discarded_low_attenuation_voxels],["Provider airway",air?.state],["Airway voxels",air?.foreground_voxels],["Airway components",air?.components_6_connected],["Airway volume",air?.volume_ml?.toFixed(2),"mL"],["Airway overlap with candidate",air?.fraction_inside_lung_candidate==null?null:(100*air.fraction_inside_lung_candidate).toFixed(1),"%"],["Resampling",data.resampling],["Review",data.review]]);
+  host.append(el("p","Low-attenuation candidate only. Dense disease may be excluded and other gas included. Overlap is descriptive, not a segmentation accuracy score; airway output is not altered."));
+  for(const flag of data.review_flags||[])host.append(el("p",flag.replaceAll("_"," ")));return;
+ }
  if(data.schema==="pulmo.hosted-geometry/1"){
-  scientificSummary(host,"Source-derived geometry",[["Structure",data.structure],["Foreground voxels",data.foreground_voxels],["Source grid",data.source_shape?.join(" × ")],["Geometry crop",data.crop_shape?.join(" × ")],["Morphometry crop",data.branch_crop_shape?.join(" × ")],["Resampling",data.resampling],["Branch analysis",data.branches?.state],["Branch count",data.branches?.branch_count],["Estimated sections",data.branches?.estimated_section_count],["Numerical domain",data.domain?.state],["Domain limitation",data.domain?.reason],["Volume mesh",data.domain?.volume_mesh],["FEM budget exceeded",data.domain?.solver_budget_exceeded],["Review",data.review]]);
+  scientificSummary(host,"Source-derived geometry",[["Structure",data.structure],["Foreground voxels",data.foreground_voxels],["Source grid",data.source_shape?.join(" × ")],["Geometry crop",data.crop_shape?.join(" × ")],["Morphometry crop",data.branch_crop_shape?.join(" × ")],["Resampling",data.resampling],["Pulmonary mask evidence",data.pulmonary_evidence?.state??"Legacy case"],["Branch analysis",data.branches?.state],["Branch count",data.branches?.branch_count],["Estimated sections",data.branches?.estimated_section_count],["Numerical domain",data.domain?.state],["Domain limitation",data.domain?.reason],["Volume mesh",data.domain?.volume_mesh],["FEM budget exceeded",data.domain?.solver_budget_exceeded],["Review",data.review]]);
   return;
  }
  if(data.schema==="pulmo.branch-analysis/1"){
@@ -561,3 +567,4 @@ $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
+

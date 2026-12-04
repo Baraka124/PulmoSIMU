@@ -16,6 +16,7 @@ from numerical_domain_workflow import run as domain
 from tetrahedral_domain import MAX_GRID,MAX_FOREGROUND
 from anatomical_branch_graph import MAX_VOXELS
 from study_worker import validate_ct
+from pulmonary_mask_evidence import publish as pulmonary_evidence
 
 def write(path,value):
     path.write_text(json.dumps(value,allow_nan=False,indent=2))
@@ -52,6 +53,17 @@ def geometry(ct,mask,out):
             "resampling":False,"review":"PENDING","solver_ready":False,
             "clinical_navigation_allowed":False,"branches":{"state":"NOT_RUN"},
             "domain":{"state":"NOT_RUN"}}
+    # Independent native-grid QC is supplementary; never fabricate a replacement
+    # airway or discard a valid provider airway because lung candidate QC is unavailable.
+    evidence_dir=out/"pulmonary-evidence"
+    try:
+        qc=pulmonary_evidence(ct,mask,evidence_dir)
+        report["pulmonary_evidence"]={"state":"REVIEW_PENDING",
+            "quality_sha256":sha(evidence_dir/"quality.json"),
+            "candidate_state":qc["lung_field_candidate"]["state"]}
+    except (ValueError,RuntimeError,OSError,MemoryError):
+        if evidence_dir.is_dir(): shutil.rmtree(evidence_dir)
+        report["pulmonary_evidence"]={"state":"BLOCKED","reason":"MASK_QC_OR_RESOURCE_LIMIT"}
     transform=np.eye(4)
     transform[:3,3]=[lo for lo,_ in bounds]
     a=affine@transform
@@ -151,3 +163,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

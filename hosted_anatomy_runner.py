@@ -104,8 +104,25 @@ def verify_package(folder,expected):
     g=w.read(folder/"geometry.json")
     if g["ct_sha256"]!=expected["normalized_sha256"] or g["mask_sha256"]!=r["assets"]["airway.nii.gz"]["sha256"]:
         raise ValueError("Geometry identity mismatch")
-    return {"structure":"airway_lumen","assets":r["assets"],"branches":g["branches"],"domain":g["domain"],
+    evidence=g.get("pulmonary_evidence",{"state":"LEGACY_NOT_AVAILABLE"})
+    if evidence.get("state")=="REVIEW_PENDING":
+        qpath="pulmonary-evidence/quality.json"
+        q=w.read(folder/qpath)
+        if q["schema"]!="pulmo.pulmonary-mask-evidence/1" or q["ct_sha256"]!=g["ct_sha256"] or q["airway_mask_sha256"]!=g["mask_sha256"] or evidence["quality_sha256"]!=r["assets"][qpath]["sha256"] or q["review"]!="PENDING" or q["clinical_validation"] is not False or q["clinical_navigation_allowed"] is not False or q["airway"]["foreground_voxels"]!=g["foreground_voxels"] or q["source_shape"]!=g["source_shape"] or evidence["candidate_state"]!=q["lung_field_candidate"]["state"]:
+            raise ValueError("Pulmonary evidence identity mismatch")
+        candidate=q["lung_candidate_asset"]
+        if candidate is not None:
+            if candidate["name"]!="lung-field-candidate.nii.gz" or r["assets"]["pulmonary-evidence/"+candidate["name"]]!= {"sha256":candidate["sha256"],"bytes":candidate["bytes"]} or q["lung_field_candidate"]["foreground_voxels"]<=0:
+                raise ValueError("Lung candidate identity mismatch")
+        elif q["lung_field_candidate"]["foreground_voxels"]!=0 or "pulmonary-evidence/lung-field-candidate.nii.gz" in r["assets"]:
+            raise ValueError("Lung candidate missing")
+    elif evidence.get("state") not in ("BLOCKED","LEGACY_NOT_AVAILABLE"):
+        raise ValueError("Unknown pulmonary evidence state")
+    summary={"structure":"airway_lumen","assets":r["assets"],"branches":g["branches"],"domain":g["domain"],
             "review":"PENDING","solver_ready":False}
+    # Preserve the exact summary contract for already-published legacy cases.
+    if "pulmonary_evidence" in g:summary["pulmonary_evidence"]=evidence
+    return summary
 
 def run_case(case):
     w=workflow()
@@ -198,3 +215,4 @@ def run_case(case):
     finally:
         if work.is_dir() and not work.is_symlink():
             shutil.rmtree(work,ignore_errors=True)
+
