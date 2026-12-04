@@ -2,7 +2,8 @@
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
-let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy';
+let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null;
+function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
 function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
 
@@ -121,7 +122,7 @@ function controls(){
  $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
  $("show-surface").disabled=!signed||busy||refreshing||!campusAccess.snapshot()?.assets.some(a=>a.group==="anatomy"&&a.name==="airway-surface/airway.glb");
  $("open-immersive").disabled=$("show-surface").disabled||!!immersiveViewer;
- $("reconstruction-status").textContent=wf?.state==="ANATOMY_RUNNING"?(wf.progress_stage==="GEOMETRY"?"Reconstructing geometry":wf.progress_stage==="LUNG_MODEL"?"CPU whole-lung model running":"CPU airway inference running"):wf?.state==="ANATOMY_FAILED"?"Reconstruction failed · "+(wf.reason||"Unknown reason"):wf?.state==="ANATOMY_WAITING_STORAGE"?"Waiting for workspace capacity":wf?.state==="ANATOMY_QUEUED"?"Reconstruction queued":wf?.state==="ANATOMY_REVIEW_PENDING"?"Derived anatomy ready for review":wf?.normalized?"Normalized volume ready · "+(caps?.anatomy_configured?"Reconstruction available":"Reconstruction unavailable"):"Awaiting normalized input";
+ $("reconstruction-status").textContent=wf?.state==="ANATOMY_RUNNING"?(wf.progress_stage==="GEOMETRY"?"Reconstructing geometry":wf.progress_stage==="LUNG_MODEL"?"CPU whole-lung model running":wf.progress_stage==="COMPUTATIONAL_ATLAS"?"Building computational atlas":"CPU airway inference running"):wf?.state==="ANATOMY_FAILED"?"Reconstruction failed · "+(wf.reason||"Unknown reason"):wf?.state==="ANATOMY_WAITING_STORAGE"?"Waiting for workspace capacity":wf?.state==="ANATOMY_QUEUED"?"Reconstruction queued":wf?.state==="ANATOMY_REVIEW_PENDING"?"Derived anatomy ready for review":wf?.normalized?"Normalized volume ready · "+(caps?.anatomy_configured?"Reconstruction available":"Reconstruction unavailable"):"Awaiting normalized input";
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
  $("login").disabled=!client.configured||!caps?.ready||!caps?.research_intake_configured||busy;
  $("login").title=$("login").disabled?"Waiting for research access and runtime readiness":"Sign in to your research account";
@@ -130,7 +131,7 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
+function resetView(){closeAtlas();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
 function clearCase(){$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
@@ -174,7 +175,7 @@ function render(){
  }
  $("assets").replaceChildren();
  for(const a of assets){const r=el("div",undefined,"asset-row"),label=el("span",a.name);label.title=a.sha256;r.append(label);
-  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name==="lung-model/overlay.json"||a.name.endsWith("/region.json")||a.name==="interface.json"||a.name.endsWith("/node-index.json")||a.name==="coupled-preparation.json"||a.name==="field-review.json"||a.name==="sensitivity.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;await inspect(a,data,run);}));r.append(b);}
+  if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name==="lung-model/overlay.json"||a.name==="atlas/territories.json"||a.name==="atlas/vascular.json"||a.name.endsWith("/region.json")||a.name==="interface.json"||a.name.endsWith("/node-index.json")||a.name==="coupled-preparation.json"||a.name==="field-review.json"||a.name==="sensitivity.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;await inspect(a,data,run);}));r.append(b);}
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);$("assets").append(r);
  }
  $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job");
@@ -201,7 +202,7 @@ function scientificSummary(host,title,rows){
  host.append(dl);
 }
 async function inspect(asset,data,run=epoch){
- const host=$("result");host.replaceChildren();rodPreview=null;draw();
+ closeAtlas();const host=$("result");host.replaceChildren();rodPreview=null;draw();
  if(data.schema==="pulmo.hosted-field-review/1"){
   const initial=PulmoHostedFields.validate(data,asset,assets);
   const pubs=assets.filter(a=>a.group===asset.group&&a.name==="publication.json");
@@ -250,6 +251,39 @@ async function inspect(asset,data,run=epoch){
   const rows=data.runs;if(!Array.isArray(rows)||rows.length!==3)throw Error("Invalid sensitivity study");
   host.append(el("h3","Deterministic sensitivity · "+data.parameter));const table=el("table"),head=el("tr");for(const x of ["Value","Peak displacement (mm)","Peak stress (Pa)","Interface residual (mm)"])head.append(el("th",x));table.append(head);
   for(const r of rows){const tr=el("tr");for(const x of [r.value,r.peak_displacement_mm,r.peak_von_mises_Pa,r.interface_residual_mm])tr.append(el("td",Number(x).toPrecision(5)));table.append(tr);}host.append(table,el("p","Fixed geometry; three deterministic runs; not statistical uncertainty."));return;
+ }
+ if(data.schema==="pulmo.computational-atlas/1"){
+  if(asset.group!=="anatomy"||record?.workflow?.normalized?.sha256!==data.ct_sha256||data.clinical_navigation_allowed!==false)throw Error("Atlas source mismatch");
+  scientificSummary(host,"Patient-specific computational atlas",[["State",data.state],["Limitation",data.reason],["Lobar geometry",data.stages?.["R4.3"]?.lobar_state],["Territory state",data.stages?.["R4.3"]?.territory_state],["Assigned candidate voxels",data.stages?.["R4.3"]?.assigned_voxels],["Unassigned voxels",data.stages?.["R4.3"]?.unassigned_voxels],["Export triangles",data.stages?.["R4.6"]?.triangles]]);
+  for(const [name,n] of Object.entries(data.stages?.["R4.5"]?.networks??{}))scientificSummary(host,name+" network",[["State",n.state],["Nodes",n.nodes],["Branches",n.branches],["Components",n.graph_components],["Tiles",n.tile_count],["Branch length",n.total_branch_length_mm,"mm"]]);
+  for(const [name,n] of Object.entries(data.stages?.["R4.6"]?.layers??{}))host.append(el("p",name+" · "+n.state+(n.stl?" · STL research candidate":"")));
+  for(const note of data.limitations??[])host.append(el("p",note));
+  const glb=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb");
+  if(glb&&data.assets?.[glb.name]?.sha256===glb.sha256&&data.assets[glb.name].bytes===glb.bytes){
+   const button=el("button","Inspect layered 3D / VR atlas");button.type="button";host.append(button);
+   button.onclick=()=>action(async token=>{const id=selected,bytes=await client.asset(id,glb);
+    if(token!==epoch||id!==selected||!client.valid()||!button.isConnected)return;
+    if(!await campusAccess.revalidate(id,[asset,glb]))throw Error("Atlas authorization changed");
+    if(token!==epoch||id!==selected||!button.isConnected)return;
+    closeAtlas();const view=el("div");host.append(view);button.disabled=true;
+    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===glb.name&&a.sha256===glb.sha256));
+   });
+  }return;
+ }
+ if(data.schema==="pulmo.atlas-territories/1"){
+  scientificSummary(host,"Lobar geometry and estimated territories",[["Lobar state",data.lobar_geometry?.state],["Territory state",data.territories?.state],["Assigned voxels",data.territories?.assigned_voxels],["Unassigned voxels",data.territories?.unassigned_voxels],["Seed count",data.territories?.seeds?.length]]);
+  for(const [name,l] of Object.entries(data.lobar_geometry?.lobes??{})){const t=data.territories?.lobes?.[name];scientificSummary(host,name,[["Volume",l.volume_ml,"mL"],["Terminal seeds",t?.seed_count],["Assigned voxels",t?.assigned_voxels],["Ambiguous voxels",t?.ambiguous_voxels],["Unassigned voxels",t?.unassigned_voxels]]);}
+  for(const i of data.lobar_geometry?.interfaces??[])if(i.area_mm2>0)host.append(el("p",i.lobes.join(" / ")+" · "+i.area_mm2.toFixed(2)+" mm² shared voxel faces"+(i.cross_bilateral?" · cross-bilateral review":"")));
+  host.append(el("p","Interface measurements are not observed fissures. Estimated terminal territories are not named bronchopulmonary segments or ventilation estimates."));return;
+ }
+ if(data.schema==="pulmo.atlas-vascular/1"){
+  for(const [name,n] of Object.entries(data.networks??{}))scientificSummary(host,name+" provider mask",[["State",n.state],["Volume",n.volume_ml,"mL"],["Face-connected components",n.face_connected_components],["Other vascular overlap",n.other_vascular_mask_overlap_voxels],["Airway overlap",n.airway_overlap_voxels]]);
+  host.append(el("p","Separate arterial and venous labels. No flow direction, perfusion, shunts or cross-network connectivity inferred."));return;
+ }
+ if(data.schema==="pulmo.atlas-surfaces/1"){
+  scientificSummary(host,"Common-frame mesh evidence",[["State",data.state],["Triangles",data.triangles],["GLB units",data.glb_units],["STL units",data.stl_units],["Print certified",data.print_certified]]);
+  for(const [name,n] of Object.entries(data.layers??{}))scientificSummary(host,name,[["State",n.state],["Faces",n.faces],["Boundary edges",n.boundary_edges],["Nonmanifold edges",n.nonmanifold_edges],["Closed oriented manifold",n.closed_oriented_edge_vertex_manifold],["Volume error fraction",n.mesh_minus_mask_volume_fraction],["Source boundary contact",n.source_boundary_contact],["STL candidate",n.stl]]);
+  host.append(el("p","No mesh repair, self-intersection assessment or print certification. Scan-edge closure may be artificial."));return;
  }
  if(data.schema==="pulmo.lung-model-evidence/1"){
   const sides=data.sides??{},comparison=data.comparison??{};
@@ -590,5 +624,6 @@ $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
+
 
 

@@ -16,6 +16,9 @@ VERSION="2.13.0"
 TASK="lung_vessels"
 LUNG_MODEL={"provider":"TotalSegmentator","version":"2.13.0","task":"total","dataset_id":297,"inference_resolution_mm":3.0}
 LUNG_FILES=("lobes.nii.gz","left-lung.nii.gz","right-lung.nii.gz","whole-lung.nii.gz","overlay.json")
+ATLAS_PROFILE={"version":"R4.3-R4.6/1","territories":"terminal-euclidean-with-unresolved","network":"native-bounded-skeleton","surface":"native-lewiner-0.5"}
+ATLAS_SOURCES={"airway":"airway.nii.gz","lobes":"lung-model/lobes.nii.gz","artery":"atlas/artery-mask.nii.gz","vein":"atlas/vein-mask.nii.gz"}
+ATLAS_TIMEOUT=900
 ENGINE=Path(__file__).resolve().with_name("hosted_anatomy.py")
 WORK_RESERVE=1536*1024**2
 INFERENCE_TIMEOUT=3600
@@ -69,7 +72,7 @@ def approval(case,expected):
         return current
     return w.transition(case,"ANATOMY_QUEUED",source_sha256=receipt["source"]["sha256"],
         normalized=info,anatomy_request={"normalized_sha256":expected,"provider":"TotalSegmentator",
-        "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lumen_and_lung_lobes","lung_model":LUNG_MODEL,"review":"RESEARCH_PROCESSING_AUTHORIZED"})
+        "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lung_vascular_atlas","lung_model":LUNG_MODEL,"atlas_profile":ATLAS_PROFILE,"review":"RESEARCH_PROCESSING_AUTHORIZED"})
 
 def run_group(args,env,cwd,timeout):
     with subprocess.Popen(args,cwd=cwd,env=env,start_new_session=True,stdin=subprocess.DEVNULL,
@@ -145,6 +148,36 @@ def verify_package(folder,expected):
         summary["lung_model"]={"state":q["state"],"quality_sha256":r["assets"][path]["sha256"]}
     elif any(n.startswith("lung-model/") for n in r["assets"]):
         raise ValueError("Unrequested model outputs")
+    if "atlas_profile" in expected:
+        if expected["atlas_profile"]!=ATLAS_PROFILE:raise ValueError("Unexpected atlas request")
+        path="atlas/quality.json";q=w.read(folder/path)
+        if q["schema"]!="pulmo.computational-atlas/1" or q["profile"]!=ATLAS_PROFILE or q["ct_sha256"]!=g["ct_sha256"] or q["model_manifest_sha256"]!=expected["model_manifest_sha256"] or q["review"]!="PENDING" or q["clinical_validation"] is not False or q["clinical_navigation_allowed"] is not False:
+            raise ValueError("Atlas lineage mismatch")
+        actual={k:v for k,v in r["assets"].items() if k.startswith("atlas/") and k!=path}
+        if q["assets"]!=actual:raise ValueError("Atlas inventory mismatch")
+        if q["state"] in ("REVIEW_PENDING","PARTIAL_REVIEW_PENDING"):
+            if q["source_shape"]!=g["source_shape"] or set(q["sources"])!=set(ATLAS_SOURCES) or set(q["stages"])!={"R4.3","R4.4","R4.5","R4.6"}:raise ValueError("Atlas source contract mismatch")
+            for name,source in q["sources"].items():
+                if source["state"]=="AVAILABLE":
+                    if source["path"]!=ATLAS_SOURCES[name] or r["assets"].get(source["path"],{}).get("sha256")!=source["sha256"]:raise ValueError("Atlas source identity mismatch")
+                    if name in ("artery","vein"):
+                        regional=r["assets"].get("regions/"+name+"/mask.nii.gz")
+                        if regional and regional["sha256"]!=source["sha256"]:raise ValueError("Regional mask identity mismatch")
+                elif source["state"]!="BLOCKED" or (name in ("artery","vein") and ATLAS_SOURCES[name] in r["assets"]):raise ValueError("Atlas source status mismatch")
+            for name,schema in (("network-graph.json","pulmo.atlas-networks/1"),("territories.json","pulmo.atlas-territories/1"),("vascular.json","pulmo.atlas-vascular/1"),("surfaces/quality.json","pulmo.atlas-surfaces/1")):
+                if "atlas/"+name not in actual:raise ValueError("Atlas stage missing")
+                # Avoid re-parsing potentially large network JSON on every asset fetch.
+                # Its integrity is already checked against the immutable inventory.
+                if name=="network-graph.json":continue
+                d=w.read(folder/"atlas"/name)
+                if d["schema"]!=schema or d["ct_sha256"]!=q["ct_sha256"] or d["clinical_navigation_allowed"] is not False:raise ValueError("Atlas stage lineage mismatch")
+            if q["stages"]["R4.5"]["cross_network_connectivity_inferred"] is not False or q["stages"]["R4.6"]["print_certified"] is not False:raise ValueError("Invalid atlas safety claims")
+            if q["stages"]["R4.6"]["glb"] is not None and "atlas/surfaces/atlas.glb" not in actual:raise ValueError("Atlas GLB missing")
+        elif q["state"]=="BLOCKED":
+            if actual:raise ValueError("Blocked atlas published assets")
+        else:raise ValueError("Unknown atlas state")
+        summary["atlas"]={"state":q["state"],"quality_sha256":r["assets"][path]["sha256"]}
+    elif any(k.startswith("atlas/") for k in r["assets"]):raise ValueError("Unrequested atlas outputs")
     # Preserve the exact summary contract for already-published legacy cases.
     if "pulmonary_evidence" in g:summary["pulmonary_evidence"]=evidence
     return summary
@@ -242,6 +275,23 @@ def run_case(case):
             w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"PACKAGE_BUDGET","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
         if "lung_model" in request and (sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128):
             block_lung("PACKAGE_BUDGET")
+        if "atlas_profile" in request:
+            if request["atlas_profile"]!=ATLAS_PROFILE:raise ValueError("Atlas profile changed")
+            atlas=work/"package"/"atlas"
+            def block_atlas(reason):
+                if atlas.is_dir():shutil.rmtree(atlas)
+                atlas.mkdir()
+                w.atomic(atlas/"quality.json",{"schema":"pulmo.computational-atlas/1","profile":ATLAS_PROFILE,
+                    "state":"BLOCKED","reason":reason,"ct_sha256":request["normalized_sha256"],
+                    "model_manifest_sha256":request["model_manifest_sha256"],"review":"PENDING",
+                    "clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
+            w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="COMPUTATIONAL_ATLAS")
+            try:
+                run_group([sys.executable,"/app/experimental/anatomy/atlas_pipeline.py",str(ct),str(work/"package"),str(work/"inference"),request["model_manifest_sha256"]],env,work,ATLAS_TIMEOUT)
+                if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128:
+                    block_atlas("PACKAGE_BUDGET")
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ValueError,OSError):
+                block_atlas("ATLAS_WORKER_OR_RESOURCE_FAILURE")
         w.verify_source(case,receipt)
         if w.verify_output(case,case/"normalized",receipt)["sha256"]!=request["normalized_sha256"] or w.sha(mask)!=mask_hash:
             raise ValueError("Input changed during anatomy")
@@ -268,5 +318,6 @@ def run_case(case):
     finally:
         if work.is_dir() and not work.is_symlink():
             shutil.rmtree(work,ignore_errors=True)
+
 
 

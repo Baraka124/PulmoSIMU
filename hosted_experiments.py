@@ -277,7 +277,7 @@ def catalogue(case):
     receipt=case/"anatomy"/"anatomy-receipt.json"
     add("anatomy",case/"anatomy","anatomy-receipt.json",{"bytes":receipt.stat().st_size,"sha256":w().sha(receipt)})
     for rel,meta in summary["assets"].items():
-        if rel in ANATOMY_ASSETS or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
+        if rel in ANATOMY_ASSETS or rel in {"atlas/quality.json","atlas/territories.json","atlas/vascular.json","atlas/network-graph.json","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","atlas/lobar-interfaces.nii.gz","atlas/terminal-territories.nii.gz","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb"} or re.fullmatch(r"atlas/surfaces/(LUL|LLL|RUL|RML|RLL|airway|artery|vein)\.stl",rel) or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
             add("anatomy",case/"anatomy",rel,meta)
     for job in list_jobs(case):
         if job["state"]!="RESULT_REVIEW_PENDING": continue
@@ -297,5 +297,6 @@ def asset(case,asset_id):
     if entry is None: cases.fail(404,"ASSET_NOT_FOUND")
     meta,root,rel=entry
     return check_file(root,rel,meta),meta
+
 
 

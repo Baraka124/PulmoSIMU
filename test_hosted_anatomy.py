@@ -159,6 +159,54 @@ class Geometry(unittest.TestCase):
         w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
         with self.assertRaises(ValueError):r.verify_package(out,req)
 
+    def test_integrated_computational_atlas_package(self):
+        from lung_model_evidence import publish as lung_publish,save_native,MODEL
+        from atlas_pipeline import publish,PROFILE
+        out=self.root/"package";g.geometry(self.ct,self.mask,out)
+        a=nib.load(str(self.ct)).affine
+        labels=np.zeros((16,16,16),dtype=np.uint8)
+        labels[2:8,3:9,2:8]=1;labels[2:8,3:9,8:14]=2
+        labels[8:14,3:9,2:6]=3;labels[8:14,3:9,6:10]=4;labels[8:14,3:9,10:14]=5
+        src=self.root/"lobes.nii.gz";save_native(labels,a,src)
+        lung_publish(self.ct,src,None,out/"lung-model","a"*64)
+        inf=self.root/"inference";inf.mkdir()
+        artery=np.zeros_like(labels);artery[3:6,4:7,3:13]=1
+        vein=np.zeros_like(labels);vein[10:13,4:7,3:13]=1
+        for name,data in [("lung_arteries.nii.gz",artery),("lung_veins.nii.gz",vein)]:
+            save_native(data,a,inf/name)
+        req={"normalized_sha256":w.sha(self.ct),"model_manifest_sha256":"a"*64,"lung_model":MODEL,"atlas_profile":PROFILE}
+        result=publish(self.ct,out,inf,"a"*64)
+        self.assertEqual(set(result["stages"]),{"R4.3","R4.4","R4.5","R4.6"})
+        self.assertEqual(result["sources"]["artery"]["sha256"],w.sha(inf/"lung_arteries.nii.gz"))
+        self.assertTrue((out/"atlas"/"terminal-territories.nii.gz").is_file())
+        self.assertTrue((out/"atlas"/"surfaces"/"atlas.glb").is_file())
+        self.assertTrue((out/"atlas"/"surfaces"/"artery.stl").is_file())
+        graph=w.read(out/"atlas"/"network-graph.json")
+        self.assertEqual(set(graph["networks"]),{"airway","artery","vein"})
+        self.assertFalse(graph["cross_network_connectivity_inferred"])
+        self.assertEqual(graph["networks"]["artery"]["foreground_voxels"],90)
+        for name,data in (("artery",artery),("vein",vein)):
+            p=np.asarray(graph["networks"][name]["nodes_ijk"],dtype=int)
+            self.assertGreater(len(p),0)
+            self.assertTrue(np.all(data[tuple(p.T)]))
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        self.assertEqual(r.verify_package(out,req)["atlas"]["state"],result["state"])
+        result["sources"]["artery"]["sha256"]="b"*64
+        w.atomic(out/"atlas"/"quality.json",result)
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        with self.assertRaises(ValueError):r.verify_package(out,req)
+
+    def test_atlas_blocked_preserves_airway(self):
+        out=self.root/"package";g.geometry(self.ct,self.mask,out)
+        req={"normalized_sha256":w.sha(self.ct),"model_manifest_sha256":"a"*64,"atlas_profile":r.ATLAS_PROFILE}
+        (out/"atlas").mkdir()
+        w.atomic(out/"atlas"/"quality.json",{"schema":"pulmo.computational-atlas/1","profile":r.ATLAS_PROFILE,
+            "state":"BLOCKED","reason":"FIXTURE","ct_sha256":req["normalized_sha256"],"model_manifest_sha256":"a"*64,
+            "review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        self.assertEqual(r.verify_package(out,req)["atlas"]["state"],"BLOCKED")
+        self.assertTrue((out/"airway.nii.gz").is_file())
+
     def test_grid_budget(self):
         with patch.object(g,"MAX_GRID",1):
             report=g.geometry(self.ct,self.mask,self.root/"package")
@@ -181,5 +229,6 @@ class Geometry(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
 
 

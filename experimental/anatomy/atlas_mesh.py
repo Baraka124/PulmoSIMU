@@ -1,0 +1,92 @@
+"""Exact source-mask surfaces with shared RAS metric frame and audited STL candidates."""
+import json
+import struct
+import numpy as np
+from atlas_networks import bounds
+from atlas_territories import grid
+MAX_FACES=600_000
+MAX_TOTAL_FACES=1_800_000
+COLORS={"LUL":[.22,.57,.85,1],"LLL":[.23,.76,.78,1],"RUL":[.89,.67,.24,1],"RML":[.89,.43,.32,1],"RLL":[.60,.43,.79,1],
+        "airway":[.80,.84,.86,1],"artery":[.24,.43,.91,1],"vein":[.91,.30,.30,1]}
+
+def frame(shape,affine):
+    a,_=grid(shape,affine);center=a[:3,:3]@((np.asarray(shape)-1)/2)+a[:3,3]
+    r=np.array([[1,0,0],[0,0,1],[0,-1,0]],dtype=float)
+    t=np.eye(4);t[:3,:3]=r/1000;t[:3,3]=-r@center/1000
+    return t
+
+def surface(mask,affine):
+    from skimage.measure import marching_cubes
+    from surface_topology import topology
+    a,_=grid(mask.shape,affine);box=bounds(mask)
+    if not box:raise ValueError("Empty source mask")
+    sl=tuple(slice(lo,hi) for lo,hi in box)
+    p,f,_,_=marching_cubes(np.pad(mask[sl].astype(np.uint8),1),.5,allow_degenerate=False,method="lewiner")
+    if not 0<len(f)<=MAX_FACES:raise ValueError("Surface face budget")
+    p=(p+np.array([lo-1 for lo,_ in box]))@a[:3,:3].T+a[:3,3]
+    f=f.astype(np.int32)
+    tri=p[f]-p.mean(axis=0)
+    vol=float(np.einsum("ij,ij->i",tri[:,0],np.cross(tri[:,1],tri[:,2])).sum()/6)
+    if vol<0:f=f[:,[0,2,1]]
+    q=topology(p,f);count=int(np.count_nonzero(mask))
+    volume=count*abs(float(np.linalg.det(a[:3,:3])))
+    q.update(mask_volume_mm3=volume,mesh_minus_mask_volume_fraction=(q["signed_volume_mm3"]-volume)/volume if q["signed_volume_mm3"] is not None else None,
+             source_boundary_contact=any(lo==0 or hi==mask.shape[k] for k,(lo,hi) in enumerate(box)),method="Native Lewiner 0.5; zero padding; no smoothing or repair",
+             review="PENDING",self_intersections_assessed=False,print_certified=False)
+    return p,f,q
+
+def stl(path,p,f):
+    tri=p[f];cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
+    norm=cross/np.linalg.norm(cross,axis=1)[:,None]
+    dtype=np.dtype([("normal","<f4",(3,)),("vertices","<f4",(3,3)),("attr","<u2")])
+    rows=np.zeros(len(f),dtype=dtype);rows["normal"]=norm;rows["vertices"]=tri
+    with path.open("wb") as out:
+        out.write(b"PulmoSIMU research surface; RAS millimetres; not print certified".ljust(80,b"\0"))
+        out.write(struct.pack("<I",len(f)));out.write(rows.tobytes())
+
+def glb(layers,transform):
+    """Multi-mesh GLB. Named structures, no transforms between layers."""
+    doc={"asset":{"version":"2.0","generator":"PulmoSIMU R4 atlas"},"scene":0,"scenes":[{"nodes":[]}],
+        "nodes":[],"meshes":[],"materials":[],"buffers":[],"bufferViews":[],"accessors":[]}
+    blocks=[];offset=0
+    def accessor(arr,typ,ctype,target,extrema=False):
+        nonlocal offset
+        raw=arr.tobytes();padding=b"\0"*((-len(raw))%4);idx=len(doc["bufferViews"])
+        doc["bufferViews"].append({"buffer":0,"byteOffset":offset,"byteLength":len(raw),"target":target})
+        blocks.append(raw+padding);offset+=len(raw)+len(padding)
+        acc={"bufferView":idx,"componentType":ctype,"count":len(arr),"type":typ}
+        if extrema:acc.update(min=arr.min(axis=0).tolist(),max=arr.max(axis=0).tolist())
+        doc["accessors"].append(acc);return len(doc["accessors"])-1
+    for name,p,f in layers:
+        p=(p@transform[:3,:3].T+transform[:3,3]).astype("<f4");f=f.astype("<u4")
+        tri=p[f].astype(float);cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]);norm=np.zeros(p.shape,dtype=float)
+        for i in range(3):np.add.at(norm,f[:,i],cross)
+        ln=np.linalg.norm(norm,axis=1)
+        if np.any(ln<=1e-15):raise ValueError("Undefined vertex normal")
+        norm=(norm/ln[:,None]).astype("<f4")
+        pi=accessor(p,"VEC3",5126,34962,True);ni=accessor(norm,"VEC3",5126,34962);fi=accessor(f.ravel(),"SCALAR",5125,34963)
+        index=len(doc["nodes"]);doc["nodes"].append({"mesh":index,"name":name});doc["scenes"][0]["nodes"].append(index)
+        doc["materials"].append({"name":name,"pbrMetallicRoughness":{"baseColorFactor":COLORS[name],"metallicFactor":0,"roughnessFactor":.9},"doubleSided":True})
+        doc["meshes"].append({"name":name,"primitives":[{"attributes":{"POSITION":pi,"NORMAL":ni},"indices":fi,"material":index}]})
+    doc["buffers"]=[{"byteLength":offset}]
+    raw=json.dumps(doc,separators=(",",":"),allow_nan=False).encode();raw+=b" "*((-len(raw))%4)
+    return struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+offset)+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",offset,b"BIN\0")+b"".join(blocks)
+
+def export(output,shape,affine,masks):
+    output.mkdir();transform=frame(shape,affine);layers=[];report={};faces=0
+    for name,mask in masks:
+        try:
+            p,f,q=surface(mask,affine)
+            if faces+len(f)>MAX_TOTAL_FACES:raise ValueError("Atlas face budget")
+            q["state"]="SURFACE_REVIEW_PENDING";q["stl"]=None
+            if q["closed_oriented_edge_vertex_manifold"] and q["signed_volume_mm3"]>0:
+                # No certified print readiness: possible self intersections and
+                # acquisition-edge caps are deliberately recorded, never repaired.
+                path=output/(name+".stl");stl(path,p,f);q["stl"]=path.name
+            layers.append((name,p,f));faces+=len(f);report[name]=q
+        except (ValueError,RuntimeError,MemoryError):
+            report[name]={"state":"BLOCKED","reason":"EMPTY_OR_SURFACE_BUDGET_OR_TOPOLOGY","stl":None}
+    if layers:(output/"atlas.glb").write_bytes(glb(layers,transform))
+    return {"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
+            "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
+            "triangles":faces,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
