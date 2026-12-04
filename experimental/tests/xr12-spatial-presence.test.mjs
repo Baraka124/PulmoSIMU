@@ -33,7 +33,7 @@ test('XR12 controller release never teleports source anatomy; explicit recenter 
 });
 test('XR12 provides visual, tactile and local-only interaction feedback',()=>{
  for(const token of ['global.PulmoXRSpatialTarget.choose({panel,anatomy:organ,mode})',
-  'choosePointer(i)',"choice.kind==='panel'",'hoverPanels[i]',
+  "choosePointer(i,handRay?'hand':'controller')","choice.kind==='panel'",'hoverPanels[i]',
   'function toggleSpatialPanel(i)',"if(nextHover)haptic(i,.09,16)",
   "if(source==='controller')haptic(i,.31,48)",
   'hapticActuators','vibrationActuator',

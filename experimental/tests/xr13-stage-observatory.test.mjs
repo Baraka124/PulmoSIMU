@@ -30,13 +30,14 @@ test('XR13 expert menu preserves original actions while primary menu stays compa
     "panelPage:menuPage"]){
     assert.ok(xr.includes(token),'Missing contextual scene/UI contract '+token);
   }
-  assert.ok(launcher.includes('Computational Respiratory Laboratory')&&launcher.includes('Reference procedure VR')&&launcher.includes('Mixed reality'));
+  assert.ok(launcher.includes('Respiratory laboratory')&&launcher.includes('Immersive VR')&&launcher.includes('Mixed reality'));
   assert.ok(launcher.includes('EXPERT TOOLS'));
   assert.ok(launcher.includes('FOCUS VIEW'));
 });
 test('XR13 foveation is optional and reported as a request, not validated frames',()=>{
   assert.match(xr,/if\(layer&&'fixedFoveation' in layer\)/);
-  assert.match(xr,/layer\.fixedFoveation=\.35/);
+  assert.match(xr,/layer\.fixedFoveation=\.15/);
+  assert.match(xr,/rBro\.xr\.setFoveation\(\.15\)/);
   assert.match(xr,/typeof rBro\.xr\.setFoveation==='function'/);
   assert.match(xr,/headset performance unverified/);
   assert.match(xr,/qualityStatus=configureComfortRendering\(\)/);

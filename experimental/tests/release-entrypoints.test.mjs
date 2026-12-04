@@ -9,7 +9,7 @@ for(const page of pages)test('local script dependencies and classic JavaScript s
  for(const [,attrs,body] of scripts){
   const src=attrs.match(/\bsrc=["']([^"']+)["']/)?.[1];
   if(src&&!/^(https?:)?\/\//i.test(src)){
-   const local=new URL(src,url);assert.ok(existsSync(local),src);
+   const local=src.startsWith('/')?new URL('../..'+src,import.meta.url):new URL(src,url);assert.ok(existsSync(local),src);
    if(!/type=["']module["']/.test(attrs))assert.doesNotThrow(()=>new Function(readFileSync(local,'utf8')),src);
   }else if(!src&&body.trim()&&!/type=["'](?:module|importmap|application\/json)["']/.test(attrs))assert.doesNotThrow(()=>new Function(body),page);
  }
