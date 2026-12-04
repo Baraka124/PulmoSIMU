@@ -24,10 +24,10 @@ The clearance proxy uses exact line-segment distances for subdivided centerlines
 | LLL | 4 | 197 | 303 |
 
 ## Inspector
-Blue arterial layer with amber clearance flags; independent lobe and depth filters; JSON export of all graph records, margins, flags and unresolved associations. Arterial generation/verification runs on a worker after the peripheral graph is generated, so the inspector rendering thread is not blocked during arterial routing. If the worker fails, the layer is withheld and a status appears. The existing airway model and XR runtime are unchanged.
+Blue arterial layer with amber clearance flags; independent lobe and depth filters; JSON export of all graph records, margins, flags and unresolved associations. Arterial generation/verification runs on a worker after the peripheral graph is generated, so the inspector rendering thread is not blocked during arterial routing. When WebGL is unavailable, graph statistics and JSON exports still work with visual-only controls disabled. If the worker fails, the layer is withheld and a status appears. The existing airway model and XR runtime are unchanged.
 
 ## Verification
-Run `node tests/r3-arterial-regression.cjs` plus the existing regression suites. Tests check deterministic output, association accounting, parent continuity, independent 0.5-mm peripheral centerline domain sampling, distance math, audit tampering, readiness gates, worker success/failure and reduced-case repeatability. No physical headset or clinical imaging validation.
+Run `node tests/r3-arterial-regression.cjs` plus the existing regression suites. Tests check deterministic output, association accounting, parent continuity, independent 0.5-mm peripheral centerline domain sampling, distance math, audit tampering, readiness gates, worker success/failure, no-WebGL report/export fallback and reduced-case repeatability. No physical headset or clinical imaging validation.
 
 ## Anatomical background (not fitted morphometry)
 - [Pulmonary vascular anatomy & anatomical variants](https://pmc.ncbi.nlm.nih.gov/articles/PMC6039811/)
