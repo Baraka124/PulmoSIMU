@@ -8,3 +8,6 @@
 .r3-reference #r3-junction-summary,.r3-reference #r3-baseline-summary,.r3-reference #r3-junction-limit{font-size:11px;line-height:1.55;color:var(--muted);margin:8px 0}.r3-reference #r3-junction-limit{color:#cbb59b}.r3-reference .r3-lobar-inspector details{font-size:11px;padding-top:8px}.r3-reference .r3-lobar-inspector summary{cursor:pointer}
 
 .r3-reference .r3-peripheral-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.r3-reference .r3-peripheral-tools label{flex:1;min-width:105px;margin:0}.r3-reference #r3-peripheral-summary,.r3-reference #r3-peripheral-limit{font-size:11px;line-height:1.55;color:var(--muted);margin:8px 0}.r3-reference #r3-peripheral-limit{color:#cbb59b}
+
+
+.r3-reference .r3-arterial-legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0;color:var(--muted);font-size:11px}.r3-reference .r3-arterial-legend i{display:inline-block;width:9px;height:9px;margin-right:4px;border-radius:50%;background:#6399c9}.r3-reference .r3-arterial-legend span:nth-child(2) i{background:#e2a355}.r3-reference .r3-arterial-legend span:nth-child(3) i{background:#c9a59a}.r3-reference #r3-arterial-summary,.r3-reference #r3-arterial-conflicts,.r3-reference #r3-arterial-limit{font-size:11px;line-height:1.55;margin:8px 0;color:var(--muted)}.r3-reference #r3-arterial-conflicts,.r3-reference #r3-arterial-limit{color:#cbb59b}
