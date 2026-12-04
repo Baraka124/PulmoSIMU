@@ -4,3 +4,5 @@
 
 /* R3-02B · Lobar quantitative inspector */
 .r3-reference .r3-lobar-inspector{padding:10px 12px;border-top:1px solid var(--line)}.r3-reference .r3-lobar-inspector h3{margin:0 0 8px}.r3-reference .r3-lobar-inspector table{width:100%;border-collapse:collapse;font:11px/1.5 system-ui,sans-serif}.r3-reference .r3-lobar-inspector th,.r3-reference .r3-lobar-inspector td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.r3-reference .r3-lobar-inspector th{font-weight:550;color:var(--muted)}.r3-reference #r3-lobar-exceptions{color:#cbb59b;font-size:11px;line-height:1.55}.r3-reference #r3-lobar-summary{font-variant-numeric:tabular-nums}
+
+.r3-reference #r3-junction-summary,.r3-reference #r3-baseline-summary,.r3-reference #r3-junction-limit{font-size:11px;line-height:1.55;color:var(--muted);margin:8px 0}.r3-reference #r3-junction-limit{color:#cbb59b}.r3-reference .r3-lobar-inspector details{font-size:11px;padding-top:8px}.r3-reference .r3-lobar-inspector summary{cursor:pointer}
