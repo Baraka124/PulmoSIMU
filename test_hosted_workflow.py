@@ -40,12 +40,26 @@ class Workflow(unittest.TestCase):
             self.assertEqual(first["normalized"]["shape"],[4,5,6])
             self.assertEqual(first["normalized"]["spacing_mm"],[1.,1.,2.])
             self.assertEqual(first["normalized"]["intensity_range"],[-700.,-700.])
+            q=first["normalized"]["quality"]
+            self.assertEqual(q["source_sha256"],first["normalized"]["sha256"])
+            self.assertEqual(q["voxel_count"],120)
+            self.assertFalse(q["deidentification_certified"])
             self.assertFalse(first["clinical_navigation_allowed"])
             w.run_case(self.case)
             self.assertEqual(w.status(self.case),first)
             w.transition(self.case,"NORMALIZING")
             w.run_case(self.case)
             self.assertEqual(w.status(self.case)["normalized"],first["normalized"])
+    def test_mismatched_qc_blocks_recovery(self):
+        with patch.object(w,"WORK_RESERVE",1024):
+            w.run_case(self.case)
+            path=self.case/"normalized"/"intake.json"
+            report=json.loads(path.read_text())
+            report["normalized"]["quality"]["source_sha256"]="0"*64
+            path.write_text(json.dumps(report))
+            w.transition(self.case,"NORMALIZING")
+            w.run_case(self.case)
+            self.assertEqual(w.status(self.case)["state"],"NORMALIZATION_FAILED")
     def test_tampered_source(self):
         with (self.case/"source.bin").open("ab") as f: f.write(b"tampered")
         w.run_case(self.case)

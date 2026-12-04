@@ -27,6 +27,45 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(r["normalized"]["spacing_mm"],[1,1,2])
         self.assertEqual(r["normalized"]["intensity_range"],[-700,-700])
         self.assertFalse(r["deidentification_certified"])
+        q=r["normalized"]["quality"]
+        self.assertEqual(q["source_sha256"],r["normalized"]["sha256"])
+        self.assertEqual(q["voxel_count"],120)
+        self.assertEqual(q["technical_status"],"PASS_WITH_REVIEW_FLAGS")
+        self.assertEqual(q["constant_slices"],6)
+        self.assertEqual(q["identical_adjacent_slice_pairs"],5)
+        self.assertFalse(q["clinical_navigation_allowed"])
+    def test_classic_dicom_directory_and_zip(self):
+        from pydicom.dataset import FileDataset, FileMetaDataset
+        from pydicom.uid import CTImageStorage, ExplicitVRLittleEndian, generate_uid
+        source=self.root/"series";source.mkdir()
+        study,series,frame=(generate_uid() for _ in range(3))
+        for k in (2,0,1):
+            meta=FileMetaDataset()
+            meta.MediaStorageSOPClassUID=CTImageStorage
+            meta.MediaStorageSOPInstanceUID=generate_uid()
+            meta.TransferSyntaxUID=ExplicitVRLittleEndian
+            ds=FileDataset(str(source/f"slice-{k}.dcm"),{},file_meta=meta,preamble=bytes(128))
+            ds.SOPClassUID=CTImageStorage;ds.SOPInstanceUID=meta.MediaStorageSOPInstanceUID
+            ds.StudyInstanceUID=study;ds.SeriesInstanceUID=series;ds.FrameOfReferenceUID=frame
+            ds.Modality="CT";ds.Rows=4;ds.Columns=5
+            ds.ImageOrientationPatient=[1,0,0,0,1,0];ds.ImagePositionPatient=[0,0,2*k]
+            ds.PixelSpacing=[0.8,0.5];ds.RescaleType="HU";ds.RescaleSlope=1;ds.RescaleIntercept=-1024
+            ds.SamplesPerPixel=1;ds.PhotometricInterpretation="MONOCHROME2"
+            ds.BitsAllocated=16;ds.BitsStored=16;ds.HighBit=15;ds.PixelRepresentation=0
+            ds.PixelData=(np.arange(20,dtype="<u2")+100*k).tobytes()
+            ds.save_as(str(source/f"slice-{k}.dcm"),enforce_file_format=True)
+        archive=self.root/"series.zip"
+        with zipfile.ZipFile(archive,"w") as z:
+            for p in source.iterdir():z.write(p,p.name)
+        for name,path in (("directory",source),("zip",archive)):
+            report=normalize(path,self.root/name,SID,modality="CT")
+            q=report["normalized"]["quality"]
+            self.assertEqual(q["quantity_evidence"],"DICOM_linear_rescale")
+            self.assertEqual(q["shape"],[5,4,3])
+            self.assertEqual(q["voxel_count"],60)
+            self.assertEqual(q["intensity_range"],[-1024,-805])
+            np.testing.assert_allclose(q["spacing_mm"],[.5,.8,2],rtol=1e-6)
+            self.assertFalse(q["deidentification_certified"])
     def test_archive_traversal(self):
         p=self.root/"bad.zip"
         with zipfile.ZipFile(p,"w") as z: z.writestr("../escape.dcm",b"test")

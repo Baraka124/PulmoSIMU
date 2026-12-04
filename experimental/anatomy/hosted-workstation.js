@@ -159,7 +159,19 @@ function render(){
  const wf=record?.workflow;
  $("case-title").textContent=selected?"Case "+selected.slice(0,8):"No active case";$("case-state").textContent=wf?.state||"—";stages(wf?.state);
  const volume=$("volume");volume.replaceChildren();
- if(wf?.normalized)for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
+ if(wf?.normalized){for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
+  const q=wf.normalized.quality;
+  const put=(k,v)=>volume.append(el("dt",k),el("dd",v));
+  if(q?.schema==="pulmo.ct-intake-quality/1"&&q.source_sha256===wf.normalized.sha256&&Array.isArray(q.native_extent_mm)&&Array.isArray(q.review_flags)){
+   put("Technical intake QC",q.technical_status==="PASS_WITH_REVIEW_FLAGS"?"Passed · review flags":q.technical_status==="PASS"?"Passed · technical only":"Unverified");
+   put("Voxel count",Number(q.voxel_count).toLocaleString("en-US"));
+   put("Native coverage (mm)",q.native_extent_mm.map(x=>Number(x).toFixed(1)).join(" × "));
+   put("Repeated adjacent slices",String(q.identical_adjacent_slice_pairs));
+   const labels={NIFTI_METADATA_PRESENT_REVIEW:"Header metadata present; review de-identification",CONSTANT_VOLUME_REVIEW:"Constant image values",CONSTANT_SLICE_REVIEW:"Constant slice(s)",REPEATED_ADJACENT_SLICES_REVIEW:"Identical adjacent slices",ANISOTROPIC_GRID_REVIEW:"Anisotropic voxel spacing",BELOW_MINUS_1024_PRESENT_REVIEW:"Values below −1024 HU",NO_LOW_DENSITY_HU_SAMPLES_REVIEW:"No low-density HU samples"};
+   put("QC flags",q.review_flags.length?q.review_flags.map(x=>labels[x]||x).join(" · "):"None detected by technical checks");
+   put("Clinical / privacy review","Not established · no de-identification certification");
+  }else put("Technical intake QC","Not recorded · legacy intake");
+ }
  $("assets").replaceChildren();
  for(const a of assets){const r=el("div",undefined,"asset-row"),label=el("span",a.name);label.title=a.sha256;r.append(label);
   if(a.name.endsWith("branch-graph.json")||a.name==="steady-flow.json"||a.name.endsWith("quality.json")||a.name.endsWith("branch-analysis.json")||a.name.endsWith("branch-morphometry.json")||a.name.endsWith("boundary-face-index.json")||a.name.endsWith("transient-trace.json")||a.name==="domain/domain.json"||a.name.endsWith("experiment.json")||a.name==="geometry.json"||a.name==="regions/index.json"||a.name.endsWith("/region.json")||a.name==="interface.json"||a.name.endsWith("/node-index.json")||a.name==="coupled-preparation.json"||a.name==="field-review.json"||a.name==="sensitivity.json"){const b=el("button","Inspect");b.addEventListener("click",()=>action(async run=>{const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;await inspect(a,data,run);}));r.append(b);}

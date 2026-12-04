@@ -3,6 +3,7 @@ import asyncio
 from datetime import datetime,timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -73,9 +74,26 @@ def verify_output(case,folder,receipt):
     info=report["normalized"]
     if volume.is_symlink() or info["path"]!="source.nii" or volume.stat().st_size!=info["bytes"] or sha(volume)!=info["sha256"]:
         raise ValueError("Normalization asset mismatch")
-    return {"sha256":info["sha256"],"bytes":info["bytes"],"shape":info["shape"],
+    out={"sha256":info["sha256"],"bytes":info["bytes"],"shape":info["shape"],
             "spacing_mm":info["spacing_mm"],"voxel_to_ras_mm":info["voxel_to_ras_mm"],
             "intensity_range":info["intensity_range"],"quantity_evidence":report["quantity_evidence"]}
+    # Historic verified packages remain readable, but never claim new QC evidence.
+    q=info.get("quality")
+    if q is not None:
+        if (not isinstance(q,dict) or q.get("schema")!="pulmo.ct-intake-quality/1" or
+            q.get("source_sha256")!=info["sha256"] or q.get("shape")!=info["shape"] or
+            q.get("spacing_mm")!=info["spacing_mm"] or q.get("intensity_range")!=info["intensity_range"] or
+            q.get("quantity_evidence")!=report["quantity_evidence"] or
+            q.get("technical_status") not in ("PASS","PASS_WITH_REVIEW_FLAGS") or
+            q.get("clinical_navigation_allowed") is not False or
+            q.get("deidentification_certified") is not False or
+            q.get("anatomical_coverage_validated") is not False or
+            type(q.get("voxel_count")) is not int or q["voxel_count"]!=math.prod(info["shape"]) or
+            not isinstance(q.get("review_flags"),list) or
+            any(not isinstance(flag,str) for flag in q["review_flags"])):
+            raise ValueError("Normalization QC identity mismatch")
+        out["quality"]=q
+    return out
 
 def run_case(case):
     """Call only while holding the shared storage lock. No implicit review approval."""
@@ -121,6 +139,7 @@ def run_case(case):
         verify_source(case,receipt)
         package=work/"package"
         info=verify_output(case,package,receipt)
+        if "quality" not in info: raise ValueError("New normalization missing R4.1 QC evidence")
         for p in package.iterdir():
             if p.is_symlink() or not p.is_file():
                 raise ValueError("Unexpected normalized artifact")

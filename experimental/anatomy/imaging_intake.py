@@ -3,7 +3,6 @@ import argparse
 import gzip
 import hashlib
 import json
-import math
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
@@ -90,6 +89,7 @@ def normalize(source,output,study_id,*,modality,quantity=None):
     import nibabel as nib
     from dicom_ingest import convert
     from study_worker import validate_ct
+    from ct_intake_quality import assess_image
     sid=str(uuid.UUID(str(study_id)))
     source=Path(source)
     kind=identify(source)
@@ -117,17 +117,16 @@ def normalize(source,output,study_id,*,modality,quantity=None):
         image=validate_ct(ct)
         s,sc=image.get_sform(coded=True);q,qc=image.get_qform(coded=True)
         if qc and not np.allclose(s,q,rtol=0,atol=1e-4): raise ValueError("Conflicting NIfTI frames")
-        # Read slices, avoiding a second whole-volume allocation.
-        lo=math.inf; hi=-math.inf
-        for k in range(image.shape[2]):
-            a=np.asarray(image.dataobj[:,:,k])
-            if not np.isfinite(a).all(): raise ValueError("Nonfinite calibrated intensity")
-            lo=min(lo,float(a.min()));hi=max(hi,float(a.max()))
+        # R4.1: deterministic full-volume technical QC in bounded native-grid slices.
+        normalized_sha=digest(ct)
+        evidence="operator_declaration" if "nifti" in kind else "DICOM_linear_rescale"
+        quality=assess_image(image,s,source_sha256=normalized_sha,quantity_evidence=evidence)
+        if digest(ct)!=normalized_sha: raise ValueError("Normalized volume changed during QC")
         report={"schema":"pulmo.imaging-intake/1","study_id":sid,"source_kind":kind,"original_sha256":original,
                 "directory_member_sha256":members,"modality":"CT","quantity":"HU",
-                "quantity_evidence":"operator_declaration" if "nifti" in kind else "DICOM_linear_rescale",
-                "normalized":{"path":"source.nii","sha256":digest(ct),"bytes":ct.stat().st_size,"shape":list(image.shape),
-                "voxel_to_ras_mm":s.tolist(),"spacing_mm":np.linalg.norm(s[:3,:3],axis=0).tolist(),"intensity_range":[lo,hi]},
+                "quantity_evidence":evidence,
+                "normalized":{"path":"source.nii","sha256":normalized_sha,"bytes":ct.stat().st_size,"shape":list(image.shape),
+                "voxel_to_ras_mm":s.tolist(),"spacing_mm":quality["spacing_mm"],"intensity_range":quality["intensity_range"],"quality":quality},
                 "deidentification_certified":False,"clinical_navigation_allowed":False,"review":"PENDING"}
         (stage/"intake.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
         if output.exists(): raise ValueError("Output appeared during intake")
