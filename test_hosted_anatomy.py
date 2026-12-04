@@ -112,6 +112,53 @@ class Geometry(unittest.TestCase):
         w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
         with self.assertRaises(ValueError):r.verify_package(out,req)
 
+    def test_provider_output_label_extraction_and_frame(self):
+        from lung_model_evidence import provider_output
+        img=nib.load(str(self.ct));a=img.affine
+        p=np.full(img.shape,17,dtype=np.uint8);p[2:5,3:6,4:7]=10;p[6:9,3:6,4:7]=14
+        path=self.root/"lung-only.nii.gz"
+        provider_output(nib.Nifti1Image(p,a),self.ct,path)
+        q=np.asarray(nib.load(str(path)).dataobj)
+        self.assertEqual(set(np.unique(q)),{0,1,5})
+        self.assertEqual(int(np.count_nonzero(q)),54)
+        a=a.copy();a[0,3]+=1
+        with self.assertRaises(ValueError):provider_output(nib.Nifti1Image(p,a),self.ct,self.root/"wrong.nii.gz")
+
+    def test_lung_model_package_and_overlay(self):
+        from lung_model_evidence import publish,save_native,MODEL
+        out=self.root/"package"
+        g.geometry(self.ct,self.mask,out)
+        labels=np.zeros((16,16,16),dtype=np.uint8)
+        for i in range(1,6):labels[2*i:2*i+1,3:8,3:9]=i
+        source=self.root/"lung-only.nii.gz"
+        save_native(labels,nib.load(str(self.ct)).affine,source)
+        req={"normalized_sha256":w.sha(self.ct),"model_manifest_sha256":"a"*64,"lung_model":MODEL}
+        q=publish(self.ct,source,None,out/"lung-model","a"*64)
+        self.assertEqual(q["sides"]["whole"]["foreground_voxels"],150)
+        self.assertEqual(q["state"],"MODEL_LABELS_REVIEW_PENDING")
+        self.assertEqual(q["model_label_sha256"],w.sha(source))
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        self.assertEqual(r.verify_package(out,req)["lung_model"]["state"],q["state"])
+        q["model_manifest_sha256"]="b"*64
+        w.atomic(out/"lung-model"/"quality.json",q)
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        with self.assertRaises(ValueError):r.verify_package(out,req)
+
+    def test_lung_model_blocked_status_and_legacy(self):
+        out=self.root/"package"
+        g.geometry(self.ct,self.mask,out)
+        req={"normalized_sha256":w.sha(self.ct),"model_manifest_sha256":"a"*64,"lung_model":r.LUNG_MODEL}
+        (out/"lung-model").mkdir()
+        w.atomic(out/"lung-model"/"quality.json",{"schema":"pulmo.lung-model-evidence/1","model":r.LUNG_MODEL,
+            "state":"BLOCKED","reason":"TEST_FIXTURE","ct_sha256":req["normalized_sha256"],
+            "model_manifest_sha256":"a"*64,"review":"PENDING","clinical_validation":False,
+            "clinical_navigation_allowed":False,"assets":{}})
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        self.assertEqual(r.verify_package(out,req)["lung_model"]["state"],"BLOCKED")
+        req.pop("lung_model")
+        w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
+        with self.assertRaises(ValueError):r.verify_package(out,req)
+
     def test_grid_budget(self):
         with patch.object(g,"MAX_GRID",1):
             report=g.geometry(self.ct,self.mask,self.root/"package")
@@ -134,4 +181,5 @@ class Geometry(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
 

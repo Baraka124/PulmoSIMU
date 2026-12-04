@@ -14,6 +14,8 @@ import hosted_model
 
 VERSION="2.13.0"
 TASK="lung_vessels"
+LUNG_MODEL={"provider":"TotalSegmentator","version":"2.13.0","task":"total","dataset_id":297,"inference_resolution_mm":3.0}
+LUNG_FILES=("lobes.nii.gz","left-lung.nii.gz","right-lung.nii.gz","whole-lung.nii.gz","overlay.json")
 ENGINE=Path(__file__).resolve().with_name("hosted_anatomy.py")
 WORK_RESERVE=1536*1024**2
 INFERENCE_TIMEOUT=3600
@@ -67,7 +69,7 @@ def approval(case,expected):
         return current
     return w.transition(case,"ANATOMY_QUEUED",source_sha256=receipt["source"]["sha256"],
         normalized=info,anatomy_request={"normalized_sha256":expected,"provider":"TotalSegmentator",
-        "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lumen","review":"RESEARCH_PROCESSING_AUTHORIZED"})
+        "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lumen_and_lung_lobes","lung_model":LUNG_MODEL,"review":"RESEARCH_PROCESSING_AUTHORIZED"})
 
 def run_group(args,env,cwd,timeout):
     with subprocess.Popen(args,cwd=cwd,env=env,start_new_session=True,stdin=subprocess.DEVNULL,
@@ -120,6 +122,29 @@ def verify_package(folder,expected):
         raise ValueError("Unknown pulmonary evidence state")
     summary={"structure":"airway_lumen","assets":r["assets"],"branches":g["branches"],"domain":g["domain"],
             "review":"PENDING","solver_ready":False}
+    # Model scope and published evidence must agree exactly with the authorization.
+    if "lung_model" in expected:
+        if expected["lung_model"]!=LUNG_MODEL:raise ValueError("Unexpected lung model request")
+        path="lung-model/quality.json";q=w.read(folder/path)
+        if q["schema"]!="pulmo.lung-model-evidence/1" or q["model"]!=LUNG_MODEL or q["ct_sha256"]!=g["ct_sha256"] or q["model_manifest_sha256"]!=expected["model_manifest_sha256"] or q["review"]!="PENDING" or q["clinical_validation"] is not False or q["clinical_navigation_allowed"] is not False:
+            raise ValueError("Lung model lineage mismatch")
+        if q["state"] in ("MODEL_LABELS_REVIEW_PENDING","INCOMPLETE_LABELS_REVIEW","NO_MODEL_LABELS"):
+            if set(q["assets"])!=set(LUNG_FILES) or q["source_shape"]!=g["source_shape"]:
+                raise ValueError("Lung model package mismatch")
+            for name,meta in q["assets"].items():
+                if r["assets"].get("lung-model/"+name)!=meta:raise ValueError("Lung model asset mismatch")
+            if q["model_label_sha256"]!=q["assets"]["lobes.nii.gz"]["sha256"] or q["candidate_sha256"]!=(r["assets"].get("pulmonary-evidence/lung-field-candidate.nii.gz") or {}).get("sha256"):
+                raise ValueError("Lung model comparison identity mismatch")
+            ov=w.read(folder/"lung-model"/"overlay.json")
+            if ov["schema"]!="pulmo.lung-model-overlay/1" or ov["ct_sha256"]!=q["ct_sha256"] or ov["label_sha256"]!=q["model_label_sha256"] or ov["display_only"] is not True:
+                raise ValueError("Lung overlay lineage mismatch")
+        elif q["state"]=="BLOCKED":
+            if q["assets"] or any(n.startswith("lung-model/") and n!=path for n in r["assets"]):
+                raise ValueError("Blocked lung model contains unreviewable assets")
+        else:raise ValueError("Unknown lung model state")
+        summary["lung_model"]={"state":q["state"],"quality_sha256":r["assets"][path]["sha256"]}
+    elif any(n.startswith("lung-model/") for n in r["assets"]):
+        raise ValueError("Unrequested model outputs")
     # Preserve the exact summary contract for already-published legacy cases.
     if "pulmonary_evidence" in g:summary["pulmonary_evidence"]=evidence
     return summary
@@ -184,11 +209,39 @@ def run_case(case):
             if region_out.is_dir(): shutil.rmtree(region_out)
             region_out.mkdir()
             w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"REGIONAL_WORKER_FAILURE","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
+        # A newly authorized lung model is independent of the airway output.
+        # Preserve an explicit blocked report on failure, never a heuristic substitute.
+        lung_dir=work/"package"/"lung-model"
+        def block_lung(reason):
+            if lung_dir.is_dir():shutil.rmtree(lung_dir)
+            lung_dir.mkdir()
+            w.atomic(lung_dir/"quality.json",{"schema":"pulmo.lung-model-evidence/1","model":LUNG_MODEL,
+                "state":"BLOCKED","reason":reason,"ct_sha256":request["normalized_sha256"],
+                "model_manifest_sha256":request["model_manifest_sha256"],"review":"PENDING",
+                "clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
+        if "lung_model" in request:
+            if request["lung_model"]!=LUNG_MODEL:raise ValueError("Model request changed")
+            w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="LUNG_MODEL")
+            labels=work/"lung-only.nii.gz"
+            candidate=work/"package"/"pulmonary-evidence"/"lung-field-candidate.nii.gz"
+            try:
+                run_group([str(python),"/app/model_infer.py","--lung-model",str(ct),str(labels)],env,work,INFERENCE_TIMEOUT)
+                if labels.is_symlink() or not labels.is_file() or not 0<labels.stat().st_size<=128*1024**2:
+                    raise ValueError("Provider lung labels unavailable")
+                lh=w.sha(labels)
+                run_group([sys.executable,"/app/experimental/anatomy/lung_model_evidence.py",str(ct),str(labels),
+                    str(candidate) if candidate.is_file() else "-",str(lung_dir),request["model_manifest_sha256"]],env,work,GEOMETRY_TIMEOUT)
+                if w.sha(labels)!=lh or w.sha(lung_dir/"lobes.nii.gz")!=lh:
+                    raise ValueError("Provider lung labels changed")
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ValueError,OSError):
+                block_lung("LUNG_PROVIDER_OR_VALIDATION_FAILURE")
         # A supplementary package may not consume the reserved airway budget.
         if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128:
             shutil.rmtree(region_out)
             region_out.mkdir()
             w.atomic(region_out/"index.json",{"schema":"pulmo.regional-index/1","ct_sha256":request["normalized_sha256"],"state":"BLOCKED","reason":"PACKAGE_BUDGET","regions":{},"review":"PENDING","clinical_navigation_allowed":False})
+        if "lung_model" in request and (sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128):
+            block_lung("PACKAGE_BUDGET")
         w.verify_source(case,receipt)
         if w.verify_output(case,case/"normalized",receipt)["sha256"]!=request["normalized_sha256"] or w.sha(mask)!=mask_hash:
             raise ValueError("Input changed during anatomy")
@@ -215,4 +268,5 @@ def run_case(case):
     finally:
         if work.is_dir() and not work.is_symlink():
             shutil.rmtree(work,ignore_errors=True)
+
 

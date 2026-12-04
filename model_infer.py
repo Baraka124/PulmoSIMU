@@ -30,9 +30,27 @@ def main():
     api.send_usage_stats=lambda *a,**k: None
     # Missing weights are fatal; never try an implicit download at runtime.
     api.download_pretrained_weights=lambda *a,**k: None
-    ct,out=sys.argv[1:]
     torch.set_num_threads(2)
+    if sys.argv[1:2]==["--lung-model"]:
+        ct,out=sys.argv[2:]
+        sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
+        from lung_model_evidence import PROVIDER_LABELS,provider_output
+        from totalsegmentator.map_to_binary import class_map
+        if any(class_map["total"].get(i)!=name for i,name in PROVIDER_LABELS.items()):
+            raise ValueError("Wrong lung label contract")
+        import nibabel as nib
+        from pulmonary_mask_evidence import grid
+        source=nib.load(ct);grid(source.dataobj,source.affine)
+        # Dataset297 is already provisioned for lung_vessels cropping.
+        # A separate fast pass avoids another weight download/crop pass.
+        # Full provider result stays in memory; only five lung labels persist.
+        seg=api.totalsegmentator(ct,None,task="total",fast=True,ml=True,device="cpu",
+                                 nr_thr_resamp=1,nr_thr_saving=1,quiet=True)
+        provider_output(seg,ct,out)
+        return
+    ct,out=sys.argv[1:]
     api.totalsegmentator(ct,out,task="lung_vessels",device="cpu",nr_thr_resamp=1,nr_thr_saving=1,quiet=True)
     if not (Path(out)/"lung_airways.nii.gz").is_file(): raise ValueError("Airway output missing")
 
 if __name__=="__main__": main()
+

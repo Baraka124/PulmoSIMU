@@ -40,6 +40,8 @@ def main():
     from totalsegmentator.libs import download_pretrained_weights
     from totalsegmentator.map_to_binary import class_map
     if not {"lung_airways","lung_arteries","lung_veins","lung_airways_wall"}<=set(class_map["lung_vessels"].values()): raise RuntimeError("Wrong label contract")
+    lung_labels={10:"lung_upper_lobe_left",11:"lung_lower_lobe_left",12:"lung_upper_lobe_right",13:"lung_middle_lobe_right",14:"lung_lower_lobe_right"}
+    if any(class_map["total"].get(i)!=name for i,name in lung_labels.items()):raise RuntimeError("Wrong total-fast lung labels")
     HOME.mkdir(parents=True,exist_ok=True)
     os.environ["TOTALSEG_HOME_DIR"]=str(HOME)
     setup_totalseg()
@@ -57,3 +59,4 @@ def main():
     print("PULMO_MODEL_BUILD: VERIFIED_ASSET_INVENTORY",flush=True)
 
 if __name__=="__main__": main()
+
