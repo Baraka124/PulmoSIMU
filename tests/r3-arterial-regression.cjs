@@ -13,4 +13,13 @@ const small=per.generate(m,{spacingMm:20,maxDepth:2});ck(JSON.stringify(api.gene
 ck(!api.verify({...v,procedureReady:true},m,q).ok,'reject readiness promotion');ck(!api.verify({...v,unresolved:v.unresolved.slice(1)},m,q).ok,'reject missing accounting');
 const tampered=structuredClone(v);tampered.branches[0].audit.airwayMarginMm=999;ck(!api.verify(tampered,m,q).ok,'reject falsified audit');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),dir=path.join(__dirname,'../experimental/anatomy');const context=vm.createContext({});context.self=context;context.importScripts=(...files)=>{for(const f of files)vm.runInContext(fs.readFileSync(path.join(dir,f),'utf8'),context);};let message;context.postMessage=x=>message=x;vm.runInContext(fs.readFileSync(path.join(dir,'r3-arterial-worker.js'),'utf8'),context);context.onmessage({data:{m,q:small}});ck(message.audit?.ok&&message.v?.version===api.version,'worker integration');context.onmessage({data:{m:{},q:small}});ck(typeof message.error==='string','worker error surfaced');
+// A missing WebGL runtime must not suppress quantitative results.
+const nodes=new Map();function element(){return {value:"all",textContent:"",disabled:false,children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},addEventListener(){},setAttribute(){},clientWidth:640,clientHeight:480};}
+const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)},createElement:element};
+class WorkerMock{postMessage(){this.onmessage({data:{v,audit:a}})}terminate(){}}
+const window={PulmoR3Reference:ref,PulmoR3Geometry:geo,PulmoR3Lobes:lobes,PulmoR3Junctions:require("../experimental/anatomy/r3-junction-audit"),PulmoR3Peripheral:per,requestAnimationFrame:fn=>fn(),addEventListener(){}};
+vm.runInNewContext(fs.readFileSync(path.join(dir,"r3-central-geometry-ui.js"),"utf8"),{window,document,Worker:WorkerMock,requestAnimationFrame:fn=>fn(),setTimeout:fn=>fn()});
+ck(nodes.get("r3-arterial-summary").textContent.includes("1,038 arterial branches"),"no-WebGL quantitative report");
+ck(!nodes.get("r3-arterial-export").disabled&&nodes.get("r3-arterial-toggle").disabled,"no-WebGL export enabled, visual control disabled");
+ck(nodes.get("r3-view-state").textContent.includes("WebGL unavailable"),"no-WebGL status accurate");
 console.log({checks,branches:a.branches,generated:a.generated,unresolved:a.unresolved,proximalConflicts:a.proximalConflicts,maxDepth:a.maxDepth,independentCenterlineSamples:samples,byLobe:a.byLobe});
