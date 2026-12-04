@@ -3,3 +3,5 @@
 fastapi==0.165.0
 uvicorn==0.54.0
 python-multipart==0.0.34
+# Match the last successful hosted HTTP acceptance; 1.46.0 breaks FastAPI's get_logger call.
+opentelemetry-api==1.45.3
