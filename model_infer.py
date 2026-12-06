@@ -13,6 +13,57 @@ def audit(event,args):
         raise PermissionError("Inference network socket prohibited")
 
 
+MODEL_TASKS=((297,"nnUNetTrainer_4000epochs_NoMirroring",3.0),
+             (117,"nnUNetTrainerSkeletonRecall",0.703125))
+
+
+def configure_weight_paths():
+    # nnU-Net v2.6.2 snapshots these variables on first import.
+    from hosted_model import WEIGHTS
+    results=WEIGHTS/"nnunet"/"results"
+    if not results.is_dir():
+        raise RuntimeError("Provisioned nnU-Net results directory unavailable")
+    for name in ("TOTALSEG_WEIGHTS_PATH","nnUNet_raw","nnUNet_preprocessed","nnUNet_results"):
+        os.environ[name]=str(results)
+
+
+def verify_checkpoints():
+    from nnunetv2.utilities.file_path_utilities import get_output_folder
+    for dataset,trainer,_ in MODEL_TASKS:
+        folder=Path(get_output_folder(dataset,trainer,"nnUNetPlans","3d_fullres"))
+        if not all((folder/name).is_file() for name in
+                   ("plans.json","dataset.json","fold_0/checkpoint_final.pth")):
+            raise RuntimeError("Provisioned model folder incomplete")
+    print("PULMO_MODEL: PROVIDER_CHECKPOINTS_RESOLVED",flush=True)
+
+
+def smoke_test(torch):
+    # Manufactured test image, no uploaded case or clinical data.
+    import tempfile
+    import numpy as np
+    import nibabel as nib
+    import totalsegmentator.nnunet as nnunet
+    with tempfile.TemporaryDirectory(prefix="pulmo-smoke-") as tmp:
+        root=Path(tmp)
+        for dataset,trainer,spacing in MODEL_TASKS:
+            src=root/f"input-{dataset}"
+            dest=root/f"output-{dataset}"
+            src.mkdir()
+            dest.mkdir()
+            data=np.full((32,32,32),-1000,dtype=np.int16)
+            data[4:28,4:28,4:28]=-700
+            data[12:20,12:20,8:24]=50
+            affine=np.diag([spacing,spacing,spacing,1.0])
+            nib.save(nib.Nifti1Image(data,affine),src/"s01_0000.nii.gz")
+            nnunet.nnUNetv2_predict(str(src),str(dest),dataset,trainer=trainer,
+                folds=[0],device=torch.device("cpu"),num_threads_preprocessing=1,
+                num_threads_nifti_save=1,quiet=True)
+            result=nib.load(dest/"s01.nii.gz")
+            if result.shape!=data.shape or not np.allclose(result.affine,affine,atol=1e-4):
+                raise RuntimeError("Manufactured inference grid mismatch")
+            print(f"PULMO_MODEL: MANUFACTURED_INFERENCE_PASS dataset={dataset}",flush=True)
+
+
 def use_sequential_prediction(torch):
     # A single hosted case does not need nnU-Net's multiprocessing queues.
     # Keep model selection, preprocessing, logits and export in the pinned provider.
@@ -45,11 +96,13 @@ def use_sequential_prediction(torch):
 
 def main():
     install()
+    configure_weight_paths()
     if sys.argv[1:]==["--probe"]:
         probe()
         import torch
         import totalsegmentator.python_api
         use_sequential_prediction(torch)
+        verify_checkpoints()
         if torch.version.cuda is not None: raise RuntimeError("CPU only")
         print("PULMO_ISOLATION: PROVIDER_IMPORT_READY",flush=True)
         return
@@ -63,6 +116,10 @@ def main():
     # Missing weights are fatal; never try an implicit download at runtime.
     api.download_pretrained_weights=lambda *a,**k: None
     torch.set_num_threads(2)
+    verify_checkpoints()
+    if sys.argv[1:]==["--smoke"]:
+        smoke_test(torch)
+        return
     if sys.argv[1:2]==["--lung-model"]:
         ct,out=sys.argv[2:]
         sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
