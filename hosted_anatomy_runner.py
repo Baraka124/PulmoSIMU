@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import threading
+import tempfile
 from fastapi import HTTPException
 import hosted_cases as cases
 import hosted_model
@@ -115,7 +116,7 @@ def run_group(args,env,cwd,timeout):
                         if (m:=re.match(r"^([A-Za-z][A-Za-z0-9_.]{0,79}(?:Error|Exception|Exit))(?::|$)",line))]
             error=exceptions[-1] if exceptions else "unclassified"
             frames=[m.group(1)+":"+m.group(2) for line in lines
-                    if (m:=re.match(r'^\\s*File "[^"]*/([A-Za-z0-9_]+\\.py)", line ([0-9]{1,6}), in ',line))]
+                    if (m:=re.match(r'^\s*File "[^"]*/([A-Za-z0-9_]+\.py)", line ([0-9]{1,6}), in ',line))]
             # File basenames are code modules only; never include the full path.
             location=",".join(frames[-4:]) or "unavailable"
             print(f"PulmoSIMU worker failure: worker={worker} exit={rc} exception={error} frames={location}",flush=True)
@@ -226,6 +227,7 @@ def run_case(case):
     out=case/"anatomy"
     keep={"source_sha256":state["source_sha256"],"normalized":state["normalized"],"anatomy_request":state["anatomy_request"],"manual_retries":state.get("manual_retries",0)}
     request=keep["anatomy_request"]
+    ipc_dir=None
     try:
         receipt=w.read(case/"receipt.json")
         w.verify_source(case,receipt)
@@ -252,7 +254,12 @@ def run_case(case):
         job_home.mkdir(mode=0o700)
         (job_home/"nnunet").symlink_to(home/"nnunet",target_is_directory=True)
         (job_home/"config.json").write_text(json.dumps({"send_usage_stats":False,"statistics_disclaimer_shown":True,"prediction_counter":0,"totalseg_id":"local-research"}))
-        env={"PATH":str(python.parent)+":"+os.defpath,"HOME":str(work),"TMPDIR":str(work),
+        # Unix-domain socket paths are limited to 107 bytes on Linux.
+        # A private short alias keeps temporary files on the case volume.
+        ipc_dir=Path(tempfile.mkdtemp(prefix="pulmo-ipc-",dir="/tmp"))
+        short_work=ipc_dir/"w"
+        short_work.symlink_to(work.resolve(),target_is_directory=True)
+        env={"PATH":str(python.parent)+":"+os.defpath,"HOME":str(work),"TMPDIR":str(short_work),
              "TOTALSEG_HOME_DIR":str(job_home),"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"1",
              "MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1","PYTHONUNBUFFERED":"1"}
         ct=case/"normalized"/"source.nii"
@@ -348,6 +355,8 @@ def run_case(case):
     except (ValueError,KeyError,TypeError,OSError):
         w.transition(case,"ANATOMY_FAILED",**keep,reason="INTEGRITY_OR_STORAGE_FAILURE")
     finally:
+        if ipc_dir is not None:
+            shutil.rmtree(ipc_dir,ignore_errors=True)
         if work.is_dir() and not work.is_symlink():
             shutil.rmtree(work,ignore_errors=True)
 
