@@ -16,6 +16,7 @@ RUN if [ "$PULMO_BUILD_MODEL" = "1" ]; then \
       chmod -R a-w /opt/pulmo-model/weights /opt/pulmo-model/manifest.json; \
     elif [ "$PULMO_BUILD_MODEL" != "0" ]; then exit 1; fi
 USER pulmo
+RUN if [ "$PULMO_BUILD_MODEL" = "1" ]; then /opt/pulmo-model/venv/bin/python /app/model_infer.py --smoke; fi
 RUN python -m unittest -v test_hosted_cases test_hosted_workflow test_hosted_anatomy test_hosted_experiments test_hosted_preview test_hosted_release test_hosted_coupled && python hosted_runtime.py && python -c "from server import app; assert app is not None"
 USER root
 CMD ["python","hosted_storage.py"]
