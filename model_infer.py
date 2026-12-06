@@ -13,12 +13,43 @@ def audit(event,args):
         raise PermissionError("Inference network socket prohibited")
 
 
+def use_sequential_prediction(torch):
+    # A single hosted case does not need nnU-Net's multiprocessing queues.
+    # Keep model selection, preprocessing, logits and export in the pinned provider.
+    import totalsegmentator.nnunet as nnunet
+    base=nnunet.nnUNetPredictor
+    if not callable(getattr(base,"predict_from_files_sequential",None)):
+        raise RuntimeError("Sequential predictor unavailable")
+
+    class SequentialPredictor(base):
+        def predict_from_files(self, list_of_lists_or_source_folder,
+                               output_folder_or_list_of_truncated_output_files,
+                               save_probabilities=False, overwrite=True,
+                               num_processes_preprocessing=1,
+                               num_processes_segmentation_export=1,
+                               folder_with_segs_from_prev_stage=None,
+                               num_parts=1, part_id=0):
+            if num_parts!=1 or part_id!=0:
+                raise ValueError("Hosted inference requires a single partition")
+            # TotalSegmentator's CPU path resets the thread count to host CPU count.
+            torch.set_num_threads(2)
+            return self.predict_from_files_sequential(
+                list_of_lists_or_source_folder,
+                output_folder_or_list_of_truncated_output_files,
+                save_probabilities=save_probabilities,
+                overwrite=overwrite,
+                folder_with_segs_from_prev_stage=folder_with_segs_from_prev_stage)
+
+    nnunet.nnUNetPredictor=SequentialPredictor
+
+
 def main():
     install()
     if sys.argv[1:]==["--probe"]:
         probe()
         import torch
         import totalsegmentator.python_api
+        use_sequential_prediction(torch)
         if torch.version.cuda is not None: raise RuntimeError("CPU only")
         print("PULMO_ISOLATION: PROVIDER_IMPORT_READY",flush=True)
         return
@@ -27,6 +58,7 @@ def main():
     import torch
     if torch.version.cuda is not None: raise RuntimeError("CPU only")
     import totalsegmentator.python_api as api
+    use_sequential_prediction(torch)
     api.send_usage_stats=lambda *a,**k: None
     # Missing weights are fatal; never try an implicit download at runtime.
     api.download_pretrained_weights=lambda *a,**k: None
