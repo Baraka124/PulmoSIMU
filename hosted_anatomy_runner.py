@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 from fastapi import HTTPException
 import hosted_cases as cases
 import hosted_model
@@ -75,10 +76,29 @@ def approval(case,expected):
         "version":VERSION,"task":TASK,"model_manifest_sha256":hosted_model.readiness()["manifest_sha256"],"scope":"airway_lung_vascular_atlas","lung_model":LUNG_MODEL,"atlas_profile":ATLAS_PROFILE,"review":"RESEARCH_PROCESSING_AUTHORIZED"})
 
 def run_group(args,env,cwd,timeout):
+    # Drain stderr continuously, retaining only a bounded tail in memory.
+    # Never expose exception messages or source paths from research inputs.
+    tail=bytearray()
+    def drain(stream):
+        while True:
+            data=stream.read(4096)
+            if not data:
+                return
+            tail.extend(data)
+            if len(tail)>16384:
+                del tail[:-16384]
+
     with subprocess.Popen(args,cwd=cwd,env=env,start_new_session=True,stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as p:
+                          stdout=subprocess.DEVNULL,stderr=subprocess.PIPE) as p:
+        reader=threading.Thread(target=drain,args=(p.stderr,),daemon=True)
+        reader.start()
         try:
             rc=p.wait(timeout=timeout)
+            if rc:
+                try:
+                    os.killpg(p.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
         except BaseException:
             try:
                 os.killpg(p.pid,signal.SIGKILL)
@@ -86,7 +106,19 @@ def run_group(args,env,cwd,timeout):
                 pass
             p.wait()
             raise
+        finally:
+            reader.join(timeout=5)
         if rc:
+            worker=Path(args[1]).name
+            lines=bytes(tail).decode("utf-8",errors="replace").splitlines()
+            exceptions=[m.group(1) for line in lines
+                        if (m:=re.match(r"^([A-Za-z][A-Za-z0-9_.]{0,79}(?:Error|Exception|Exit))(?::|$)",line))]
+            error=exceptions[-1] if exceptions else "unclassified"
+            frames=[m.group(1)+":"+m.group(2) for line in lines
+                    if (m:=re.match(r'^\\s*File "[^"]*/([A-Za-z0-9_]+\\.py)", line ([0-9]{1,6}), in ',line))]
+            # File basenames are code modules only; never include the full path.
+            location=",".join(frames[-4:]) or "unavailable"
+            print(f"PulmoSIMU worker failure: worker={worker} exit={rc} exception={error} frames={location}",flush=True)
             raise subprocess.CalledProcessError(rc,args)
 
 def inventory(folder):
