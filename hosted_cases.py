@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request as HTTPRequest
 from hosted_storage import root_path
 
 MAX_BYTES = 256 * 1024 * 1024
-TOTAL_BYTES = 2 * 1024**3
+TOTAL_BYTES = 4 * 1024**3
 MAX_CASES = 100
 RESERVE = 128 * 1024**2
 UPLOAD_SECONDS = 120
