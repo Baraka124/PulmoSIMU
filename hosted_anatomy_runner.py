@@ -54,6 +54,12 @@ def enabled():
 def view(case):
     return workflow().status(case)
 
+def unsuitable_ct(info):
+    # Reject a small nonnegative label-like intensity range, not merely an
+    # anisotropic or otherwise flagged scan. This is not clinical CT validation.
+    lo,hi=info["intensity_range"]
+    return 0<=lo<=hi<=16
+
 def approval(case,expected):
     w=workflow()
     if not enabled():
@@ -68,6 +74,8 @@ def approval(case,expected):
     info=w.verify_output(case,case/"normalized",receipt)
     if info["sha256"]!=expected:
         cases.fail(409,"NORMALIZED_HASH_MISMATCH")
+    if unsuitable_ct(info):
+        cases.fail(422,"CT_INTENSITY_NOT_SUITABLE")
     if current["state"]=="ANATOMY_QUEUED":
         if current.get("normalized",{}).get("sha256")!=expected:
             cases.fail(409,"NORMALIZED_HASH_MISMATCH")
@@ -134,6 +142,23 @@ def inventory(folder):
         raise ValueError("Anatomy package budget")
     return result
 
+def verify_frames(frames,ct_hash,mask_hash):
+    if frames["schema"]!="pulmo.provider-mask-frames/1" or frames["ct_sha256"]!=ct_hash:
+        raise ValueError("Provider frame lineage mismatch")
+    airway=frames["masks"]["lung_airways.nii.gz"]
+    if airway["state"]!="VERIFIED" or airway["canonical_sha256"]!=mask_hash:
+        raise ValueError("Provider airway frame identity mismatch")
+    for record in frames["masks"].values():
+        if record["state"]=="VERIFIED":
+            if record["voxel_values_unchanged"] is not True or record["resampled"] is not False:
+                raise ValueError("Provider mask values changed")
+            if any(not re.fullmatch(r"[0-9a-f]{64}",record[k]) for k in ("raw_sha256","canonical_sha256")):
+                raise ValueError("Invalid provider mask digest")
+            if not record["metadata_canonicalized"] and record["raw_sha256"]!=record["canonical_sha256"]:
+                raise ValueError("Unexpected provider mask change")
+        elif record["state"] not in ("UNAVAILABLE","REJECTED_FRAME_OR_LABELS"):
+            raise ValueError("Unknown provider frame state")
+
 def verify_package(folder,expected):
     w=workflow()
     r=w.read(folder/"anatomy-receipt.json")
@@ -142,6 +167,8 @@ def verify_package(folder,expected):
     g=w.read(folder/"geometry.json")
     if g["ct_sha256"]!=expected["normalized_sha256"] or g["mask_sha256"]!=r["assets"]["airway.nii.gz"]["sha256"]:
         raise ValueError("Geometry identity mismatch")
+    if "provider_mask_frames" in g:
+        verify_frames(g["provider_mask_frames"],g["ct_sha256"],g["mask_sha256"])
     evidence=g.get("pulmonary_evidence",{"state":"LEGACY_NOT_AVAILABLE"})
     if evidence.get("state")=="REVIEW_PENDING":
         qpath="pulmonary-evidence/quality.json"
@@ -237,6 +264,9 @@ def run_case(case):
         if out.exists():
             w.transition(case,"ANATOMY_REVIEW_PENDING",**keep,anatomy=verify_package(out,request))
             return
+        if unsuitable_ct(info):
+            w.transition(case,"ANATOMY_FAILED",**keep,reason="CT_INTENSITY_NOT_SUITABLE")
+            return
         if work.exists():
             if work.is_symlink(): raise ValueError("Unsafe work directory")
             shutil.rmtree(work)
@@ -269,6 +299,8 @@ def run_case(case):
         if not mask.is_file() or mask.is_symlink() or not 0<mask.stat().st_size<=512*1024**2:
             raise ValueError("Airway prediction unavailable")
         mask_hash=w.sha(mask)
+        frames=w.read(work/"inference"/"provider-mask-frames.json")
+        verify_frames(frames,request["normalized_sha256"],mask_hash)
         w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="GEOMETRY")
         # The CPU geometry environment is independent of the optional inference environment.
         run_group([sys.executable,str(ENGINE),str(ct),str(mask),str(work/"package")],env,work,GEOMETRY_TIMEOUT)
@@ -337,6 +369,9 @@ def run_case(case):
         package=work/"package"
         if w.sha(package/"airway.nii.gz")!=mask_hash:
             raise ValueError("Published mask differs from provider output")
+        geometry=w.read(package/"geometry.json")
+        geometry["provider_mask_frames"]=frames
+        w.atomic(package/"geometry.json",geometry)
         w.atomic(package/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":request,"assets":inventory(package)})
         summary=verify_package(package,request)
         for x in package.rglob("*"):
