@@ -1,5 +1,7 @@
 """CPU inference entrypoint. Model cache is immutable; config is case-local."""
 import importlib.metadata as md
+import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -37,6 +39,105 @@ def verify_checkpoints():
     print("PULMO_MODEL: PROVIDER_CHECKPOINTS_RESOLVED",flush=True)
 
 
+
+def digest(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def canonicalize_mask(ct, path):
+    """Adapt trusted provider output metadata, never resample or edit labels."""
+    import nibabel as nib
+    import numpy as np
+    path=Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Provider mask unavailable")
+    mask=nib.load(str(path))
+    a,ac=ct.get_sform(coded=True)
+    b,bc=mask.get_sform(coded=True)
+    q,qc=mask.get_qform(coded=True)
+    units=mask.header.get_xyzt_units()[0]
+    def matches(frame):
+        return frame is not None and np.isfinite(frame).all() and np.allclose(a,frame,atol=1e-4,rtol=0)
+    if ac<=0 or ct.header.get_xyzt_units()[0]!="mm" or not matches(ct.affine):
+        raise ValueError("Source frame not verified")
+    if mask.shape!=ct.shape or len(mask.shape)!=3 or not matches(mask.affine):
+        raise ValueError("Provider mask grid mismatch")
+    if (not bc and not qc) or (bc and not matches(b)) or (qc and not matches(q)) or units not in ("mm","unknown"):
+        raise ValueError("Provider mask frame ambiguous or conflicting")
+    data=np.asarray(mask.dataobj)
+    if not np.all((data==0)|(data==1)):
+        raise ValueError("Provider mask must be binary")
+    raw=digest(path)
+    changed=not bc or units!="mm"
+    if changed:
+        tmp=path.with_name("."+path.name)
+        image=nib.Nifti1Image(data.astype(np.uint8,copy=False),a)
+        image.header.set_xyzt_units("mm")
+        image.set_sform(a,code=int(ac))
+        image.set_qform(None,code=0)
+        nib.save(image,str(tmp))
+        check=nib.load(str(tmp))
+        if not np.array_equal(data,np.asarray(check.dataobj)) or not matches(check.get_sform()) or check.header.get_xyzt_units()[0]!="mm":
+            raise ValueError("Canonical mask verification failed")
+        tmp.replace(path)
+    return {"state":"VERIFIED","raw_sha256":raw,"canonical_sha256":digest(path),
+            "raw_spatial_units":units,"raw_sform_code":int(bc),"raw_qform_code":int(qc),
+            "metadata_canonicalized":changed,"voxel_values_unchanged":True,
+            "resampled":False}
+
+
+def normalize_provider_masks(ct_path, out):
+    import nibabel as nib
+    ct=nib.load(str(ct_path)); root=Path(out)
+    names=("lung_airways.nii.gz","lung_arteries.nii.gz","lung_veins.nii.gz","lung_airways_wall.nii.gz")
+    records={}
+    for name in names:
+        path=root/name
+        if not path.exists() and name!=names[0]:
+            records[name]={"state":"UNAVAILABLE"}
+            continue
+        try:
+            records[name]=canonicalize_mask(ct,path)
+        except (ValueError,OSError):
+            if name==names[0]:
+                raise
+            # Do not allow an invalid optional mask to reach downstream consumers.
+            if path.is_file() or path.is_symlink():
+                path.rename(root/("rejected-"+name))
+            records[name]={"state":"REJECTED_FRAME_OR_LABELS"}
+    (root/"provider-mask-frames.json").write_text(json.dumps({
+        "schema":"pulmo.provider-mask-frames/1","ct_sha256":digest(ct_path),
+        "masks":records},allow_nan=False)+"\n")
+
+
+def smoke_frames(root):
+    import nibabel as nib
+    import numpy as np
+    a=np.diag([0.543,0.543,2.,1.])
+    data=np.zeros((8,8,8),dtype=np.uint8);data[2:6,2:6,2:6]=1
+    ct=nib.Nifti1Image(data,a);ct.set_sform(a,code=1);ct.header.set_xyzt_units("mm")
+    path=root/"frames.nii.gz"
+    for mode in ("missing-units","qform-only","valid","conflict","no-coded-frame","nonbinary"):
+        affine=a.copy()
+        if mode=="conflict":affine[0,3]=5
+        m=nib.Nifti1Image(data*2 if mode=="nonbinary" else data,affine)
+        if mode!="missing-units":m.header.set_xyzt_units("mm")
+        if mode=="qform-only":
+            m.set_qform(a,code=1);m.set_sform(None,code=0)
+        if mode=="no-coded-frame":
+            m.set_qform(None,code=0);m.set_sform(None,code=0)
+        nib.save(m,str(path))
+        if mode in ("conflict","no-coded-frame","nonbinary"):
+            try:canonicalize_mask(ct,path)
+            except ValueError:continue
+            raise RuntimeError("Invalid mask frame was accepted")
+        record=canonicalize_mask(ct,path)
+        result=nib.load(str(path))
+        if not np.array_equal(result.dataobj,data) or record["metadata_canonicalized"]!=(mode!="valid"):
+            raise RuntimeError("Mask frame test failed")
+    print("PULMO_MODEL: PROVIDER_FRAME_CONTRACT_PASS",flush=True)
+
 def smoke_test(torch):
     # Manufactured test image, no uploaded case or clinical data.
     import tempfile
@@ -45,6 +146,7 @@ def smoke_test(torch):
     import totalsegmentator.nnunet as nnunet
     with tempfile.TemporaryDirectory(prefix="pulmo-smoke-") as tmp:
         root=Path(tmp)
+        smoke_frames(root)
         for dataset,trainer,spacing in MODEL_TASKS:
             src=root/f"input-{dataset}"
             dest=root/f"output-{dataset}"
@@ -140,6 +242,7 @@ def main():
     ct,out=sys.argv[1:]
     api.totalsegmentator(ct,out,task="lung_vessels",device="cpu",nr_thr_resamp=1,nr_thr_saving=1,quiet=True)
     if not (Path(out)/"lung_airways.nii.gz").is_file(): raise ValueError("Airway output missing")
+    normalize_provider_masks(ct,out)
 
 if __name__=="__main__": main()
 
