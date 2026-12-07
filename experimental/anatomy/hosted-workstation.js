@@ -114,20 +114,43 @@ function renderRegistry(){
  });host.append(exportButton);
  host.append(el("small","Manifest checks verify publication bytes and listed identities; local exact replay reruns the numerical computation. Neither is clinical validation."));
 }
+// Mirror the conservative server gate; technical screening is not clinical validation.
+function labelLikeInput(wf){
+ const r=wf?.normalized?.intensity_range;
+ return Array.isArray(r)&&r.length===2&&r.every(Number.isFinite)&&r[0]>=0&&r[0]<=r[1]&&r[1]<=16;
+}
+const stageNames={PREFLIGHT:"Input integrity",INFERENCE:"Airway inference",MASK_FRAME_VALIDATION:"Mask coordinate validation",GEOMETRY:"Airway geometry",REGIONAL_GEOMETRY:"Regional geometry",LUNG_MODEL:"Whole-lung inference",COMPUTATIONAL_ATLAS:"Computational atlas",PUBLICATION_VALIDATION:"Publication integrity"};
+function reconstructionMessage(wf,configured){
+ if(!wf?.normalized)return "Awaiting normalized input";
+ if(labelLikeInput(wf)&&wf.state!=="ANATOMY_REVIEW_PENDING")return "Input blocked · label-like intensity range. Select the original chest CT in HU, not a segmentation mask.";
+ if(wf.state==="ANATOMY_RUNNING")return (stageNames[wf.progress_stage]||"Airway inference")+" · running";
+ if(wf.state==="ANATOMY_FAILED"){
+  const messages={CT_INTENSITY_NOT_SUITABLE:"Input blocked · use the original chest CT in HU.",EXECUTION_TIMEOUT:"Execution time limit reached.",PROVIDER_OR_GEOMETRY_FAILURE:"Reconstruction worker failed.",INTEGRITY_OR_STORAGE_FAILURE:"Integrity or storage validation failed."};
+  const reason=messages[wf.reason]||"Reconstruction failed.";
+  const retryable=["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf.reason);
+  const left=Math.max(0,2-(wf.manual_retries||0));
+  return reason+(stageNames[wf.failed_stage]?" Stage: "+stageNames[wf.failed_stage]+".":"")+(retryable?" Retries remaining: "+left+".":"")+(retryable&&!left?" Retry limit reached.": "");
+ }
+ if(wf.state==="ANATOMY_WAITING_STORAGE")return "Waiting for workspace capacity";
+ if(wf.state==="ANATOMY_QUEUED")return "Reconstruction queued";
+ if(wf.state==="ANATOMY_REVIEW_PENDING")return "Derived anatomy ready for research review";
+ return "Normalized volume ready · "+(configured?"Reconstruction available":"Reconstruction unavailable");
+}
 function controls(){
  const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();renderRegistry();
  $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
- $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
+ $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&!labelLikeInput(wf)&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
  $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
  $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
  $("show-surface").disabled=!signed||busy||refreshing||!campusAccess.snapshot()?.assets.some(a=>a.group==="anatomy"&&a.name==="airway-surface/airway.glb");
  $("open-immersive").disabled=$("show-surface").disabled||!!immersiveViewer;
- $("reconstruction-status").textContent=wf?.state==="ANATOMY_RUNNING"?(wf.progress_stage==="GEOMETRY"?"Reconstructing geometry":wf.progress_stage==="LUNG_MODEL"?"CPU whole-lung model running":wf.progress_stage==="COMPUTATIONAL_ATLAS"?"Building computational atlas":"CPU airway inference running"):wf?.state==="ANATOMY_FAILED"?"Reconstruction failed · "+(wf.reason||"Unknown reason"):wf?.state==="ANATOMY_WAITING_STORAGE"?"Waiting for workspace capacity":wf?.state==="ANATOMY_QUEUED"?"Reconstruction queued":wf?.state==="ANATOMY_REVIEW_PENDING"?"Derived anatomy ready for review":wf?.normalized?"Normalized volume ready · "+(caps?.anatomy_configured?"Reconstruction available":"Reconstruction unavailable"):"Awaiting normalized input";
+ $("reconstruction-status").textContent=reconstructionMessage(wf,caps?.anatomy_configured);
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
  $("login").disabled=!client.configured||!caps?.ready||!caps?.research_intake_configured||busy;
  $("login").title=$("login").disabled?"Waiting for research access and runtime readiness":"Sign in to your research account";
  $("upload").disabled=!signed||busy||!caps?.research_intake_configured||!$("source").files.length||!$("research").checked;
- $("anatomy").disabled=!signed||busy||!caps?.anatomy_configured||wf?.state!=="NORMALIZED_REVIEW_PENDING"||!$("anatomy-review").checked;
+ $("anatomy").disabled=!signed||busy||!caps?.anatomy_configured||wf?.state!=="NORMALIZED_REVIEW_PENDING"||labelLikeInput(wf)||!$("anatomy-review").checked;
+ $("anatomy-review").disabled=!signed||labelLikeInput(wf)||wf?.state!=="NORMALIZED_REVIEW_PENDING";
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
@@ -137,12 +160,12 @@ function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("s
 async function action(fn){
  if(busy)return;busy=true;const token=epoch;controls();
  try{await fn(token);}
- catch(e){if(token===epoch){if(!client.valid()&&!$("signin").hidden)status("Sign-in or service request failed.");else if(!client.valid()){reset();status("Session ended. Sign in again.");}else status(e.message||"Request failed.");}}
+ catch(e){if(token===epoch){if(!client.valid()&&!$("signin").hidden)status("Sign-in or service request failed.");else if(!client.valid()){reset();status("Session ended. Sign in again.");}else status(e.message?.includes("CT_INTENSITY_NOT_SUITABLE")?"Input blocked: use the original CT volume, not a segmentation mask.":e.message||"Request failed.");}}
  finally{if(token===epoch){busy=false;controls();}}
 }
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
+ for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
 }
 function stages(state){
  const n=state==="ANATOMY_REVIEW_PENDING"?3:state?.startsWith("ANATOMY_")?2:state==="NORMALIZED_REVIEW_PENDING"?1:state==="NORMALIZING"?1:0;
@@ -163,6 +186,7 @@ function render(){
  if(wf?.normalized){for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
   const q=wf.normalized.quality;
   const put=(k,v)=>volume.append(el("dt",k),el("dd",v));
+  put("Reconstruction input",labelLikeInput(wf)?"Blocked · label-like volume":"Intensities not blocked by label-range check · review required");
   if(q?.schema==="pulmo.ct-intake-quality/1"&&q.source_sha256===wf.normalized.sha256&&Array.isArray(q.native_extent_mm)&&Array.isArray(q.review_flags)){
    put("Technical intake QC",q.technical_status==="PASS_WITH_REVIEW_FLAGS"?"Passed · review flags":q.technical_status==="PASS"?"Passed · technical only":"Unverified");
    put("Voxel count",Number(q.voxel_count).toLocaleString("en-US"));

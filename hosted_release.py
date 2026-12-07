@@ -5,7 +5,7 @@ import hosted_experiments as e
 import hosted_anatomy_runner as a
 import hosted_model
 
-RELEASE="OPS-13"
+RELEASE="OPS-15"
 
 def evidence(case):
     receipt=w.read(case/"receipt.json")
@@ -29,6 +29,8 @@ def evidence(case):
     return {"schema":"pulmo.case-evidence/1","release":RELEASE,"case_id":case.name,
             "source":receipt["source"],"normalized":normalized,
             "workflow_state":state["state"],"anatomy_request":state.get("anatomy_request"),
+            "reconstruction_status":{"reason":state.get("reason"),"progress_stage":state.get("progress_stage"),
+                "failed_stage":state.get("failed_stage"),"manual_retries":state.get("manual_retries",0)},
             "anatomy":anatomy,"experiments":experiments,"assets":assets,
             "model":hosted_model.readiness(),"review":"PENDING","clinical_navigation_allowed":False,
             "note":"Inventory and lineage only. Actual source and result files are separate authenticated transfers."}
@@ -45,6 +47,7 @@ def retry_anatomy(case,expected):
     info=w.verify_output(case,case/"normalized",receipt)
     if expected!=info["sha256"] or req["normalized_sha256"]!=expected:
         cases.fail(409,"NORMALIZED_HASH_MISMATCH")
+    if a.unsuitable_ct(info): cases.fail(422,"CT_INTENSITY_NOT_SUITABLE")
     if req["model_manifest_sha256"]!=hosted_model.readiness()["manifest_sha256"]:
         cases.fail(409,"MODEL_IDENTITY_CHANGED")
     attempts=state.get("manual_retries",0)

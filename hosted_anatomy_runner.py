@@ -255,6 +255,11 @@ def run_case(case):
     keep={"source_sha256":state["source_sha256"],"normalized":state["normalized"],"anatomy_request":state["anatomy_request"],"manual_retries":state.get("manual_retries",0)}
     request=keep["anatomy_request"]
     ipc_dir=None
+    stage="PREFLIGHT"
+    def advance(value):
+        nonlocal stage
+        stage=value
+        w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage=stage)
     try:
         receipt=w.read(case/"receipt.json")
         w.verify_source(case,receipt)
@@ -265,7 +270,7 @@ def run_case(case):
             w.transition(case,"ANATOMY_REVIEW_PENDING",**keep,anatomy=verify_package(out,request))
             return
         if unsuitable_ct(info):
-            w.transition(case,"ANATOMY_FAILED",**keep,reason="CT_INTENSITY_NOT_SUITABLE")
+            w.transition(case,"ANATOMY_FAILED",**keep,reason="CT_INTENSITY_NOT_SUITABLE",failed_stage=stage)
             return
         if work.exists():
             if work.is_symlink(): raise ValueError("Unsafe work directory")
@@ -276,7 +281,7 @@ def run_case(case):
             w.transition(case,"ANATOMY_WAITING_STORAGE",**keep)
             return
         work.mkdir(mode=0o700)
-        w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="INFERENCE")
+        advance("INFERENCE")
         python,cli,home=p
         if request.get("model_manifest_sha256")!=hosted_model.readiness()["manifest_sha256"]:
             raise ValueError("Model identity changed")
@@ -298,12 +303,14 @@ def run_case(case):
         mask=work/"inference"/"lung_airways.nii.gz"
         if not mask.is_file() or mask.is_symlink() or not 0<mask.stat().st_size<=512*1024**2:
             raise ValueError("Airway prediction unavailable")
+        advance("MASK_FRAME_VALIDATION")
         mask_hash=w.sha(mask)
         frames=w.read(work/"inference"/"provider-mask-frames.json")
         verify_frames(frames,request["normalized_sha256"],mask_hash)
-        w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="GEOMETRY")
+        advance("GEOMETRY")
         # The CPU geometry environment is independent of the optional inference environment.
         run_group([sys.executable,str(ENGINE),str(ct),str(mask),str(work/"package")],env,work,GEOMETRY_TIMEOUT)
+        advance("REGIONAL_GEOMETRY")
         # Regional outputs are supplementary; preserve the airway package if a
         # bounded optional region job fails. No extra provider invocation.
         region_out=work/"package"/"regions"
@@ -325,7 +332,7 @@ def run_case(case):
                 "clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
         if "lung_model" in request:
             if request["lung_model"]!=LUNG_MODEL:raise ValueError("Model request changed")
-            w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="LUNG_MODEL")
+            advance("LUNG_MODEL")
             labels=work/"lung-only.nii.gz"
             candidate=work/"package"/"pulmonary-evidence"/"lung-field-candidate.nii.gz"
             try:
@@ -356,13 +363,14 @@ def run_case(case):
                     "state":"BLOCKED","reason":reason,"ct_sha256":request["normalized_sha256"],
                     "model_manifest_sha256":request["model_manifest_sha256"],"review":"PENDING",
                     "clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
-            w.transition(case,"ANATOMY_RUNNING",**keep,progress_stage="COMPUTATIONAL_ATLAS")
+            advance("COMPUTATIONAL_ATLAS")
             try:
                 run_group([sys.executable,"/app/experimental/anatomy/atlas_pipeline.py",str(ct),str(work/"package"),str(work/"inference"),request["model_manifest_sha256"]],env,work,ATLAS_TIMEOUT)
                 if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128:
                     block_atlas("PACKAGE_BUDGET")
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ValueError,OSError):
                 block_atlas("ATLAS_WORKER_OR_RESOURCE_FAILURE")
+        advance("PUBLICATION_VALIDATION")
         w.verify_source(case,receipt)
         if w.verify_output(case,case/"normalized",receipt)["sha256"]!=request["normalized_sha256"] or w.sha(mask)!=mask_hash:
             raise ValueError("Input changed during anatomy")
@@ -384,11 +392,11 @@ def run_case(case):
         cases.syncdir(case)
         w.transition(case,"ANATOMY_REVIEW_PENDING",**keep,anatomy=summary)
     except subprocess.TimeoutExpired:
-        w.transition(case,"ANATOMY_FAILED",**keep,reason="EXECUTION_TIMEOUT")
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="EXECUTION_TIMEOUT",failed_stage=stage)
     except subprocess.CalledProcessError:
-        w.transition(case,"ANATOMY_FAILED",**keep,reason="PROVIDER_OR_GEOMETRY_FAILURE")
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="PROVIDER_OR_GEOMETRY_FAILURE",failed_stage=stage)
     except (ValueError,KeyError,TypeError,OSError):
-        w.transition(case,"ANATOMY_FAILED",**keep,reason="INTEGRITY_OR_STORAGE_FAILURE")
+        w.transition(case,"ANATOMY_FAILED",**keep,reason="INTEGRITY_OR_STORAGE_FAILURE",failed_stage=stage)
     finally:
         if ipc_dir is not None:
             shutil.rmtree(ipc_dir,ignore_errors=True)

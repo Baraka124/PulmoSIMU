@@ -73,7 +73,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith(
 @app.get("/")
 async def root(request: Request):
     return {"service":"PulmoSIMU Computational Service","version":"2.5",
-        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":"OPS-13",
+        "status":"healthy","runtime_ready":request.app.state.runtime["ready"],"profile":hosted_release.RELEASE,
         "storage":request.app.state.storage,"model":request.app.state.model,
         "research_intake_configured":cases.config() is not None,
         "normalization_configured":workflow.enabled(),
@@ -83,12 +83,12 @@ async def root(request: Request):
 
 @app.get("/v1/capabilities")
 async def capabilities(request: Request):
-    return {**request.app.state.runtime,"profile":"OPS-13","storage":request.app.state.storage,"model":request.app.state.model,
+    return {**request.app.state.runtime,"profile":hosted_release.RELEASE,"storage":request.app.state.storage,"model":request.app.state.model,
             "physiology_configured":experiments.enabled(),
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
-            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector"]}
+            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight"]}
 
 @app.post("/v1/cases",status_code=201)
 async def create_case(request: Request):
