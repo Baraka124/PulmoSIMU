@@ -135,6 +135,11 @@ class Geometry(unittest.TestCase):
         req={"normalized_sha256":w.sha(self.ct),"model_manifest_sha256":"a"*64,"lung_model":MODEL}
         q=publish(self.ct,source,None,out/"lung-model","a"*64)
         self.assertEqual(q["sides"]["whole"]["foreground_voxels"],150)
+        profile=q["native_profile"]
+        self.assertEqual(profile["schema"],"pulmo.native-lobar-profile/1")
+        self.assertEqual(np.asarray(profile["slice_voxels"]).sum(axis=0).tolist(),[30]*5)
+        for name in profile["label_order"]:
+            self.assertEqual(sum(profile["lobes"][name]["hu_bin_voxels"]),30)
         self.assertEqual(q["state"],"MODEL_LABELS_REVIEW_PENDING")
         self.assertEqual(q["model_label_sha256"],w.sha(source))
         w.atomic(out/"anatomy-receipt.json",{"schema":"pulmo.hosted-anatomy/1","request":req,"assets":r.inventory(out)})
@@ -229,6 +234,7 @@ class Geometry(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
 
 
 

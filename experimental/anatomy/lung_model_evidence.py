@@ -61,6 +61,37 @@ def centroid_x(mask,a):
         center.append(float(np.dot(sums,np.arange(len(sums),dtype=np.float64))/count))
     return float((a@np.array([*center,1.]))[0])
 
+def native_profile(data, labels, affine, axis, ml):
+    """Exact label occupancy and source HU inventory by native plane.
+
+    Bins are descriptive, not disease classification. No interpolation.
+    """
+    if axis not in (0,1,2) or labels.shape!=data.shape:
+        raise ValueError("Invalid profile grid")
+    counts=np.zeros((labels.shape[axis],6),dtype=np.int64)
+    hu_count=np.zeros((6,4),dtype=np.int64)
+    hu_sum=np.zeros(6,dtype=np.float64)
+    area=ml*1000/np.linalg.norm(np.asarray(affine)[:3,axis])
+    for k in range(labels.shape[axis]):
+        sl=[slice(None)]*3;sl[axis]=k;sl=tuple(sl)
+        lab=np.asarray(labels[sl]);mask=lab>0
+        if not mask.any():continue
+        values=np.asarray(data[sl],dtype=np.float32)[mask]
+        ids=lab[mask]
+        if not np.isfinite(values).all():raise ValueError("Nonfinite profile intensities")
+        counts[k]=np.bincount(ids,minlength=6)
+        hu_sum+=np.bincount(ids,weights=values,minlength=6)
+        bins=np.searchsorted([-950,-700,-400],values,side="right")
+        hu_count+=np.bincount(ids.astype(np.int64)*4+bins,minlength=24).reshape(6,4)
+    totals=counts.sum(axis=0)
+    return {"schema":"pulmo.native-lobar-profile/1","axis":axis,
+            "slice_spacing_mm":float(np.linalg.norm(np.asarray(affine)[:3,axis])),
+            "voxel_face_area_mm2":float(area),"hu_bin_edges":[-950,-700,-400],
+            "label_order":list(LOBES.values()),"slice_voxels":counts[:,1:].tolist(),
+            "lobes":{name:{"hu_bin_voxels":hu_count[i].tolist(),
+                           "mean_hu":float(hu_sum[i]/totals[i]) if totals[i] else None}
+                     for i,name in LOBES.items()}}
+
 def assess(data,affine,labels,candidate=None):
     axial,ml=grid(data,affine)
     if labels.shape!=data.shape or not np.all(np.isin(labels,[0,1,2,3,4,5])):
@@ -96,7 +127,8 @@ def assess(data,affine,labels,candidate=None):
             "source_shape":list(labels.shape),"voxel_to_ras_mm":np.asarray(affine).tolist(),"voxel_volume_ml":ml,
             "provider_restored_to_source_grid":True,"publication_resampling":False,
             "sides":sides,"lobes":{name:{"voxels":n,"volume_ml":n*ml} for name,n in lobe_counts.items()},
-            "comparison":compare,"review_flags":flags}
+            "comparison":compare,"review_flags":flags,
+            "native_profile":native_profile(data,labels,affine,axial,ml)}
     return (left,right,whole),report,axial
 
 def overlay(data,labels,axis,ct_sha,label_sha):
@@ -158,3 +190,4 @@ def main():
     publish(ct,labels,None if candidate=="-" else candidate,out,manifest)
 
 if __name__=="__main__":main()
+

@@ -313,6 +313,41 @@ async function inspect(asset,data,run=epoch){
   const sides=data.sides??{},comparison=data.comparison??{};
   scientificSummary(host,"Model-based bilateral lung evidence",[["State",data.state],["Limitation",data.reason],["Provider",data.model?.provider],["Dataset",data.model?.dataset_id],["Inference resolution",data.model?.inference_resolution_mm,"mm"],["Left lung",sides.left?.volume_ml,"mL"],["Right lung",sides.right?.volume_ml,"mL"],["Whole lung",sides.whole?.volume_ml,"mL"],["Deterministic agreement",comparison.dice_agreement],["Model-only voxels",comparison.model_only_voxels],["Candidate-only voxels",comparison.candidate_only_voxels],["Review",data.review]]);
   if(data.lobes)scientificSummary(host,"Provider label inventory",Object.entries(data.lobes).map(([k,v])=>[k,v.volume_ml,"mL"]));
+  const profile=data.native_profile;
+  if(profile?.schema==="pulmo.native-lobar-profile/1"){
+   const names=["LUL","LLL","RUL","RML","RLL"], rows=profile.slice_voxels, area=profile.voxel_face_area_mm2;
+   if(!Array.isArray(rows)||rows.length<1||rows.length>4096||!Number.isFinite(area)||area<=0||
+      !Number.isInteger(profile.axis)||profile.axis<0||profile.axis>2||
+      rows.some(r=>!Array.isArray(r)||r.length!==5||r.some(v=>!Number.isSafeInteger(v)||v<0))||
+      names.some((name,i)=>!Number.isSafeInteger(data.lobes?.[name]?.voxels)||rows.reduce((a,r)=>a+r[i],0)!==data.lobes[name].voxels))
+      throw Error("Inconsistent native lobar profile");
+   const table=el("table"),head=el("tr");
+   for(const h of ["Lobe","Mean HU","< -950","-950 to < -700","-700 to < -400","≥ -400"])head.append(el("th",h));
+   table.append(head);
+   for(const name of names){
+    const d=profile.lobes?.[name], count=data.lobes[name].voxels;
+    if(!Array.isArray(d?.hu_bin_voxels)||d.hu_bin_voxels.length!==4||d.hu_bin_voxels.some(v=>!Number.isSafeInteger(v)||v<0)||d.hu_bin_voxels.reduce((a,b)=>a+b,0)!==count||
+       (count>0?!Number.isFinite(d.mean_hu):d.mean_hu!==null))throw Error("Inconsistent lobar HU inventory");
+    const tr=el("tr");for(const v of [name,d.mean_hu==null?"—":d.mean_hu.toFixed(1),...d.hu_bin_voxels.map(n=>count?(100*n/count).toFixed(1)+"%":"—")])tr.append(el("td",v));table.append(tr);
+   }
+   const cv=el("canvas"),selector=el("select"),detail=el("p");
+   cv.width=640;cv.height=220;cv.className="field-chart";cv.setAttribute("aria-label","Native slice segmentation area profile");
+   selector.setAttribute("aria-label","Native slice for exact area measurement");
+   rows.forEach((_,i)=>{const o=el("option","Slice "+i);o.value=String(i);selector.append(o);});
+   const ctx=cv.getContext("2d"), colors=["#4ba1ea","#3ccacc","#f5b54e","#e77d5b","#b18be5"];
+   const peak=Math.max(1,...rows.map(r=>r.reduce((a,b)=>a+b,0)*area));
+   function drawProfile(){
+    const index=Number(selector.value),x=i=>36+i*594/Math.max(1,rows.length-1),y=v=>190-160*v/peak;
+    ctx.fillStyle="#111619";ctx.fillRect(0,0,640,220);ctx.strokeStyle="#727d86";ctx.beginPath();ctx.moveTo(36,30);ctx.lineTo(36,190);ctx.lineTo(630,190);ctx.stroke();
+    ctx.fillStyle="#c1cbd0";ctx.font="12px sans-serif";ctx.fillText(peak.toFixed(0)+" mm²",38,19);ctx.fillText("Native axis "+"IJK"[profile.axis]+" · slice index",38,211);
+    names.forEach((_,j)=>{ctx.strokeStyle=colors[j];ctx.beginPath();rows.forEach((r,i)=>i?ctx.lineTo(x(i),y(r[j]*area)):ctx.moveTo(x(i),y(r[j]*area)));ctx.stroke();});
+    ctx.strokeStyle="#fff";ctx.beginPath();ctx.moveTo(x(index),30);ctx.lineTo(x(index),190);ctx.stroke();
+    detail.textContent=names.map((n,j)=>n+" "+(rows[index][j]*area).toFixed(1)+" mm²").join(" · ");
+   }
+   selector.onchange=drawProfile;
+   host.append(el("h3","Native lobar attenuation inventory"),el("p","Percentages of model-labelled voxels, not diagnostic classifications."),table,el("h3","Native-plane occupancy profile"),el("p","Exact voxel-face area; no interpolation. Each trace is a lobe (LUL blue · LLL cyan · RUL amber · RML coral · RLL violet)."),cv,selector,detail);drawProfile();
+  }else if(data.lobes)host.append(el("p","Native profile unavailable for this earlier package; no measurements inferred."));
+
   host.append(el("p","3 mm model predictions restored to the CT grid by the provider. Agreement is not accuracy; dense disease preservation and anatomy require independent review."));
   for(const flag of data.review_flags||[])host.append(el("p",flag.replaceAll("_"," ")));return;
  }
@@ -322,15 +357,17 @@ async function inspect(asset,data,run=epoch){
   const [rows,cols]=data.shape,n=rows*cols;
   function decode(s){if(typeof s!=="string"||s.length>4*Math.ceil(n/3))throw Error("Invalid preview payload");const a=Uint8Array.from(atob(s),c=>c.charCodeAt(0));if(a.length!==n)throw Error("Preview size mismatch");return a;}
   const frames=data.frames.map(frame=>{if(!Number.isInteger(frame.index)||frame.index<0)throw Error("Invalid slice");const gray=decode(frame.gray),labels=decode(frame.labels);if(labels.some(v=>v>5))throw Error("Invalid lobe index");return {index:frame.index,gray,labels};});
-  const cv=el("canvas"),sel=el("select"),opacity=el("input"),caption=el("p");cv.width=cols;cv.height=rows;cv.className="field-chart";cv.setAttribute("aria-label","Lung model mask over the CT native-plane preview");
+  const cv=el("canvas"),sel=el("select"),opacity=el("input"),caption=el("p"),mode=el("select"),lobe=el("select");cv.width=cols;cv.height=rows;cv.className="field-chart";cv.setAttribute("aria-label","Lung model mask over the CT native-plane preview");
   sel.setAttribute("aria-label","Representative CT slice");
   frames.forEach((f,i)=>{const o=el("option","Native slice "+f.index);o.value=String(i);sel.append(o);});
   opacity.type="range";opacity.min="0";opacity.max="100";opacity.value="45";opacity.setAttribute("aria-label","Lung overlay opacity");
+  for(const [value,title] of [["fill","Filled labels"],["edge","Boundary only"],["ct","CT only"],["mask","Labels only"]]){const o=el("option",title);o.value=value;mode.append(o);}mode.setAttribute("aria-label","Overlay mode");
+  ["All lobes","LUL","LLL","RUL","RML","RLL"].forEach((title,i)=>{const o=el("option",title);o.value=String(i);lobe.append(o);});lobe.setAttribute("aria-label","Visible lobe");
   const palette=[[0,0,0],[75,161,234],[60,202,204],[245,181,78],[231,125,91],[177,139,229]];
   const ctx=cv.getContext("2d");function render(){const f=frames[Number(sel.value)],alpha=Number(opacity.value)/100,im=ctx.createImageData(cols,rows);
-    for(let i=0;i<n;i++){const g=f.gray[i],l=f.labels[i],w=l?alpha:0;for(let c=0;c<3;c++)im.data[4*i+c]=Math.round(g*(1-w)+palette[l][c]*w);im.data[4*i+3]=255;}ctx.putImageData(im,0,0);caption.textContent="Native axis "+["I","J","K"][data.axis]+" · index "+f.index+" · opacity "+opacity.value+"%";}
-  sel.onchange=render;opacity.oninput=render;
-  host.append(el("h3","CT + model label overlay"),el("p","Five representative native-plane previews. Display sampling only; no diagnostic orientation or measurement."),sel,el("label","Overlay opacity"),opacity,cv,caption,el("p","LUL blue · LLL cyan · RUL amber · RML coral · RLL violet"));render();return;
+    for(let i=0;i<n;i++){const l=f.labels[i],visible=l&&(Number(lobe.value)===0||Number(lobe.value)===l),edge=i%cols===0||i%cols===cols-1||i<cols||i>=n-cols||f.labels[i-1]!==l||f.labels[i+1]!==l||f.labels[i-cols]!==l||f.labels[i+cols]!==l,g=mode.value==="mask"?0:f.gray[i],w=visible&&mode.value!=="ct"&&(mode.value!=="edge"||edge)?(mode.value==="mask"?1:alpha):0;for(let c=0;c<3;c++)im.data[4*i+c]=Math.round(g*(1-w)+palette[l][c]*w);im.data[4*i+3]=255;}ctx.putImageData(im,0,0);caption.textContent="Native axis "+["I","J","K"][data.axis]+" · index "+f.index+" · opacity "+opacity.value+"%";}
+  sel.onchange=render;opacity.oninput=render;mode.onchange=render;lobe.onchange=render;
+  host.append(el("h3","CT + model label overlay"),el("p","Five representative native-plane previews. Display sampling only; no diagnostic orientation or measurement."),sel,mode,lobe,el("label","Overlay opacity"),opacity,cv,caption,el("p","LUL blue · LLL cyan · RUL amber · RML coral · RLL violet"));render();return;
  }
  if(data.schema==="pulmo.pulmonary-mask-evidence/1"){
   const lung=data.lung_field_candidate,air=data.airway;
@@ -648,6 +685,7 @@ $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
+
 
 
 
