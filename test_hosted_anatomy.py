@@ -24,6 +24,17 @@ class Geometry(unittest.TestCase):
         for path,arr in [(self.ct,np.full(data.shape,-700,dtype=np.int16)),(self.mask,data)]:
             im=nib.Nifti1Image(arr,a);im.header.set_xyzt_units("mm");im.set_sform(a,code=1);im.set_qform(None,code=0)
             nib.save(im,str(path))
+    def test_undirected_junction_inventory(self):
+        from anatomical_branch_graph import decompose,topology_inventory
+        xyz=np.array([[0.,0.,0.],[3.,0.,0.],[0.,3.,0.],[-3.,0.,0.],[9.,9.,9.]])
+        branches,components,degrees=decompose(xyz,[(0,1),(0,2),(0,3)],xyz,np.ones(5))
+        t=topology_inventory(branches,xyz,degrees)
+        self.assertEqual(t["terminal_nodes"],[1,2,3])
+        self.assertEqual(t["isolated_nodes"],[4])
+        self.assertFalse(t["root_inferred"])
+        self.assertEqual(sorted(round(a["angle_deg"]) for a in t["junctions"][0]["angles"]),[90,90,180])
+        self.assertEqual(len(components),2)
+
     def test_exact_crop(self):
         out=self.root/"package"
         report=g.geometry(self.ct,self.mask,out)
@@ -234,6 +245,7 @@ class Geometry(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
 
 
 

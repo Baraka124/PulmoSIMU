@@ -50,6 +50,36 @@ def decompose(points,edges,xyz,radii):
                            "cycle_rank":ec-len(members)+1,"anchor":min(members)})
     return branches,components,[len(a) for a in adj]
 
+def topology_inventory(branches, xyz, degrees):
+    """Undirected incident-chain inventory, not anatomical bifurcation labels."""
+    incident={}
+    for b in branches:
+        path=b["voxel_node_ids"]
+        for node,seq in [(path[0],path),(path[-1],path[::-1])]:
+            if degrees[node]<3:continue
+            points=xyz[seq]
+            arc=np.cumsum(np.linalg.norm(np.diff(points,axis=0),axis=1))
+            # Use a 3 mm chord, interpolated along the measured polyline.
+            target=min(3.,float(arc[-1]))
+            k=int(np.searchsorted(arc,target))
+            prev=0. if k==0 else arc[k-1]
+            direction=points[k]+(points[k+1]-points[k])*((target-prev)/(arc[k]-prev))-points[0]
+            norm=float(np.linalg.norm(direction))
+            incident.setdefault(node,[]).append((b["id"],direction/norm if norm>1e-9 else None,target))
+    junctions=[]
+    for node,arms in sorted(incident.items())[:2048]:
+        pairs=[]
+        for a,b in itertools.combinations(arms,2):
+            if a[0]==b[0] or a[1] is None or b[1] is None:continue
+            pairs.append({"branches":[a[0],b[0]],"angle_deg":float(np.degrees(np.arccos(np.clip(np.dot(a[1],b[1]),-1,1)))),
+                          "chord_arc_mm":[a[2],b[2]]})
+        junctions.append({"node":node,"degree":degrees[node],"incident_branches":sorted(set(a[0] for a in arms)),"angles":pairs})
+    return {"schema":"pulmo.undirected-topology/1","junctions":junctions,"junction_count":len(incident),"junction_inventory_truncated":len(incident)>2048,
+            "terminal_nodes":[i for i,d in enumerate(degrees) if d==1],
+            "isolated_nodes":[i for i,d in enumerate(degrees) if d==0],
+            "angle_method":"outward polyline chords up to 3 mm arc; not anatomical bifurcation identification",
+            "root_inferred":False}
+
 def build(mask,affine):
     m=np.asarray(mask);a=np.asarray(affine,dtype=float)
     if m.ndim!=3 or min(m.shape)<3 or m.size>MAX_VOXELS or not np.all((m==0)|(m==1)) or not m.any():
@@ -85,7 +115,9 @@ def build(mask,affine):
        "mask_components_6":int(n),"mask_components_without_skeleton":missing,
        "total_voxel_edge_length_mm":float(sum(b["length_mm"] for b in branches)),
        "cycle_rank":sum(c["cycle_rank"] for c in components),
+       "topology_inventory":topology_inventory(branches,xyz,degrees),
        "isolated_nodes":int(sum(d==0 for d in degrees)),
        "convention":"Lee thinning per face-connected mask component; 26-neighbor skeleton edges; degree-two chain decomposition",
        "limitations":["Voxel skeleton can contain diagonal shortcut cycles and junction clusters","EDT radii are voxel-center proxies","No anatomical labels or rooted generations inferred"],
        "review":"PENDING","clinical_navigation_allowed":False}
+

@@ -555,7 +555,39 @@ async function inspect(asset,data,run=epoch){
  }
  if(asset.name.endsWith("branch-graph.json")){
   if(data.schema!=="pulmo.anatomical-branch-graph/1"||!Array.isArray(data.nodes_ras_mm)||data.nodes_ras_mm.length>100000||!data.nodes_ras_mm.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||!Array.isArray(data.branches)||!Array.isArray(data.edges)||data.edges.length>300000||!data.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(i=>Number.isInteger(i)&&i>=0&&i<data.nodes_ras_mm.length)))throw Error("Invalid branch graph");
-  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;unsupportedEdges=null;rodPreview=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));return;
+  $("surface-pane").hidden=true;$("graph-pane").hidden=false;graph=data;branchHighlight=null;unsupportedEdges=null;rodPreview=null;draw();host.append(el("p","Artifact graph · "+data.nodes_ras_mm.length+" nodes · "+data.branches.length+" branches. Drag to rotate."));
+  const branches=data.branches, points=data.nodes_ras_mm;
+  if(branches.length>300000||branches.some((b,i)=>b.id!==i||!Array.isArray(b.voxel_node_ids)||b.voxel_node_ids.length<2||b.voxel_node_ids.some(n=>!Number.isInteger(n)||n<0||n>=points.length)||!Number.isFinite(b.length_mm)||b.length_mm<=0))throw Error("Invalid branch inventory");
+  const degrees=new Uint32Array(points.length);for(const [a,b] of data.edges){degrees[a]++;degrees[b]++;}
+  const terminals=Array.from(degrees.keys()).filter(i=>degrees[i]===1), isolated=Array.from(degrees.keys()).filter(i=>degrees[i]===0);
+  scientificSummary(host,"Undirected topology", [["Terminal nodes",terminals.length],["Isolated nodes",isolated.length],["Graph components",data.graph_components?.length],["Cycle rank",data.cycle_rank],["Junction nodes",Array.from(degrees).filter(d=>d>=3).length]]);
+  const selector=el("input"),root=el("input"),details=el("div"),rootButton=el("button","Evaluate selected inlet candidate"),rootStatus=el("p");
+  selector.type="number";selector.min="0";selector.max=String(Math.max(0,branches.length-1));selector.step="1";selector.value="0";selector.setAttribute("aria-label","Branch ID");
+  root.type="number";root.min="0";root.max=String(points.length-1);root.step="1";root.placeholder="Terminal node ID";root.setAttribute("aria-label","Candidate inlet terminal node ID");
+  let levels=null;
+  function renderBranch(){
+    details.replaceChildren();const n=Number(selector.value),b=branches[n];if(!selector.value||!Number.isInteger(n)||!b){branchHighlight=null;draw();details.append(el("p","Select a valid branch ID."));return;}
+    branchHighlight=b.voxel_node_ids;draw();
+    scientificSummary(details,"Selected chain "+b.id,[["Start node",b.start],["End node",b.end],["Length",b.length_mm,"mm"],["Chord",b.chord_mm,"mm"],["Tortuosity",b.tortuosity],["Mean EDT diameter proxy",Number.isFinite(b.mean_EDT_radius_mm)?2*b.mean_EDT_radius_mm:null,"mm"],["Minimum EDT diameter proxy",Number.isFinite(b.minimum_EDT_radius_mm)?2*b.minimum_EDT_radius_mm:null,"mm"],["Root-relative chain depth",levels?.get(b.id)??"Not established"]]);
+    const junctions=data.topology_inventory?.junctions;
+    if(Array.isArray(junctions)&&junctions.length<=2048){
+      const t=el("table"),h=el("tr");for(const v of ["Junction node","Adjacent chain","Angle (deg)"])h.append(el("th",v));t.append(h);let count=0;
+      for(const j of junctions){if(!Array.isArray(j.angles))continue;for(const a of j.angles){if(!Array.isArray(a.branches)||!a.branches.includes(n)||!Number.isFinite(a.angle_deg))continue;const tr=el("tr");for(const v of [j.node,a.branches.find(x=>x!==n),a.angle_deg.toFixed(1)])tr.append(el("td",v));t.append(tr);count++;}}
+      if(count)details.append(el("h3","Incident-chain chord angles"),t);
+    }
+  }
+  rootButton.onclick=()=>{
+    levels=null;const id=Number(root.value);if(!root.value||!Number.isInteger(id)||degrees[id]!==1){rootStatus.textContent="Choose a degree-one terminal node.";renderBranch();return;}
+    if(data.cycle_rank!==0){rootStatus.textContent="Hierarchy withheld: graph contains cycles. No tree is fabricated.";renderBranch();return;}
+    const adj=new Map();for(const b of branches){for(const [u,v] of [[b.start,b.end],[b.end,b.start]]){if(!adj.has(u))adj.set(u,[]);adj.get(u).push([v,b.id]);}}
+    const visited=new Set([id]),queue=[[id,0]],depths=new Map();for(let k=0;k<queue.length;k++){const [u,d]=queue[k];for(const [v,i] of adj.get(u)||[]){if(visited.has(v))continue;visited.add(v);depths.set(i,d);queue.push([v,d+1]);}}
+    levels=depths;rootStatus.textContent="Operator-selected root · "+depths.size+" reachable chains · topological depth, not anatomical generations.";renderBranch();
+  };
+  selector.oninput=renderBranch;
+  host.append(el("h3","Branch-chain inspection"),el("p","Choose a branch ID to highlight its measured centerline. EDT diameter is a voxel proxy, not a lumen cross-section."),selector,details,el("h3","Explicit root candidate"),el("p","Candidate terminals: "+terminals.slice(0,80).join(", ")+(terminals.length>80?" …":"")),root,rootButton,rootStatus);
+  if(data.topology_inventory?.junction_inventory_truncated)host.append(el("p","Angle inventory limited to first 2048 junctions; remaining junctions are not evaluated in this report."));
+  if(!data.topology_inventory)host.append(el("p","Legacy graph: junction angles unavailable until reconstructed."));
+  if(branches.length)renderBranch();return;
  }
  if(asset.name==="steady-flow.json"){
   if(data.schema!=="pulmo.steady-network/1"||!Array.isArray(data.edges)||data.edges.length>100000)throw Error("Invalid flow result");
@@ -685,6 +717,7 @@ $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
+
 
 
 
