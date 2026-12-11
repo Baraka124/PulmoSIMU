@@ -302,6 +302,16 @@ async function inspect(asset,data,run=epoch){
  }
  if(data.schema==="pulmo.atlas-vascular/1"){
   for(const [name,n] of Object.entries(data.networks??{}))scientificSummary(host,name+" provider mask",[["State",n.state],["Volume",n.volume_ml,"mL"],["Face-connected components",n.face_connected_components],["Other vascular overlap",n.other_vascular_mask_overlap_voxels],["Airway overlap",n.airway_overlap_voxels]]);
+  const regional=data.regional_correspondence;
+  if(regional){
+   scientificSummary(host,"R4.9 · Regional spatial correspondence",[["State",regional.state],["Method",regional.method],["Terminal territories",regional.terminal_occupancy?.length]]);
+   for(const [name,r] of Object.entries(regional.lobes??{})){
+    scientificSummary(host,name,[["Lobe voxels",r.lobe_voxels],["Assigned territory voxels",r.assigned_voxels],["Unresolved territory voxels",r.unassigned_voxels]]);
+    for(const [structure,v] of Object.entries(r.structures??{}))scientificSummary(host,name+" · "+structure,[["State",v.state],["Mask volume",v.mask_volume_ml,"mL"],["Assigned mask voxels",v.assigned_mask_voxels],["Unresolved mask voxels",v.unassigned_mask_voxels],["Graph state",v.graph_state],["Graph nodes",v.graph_nodes]]);
+   }
+   scientificSummary(host,"Outside lobar labels (mask voxels)",Object.entries(regional.outside_lobe_mask_voxels??{}));
+   host.append(el("p","Spatial overlap only: terminal occupancy does not identify supplying vessels, blood flow, ventilation or V/Q."));
+  }
   host.append(el("p","Separate arterial and venous labels. No flow direction, perfusion, shunts or cross-network connectivity inferred."));return;
  }
  if(data.schema==="pulmo.atlas-surfaces/1"){
@@ -717,6 +727,7 @@ $("retry-connection").addEventListener("click",checkConnection);
 if(client.configured){checkConnection();setInterval(()=>{if(!document.hidden)checkConnection();},10000);}
 else{status("Hosted processing is not connected. The existing Railway endpoint and private storage must be verified before sign-in or upload. Local anatomy remains available.");controls();}
 })();
+
 
 
 

@@ -49,6 +49,52 @@ def vascular(mask,other,airway,labels,a):
             "face_connected_components":int(n),"other_vascular_mask_overlap_voxels":overlap,"airway_overlap_voxels":airway_overlap,
             "lobe_voxels":groups,"perfusion_inferred":False,"flow_direction_inferred":False}
 
+def regional_correspondence(labels,assignment,terr,masks,networks,a):
+    """Native voxel occupancy, not vascular supply or ventilation."""
+    if labels is None:
+        return {"state":"BLOCKED","reason":"MODEL_LOBES_UNAVAILABLE"}
+    seeds=terr.get("seeds",[])
+    n=len(seeds)+1
+    ml=abs(float(np.linalg.det(a[:3,:3])))/1000
+    rows={name:{"lobe_voxels":int(np.count_nonzero(labels==i)),
+                "territory_state":terr.get("state"),"structures":{}}
+          for i,name in LOBES.items()}
+    for name,row in rows.items():
+        row["assigned_voxels"]=terr.get("lobes",{}).get(name,{}).get("assigned_voxels",0)
+        row["unassigned_voxels"]=row["lobe_voxels"]-row["assigned_voxels"]
+    terminal=[{"id":s["id"],"lobe":s["lobe"],"structures":{}} for s in seeds]
+    outside={}
+    for structure in ("airway","artery","vein"):
+        mask=masks.get(structure)
+        net=networks.get(structure)
+        node_lobes=np.asarray(net["node_lobes"],dtype=int) if net else np.empty(0,dtype=int)
+        for i,name in LOBES.items():
+            row=rows[name]
+            if mask is None:
+                row["structures"][structure]={"state":"SOURCE_UNAVAILABLE"}
+                continue
+            inside=(labels==i)&(mask!=0)
+            count=int(np.count_nonzero(inside))
+            assigned=int(np.count_nonzero(inside&(assignment!=0)))
+            row["structures"][structure]={"state":"REVIEW_PENDING","mask_voxels":count,
+                "mask_volume_ml":count*ml,"assigned_mask_voxels":assigned,
+                "unassigned_mask_voxels":count-assigned,
+                "graph_state":net["state"] if net else "UNAVAILABLE",
+                "graph_nodes":int(np.count_nonzero(node_lobes==i)) if net else None}
+        if mask is None:
+            outside[structure]=None
+            for row in terminal:row["structures"][structure]=None
+            continue
+        outside[structure]=int(np.count_nonzero((labels==0)&(mask!=0)))
+        counts=np.zeros(n,dtype=np.int64)
+        for k in range(labels.shape[2]):
+            counts+=np.bincount(assignment[:,:,k][mask[:,:,k]!=0],minlength=n)
+        for row in terminal:row["structures"][structure]=int(counts[row["id"]])
+    return {"state":"PARTIAL_REVIEW_PENDING" if any(k not in masks for k in ("airway","artery","vein")) or terr.get("state")!="ESTIMATED_REVIEW_PENDING" else "REVIEW_PENDING",
+            "method":"Native-grid mask intersection with lobes and estimated airway terminal territories",
+            "lobes":rows,"outside_lobe_mask_voxels":outside,"terminal_occupancy":terminal,
+            "perfusion_inferred":False,"ventilation_inferred":False,"connectivity_inferred":False}
+
 def publish(ct_path,package,inference,manifest_sha):
     import nibabel as nib
     from study_worker import validate_ct
@@ -82,16 +128,19 @@ def publish(ct_path,package,inference,manifest_sha):
     if labels is None:
         lobar={"state":"BLOCKED","reason":"MODEL_LOBES_UNAVAILABLE"}
         terr={"state":"BLOCKED","reason":"MODEL_LOBES_UNAVAILABLE"}
+        assignment=None
     else:
         interfaces,lobar=lobe_geometry(labels,a);lobar["state"]="REVIEW_PENDING"
         save(out/"lobar-interfaces.nii.gz",interfaces,a);del interfaces
         assignment,terr=territories(labels,a,networks.get("airway"))
-        save(out/"terminal-territories.nii.gz",assignment,a);del assignment
+        save(out/"terminal-territories.nii.gz",assignment,a)
     write(out/"territories.json",{"schema":"pulmo.atlas-territories/1","ct_sha256":before,"lobar_geometry":lobar,"territories":terr,"source_lobes_sha256":sources["lobes"].get("sha256"),"review":"PENDING","clinical_navigation_allowed":False})
+    regional=regional_correspondence(labels,assignment,terr,masks,networks,a)
+    del assignment
     vascular_rows={}
     for name,other in (("artery","vein"),("vein","artery")):
         vascular_rows[name]=vascular(masks[name],masks.get(other),masks.get("airway"),labels,a) if name in masks else {"state":"SOURCE_UNAVAILABLE"}
-    write(out/"vascular.json",{"schema":"pulmo.atlas-vascular/1","ct_sha256":before,"networks":vascular_rows,"review":"PENDING","clinical_navigation_allowed":False})
+    write(out/"vascular.json",{"schema":"pulmo.atlas-vascular/1","ct_sha256":before,"networks":vascular_rows,"regional_correspondence":regional,"review":"PENDING","clinical_navigation_allowed":False})
     # Lazy layer masks: don't hold five full native-volume boolean copies simultaneously.
     def layers():
         for key in ("airway","artery","vein"):
@@ -124,3 +173,4 @@ if __name__=="__main__":
     resource.setrlimit(resource.RLIMIT_FSIZE,(256*1024**2,256*1024**2))
     resource.setrlimit(resource.RLIMIT_CPU,(840,850));resource.setrlimit(resource.RLIMIT_CORE,(0,0));os.umask(0o077)
     publish(*sys.argv[1:])
+
