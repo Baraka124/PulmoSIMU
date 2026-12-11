@@ -40,7 +40,7 @@ function create(host,bytes,active){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
- canvas.className="field-chart";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";canvas.style.height="360px";canvas.style.width="100%";
+ canvas.className="field-chart";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";canvas.style.height="460px";canvas.style.width="100%";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
  host.append(controls,canvas,caption,home,zoomOut,zoomIn,xrButton);
  let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,program;
@@ -52,7 +52,7 @@ function create(host,bytes,active){
  vec3 rot(vec3 a){float c=cos(view.x),s=sin(view.x),t=cos(view.y),u=sin(view.y);vec3 b=vec3(c*a.x+s*a.z,a.y,-s*a.x+c*a.z);return vec3(b.x,t*b.y-u*b.z,u*b.y+t*b.z);}
  void main(){vec3 q=p-center;if(immersive){norm=n;gl_Position=vp*vec4(q+vec3(0.,0.,-.85),1.);}else{q=rot(q)*view.z;norm=rot(n);gl_Position=vec4(q.xy*aspect,q.z*.12,1.);}}`);
  const f=compile(g.FRAGMENT_SHADER,`#version 300 es
- precision highp float;in vec3 norm;uniform vec3 baseColor;out vec4 color;void main(){vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;float d=max(0.,dot(n,normalize(vec3(-.4,.7,-1.))));color=vec4(baseColor*(.42+.58*d),1.);}`);
+ precision highp float;in vec3 norm;uniform vec3 baseColor;out vec4 color;void main(){vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;float d=max(0.,dot(n,normalize(vec3(-.4,.7,-1.))));color=vec4(baseColor*(.68+.32*d),1.);}`);
  program=g.createProgram();g.attachShader(program,v);g.attachShader(program,f);g.linkProgram(program);g.deleteShader(v);g.deleteShader(f);check(g.getProgramParameter(program,g.LINK_STATUS),"Atlas shader link failed");
  const loc=Object.fromEntries(["center","view","aspect","immersive","vp","baseColor"].map(n=>[n,g.getUniformLocation(program,n)]));
  const attr=["p","n"].map(n=>g.getAttribLocation(program,n));
@@ -60,12 +60,12 @@ function create(host,bytes,active){
  for(const l of mesh.layers){
   l.buffers=[l.pos,l.nor,l.idx].map((d,i)=>{const b=g.createBuffer(),target=i===2?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER;check(b,"GPU buffer allocation");keep.push(b);g.bindBuffer(target,b);g.bufferData(target,d,g.STATIC_DRAW);check(g.getError()===g.NO_ERROR,"Atlas GPU buffer failed");return b;});
   const box=el("input");box.type="checkbox";box.checked=!initialNetwork||["airway","artery","vein"].includes(l.name);l.visible=box.checked;
-  const label=el("label");label.append(box,document.createTextNode(" "+l.name+" "));controls.append(label);
+  const label=el("label");label.append(box,document.createTextNode(" "+({airway:"Airways",artery:"Arteries",vein:"Veins",LUL:"Left upper",LLL:"Left lower",RUL:"Right upper",RML:"Right middle",RLL:"Right lower"}[l.name])+" "));controls.append(label);
   box.addEventListener("change",()=>{l.visible=box.checked;draw();},{signal});
  }
  g.enable(g.DEPTH_TEST);caption.textContent=mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · review pending";
  function render(immersive,vp,w,h){
-  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.35*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);
+  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);
   if(immersive)g.uniformMatrix4fv(loc.vp,false,vp);
   for(const l of mesh.layers){if(!l.visible)continue;g.uniform3fv(loc.baseColor,l.color);for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}
  }
@@ -104,3 +104,4 @@ function create(host,bytes,active){
 root.PulmoHostedAtlas=Object.freeze({parse,mul,create});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedAtlas;
 })(globalThis);
+

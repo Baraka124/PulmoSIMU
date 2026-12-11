@@ -2,8 +2,10 @@
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
-let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null;
+let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,inspection=null,inspectionRecheck=false;
 function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
+function endInspection(){inspection=null;closeAtlas();}
+async function verifyInspection(){const current=inspection;if(!current||inspectionRecheck||busy)return;inspectionRecheck=true;try{const ok=await campusAccess.revalidate(current.id,current.required);if(inspection===current&&!ok){resetView();status("Inspection closed: source authorization or identity changed.");}}catch{if(inspection===current){resetView();status("Inspection closed: source verification unavailable.");}}finally{inspectionRecheck=false;}}
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
 function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
 
@@ -143,6 +145,7 @@ function controls(){
  $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
  $("inspect-ct").disabled=!signed||busy||!wf?.normalized?.sha256;
  $("show-surface").disabled=!signed||busy||refreshing||!campusAccess.snapshot()?.assets.some(a=>a.group==="anatomy"&&a.name==="airway-surface/airway.glb");
+ $("show-atlas").disabled=!signed||busy||refreshing||!assets.some(a=>a.group==="anatomy"&&a.name==="atlas/quality.json");
  $("open-immersive").disabled=$("show-surface").disabled||!!immersiveViewer;
  $("reconstruction-status").textContent=reconstructionMessage(wf,caps?.anatomy_configured);
  $("signin").hidden=signed;$("signout").hidden=!signed;$("refresh").disabled=!signed||busy;$("upload-panel").hidden=!signed;
@@ -154,11 +157,11 @@ function controls(){
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
-function resetView(){closeAtlas();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
+function resetView(){endInspection();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
 function clearCase(){$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
- if(busy)return;busy=true;const token=epoch;controls();
+ if(busy||refreshing)return;busy=true;const token=epoch;controls();
  try{await fn(token);}
  catch(e){if(token===epoch){if(!client.valid()&&!$("signin").hidden)status("Sign-in or service request failed.");else if(!client.valid()){reset();status("Session ended. Sign in again.");}else status(e.message?.includes("CT_INTENSITY_NOT_SUITABLE")?"Input blocked: use the original CT volume, not a segmentation mask.":e.message||"Request failed.");}}
  finally{if(token===epoch){busy=false;controls();}}
@@ -207,7 +210,7 @@ function render(){
  if(caps?.release_features?.includes("bounded_retry")&&caps?.physiology_configured&&j.state==="FAILED"&&["EXECUTION_TIMEOUT","ENGINE_REJECTED_CONFIGURATION_OR_RESOURCE_FAILURE"].includes(j.reason)&&(j.manual_retries||0)<2){const b=el("button","Retry same experiment");b.addEventListener("click",()=>{if(!window.confirm("Retry the same immutable experiment?"))return;action(async run=>{await client.retryExperiment(selected,j.experiment_id);if(run!==epoch)return;status("Experiment requeued.");await refresh();});});row.append(b);}return row;}));parentOptions();controls();
 }
 async function refresh(){
- if(!client.valid()||refreshing||immersiveViewer)return;refreshing=true;controls();const run=epoch,id=selected;
+ if(!client.valid()||refreshing||immersiveViewer||inspection)return;refreshing=true;controls();const run=epoch,id=selected;
  try{
   const list=await client.list();if(run!==epoch)return;rows=list.cases||[];renderList();
   if(id){const next=await client.case(id);if(run!==epoch)return;record=next;
@@ -225,8 +228,9 @@ function scientificSummary(host,title,rows){
  for(const [name,value,unit] of rows){if(value===undefined||value===null)continue;let s=typeof value==="number"?Number.isInteger(value)?String(value):value.toPrecision(5):String(value);dl.append(el("dt",name),el("dd",s+(unit?" "+unit:"")));}
  host.append(dl);
 }
-async function inspect(asset,data,run=epoch){
- closeAtlas();const host=$("result");host.replaceChildren();rodPreview=null;draw();
+async function inspect(asset,data,run=epoch,openImmediately=false){
+ if(inspection)resetView();else endInspection();const host=$("result");host.replaceChildren();rodPreview=null;draw();
+ if(asset.group==="anatomy"&&asset.name.startsWith("atlas/")){inspection={id:selected,required:[asset]};$("surface-pane").hidden=true;$("graph-pane").hidden=true;$("ct-overview").hidden=true;const back=el("button","Close scientific inspection");back.onclick=()=>{resetView();controls();void refresh();};host.append(back);requestAnimationFrame(()=>host.scrollIntoView({block:"start"}));}
  if(data.schema==="pulmo.hosted-field-review/1"){
   const initial=PulmoHostedFields.validate(data,asset,assets);
   const pubs=assets.filter(a=>a.group===asset.group&&a.name==="publication.json");
@@ -284,15 +288,16 @@ async function inspect(asset,data,run=epoch){
   for(const note of data.limitations??[])host.append(el("p",note));
   const glb=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb");
   if(glb&&data.assets?.[glb.name]?.sha256===glb.sha256&&data.assets[glb.name].bytes===glb.bytes){
-   const button=el("button","Inspect layered 3D / VR atlas");button.type="button";host.append(button);
-   button.onclick=()=>action(async token=>{const id=selected,bytes=await client.asset(id,glb);
+   const button=el("button","Open layered 3D / VR atlas");button.type="button";host.insertBefore(button,host.children[1]||null);
+   const launch=async token=>{const id=selected,bytes=await client.asset(id,glb);
     if(token!==epoch||id!==selected||!client.valid()||!button.isConnected)return;
     if(!await campusAccess.revalidate(id,[asset,glb]))throw Error("Atlas authorization changed");
     if(token!==epoch||id!==selected||!button.isConnected)return;
-    closeAtlas();const view=el("div");host.append(view);button.disabled=true;
+    closeAtlas();inspection.required=[asset,glb];const view=el("div");host.insertBefore(view,button.nextSibling);button.disabled=true;
     atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===glb.name&&a.sha256===glb.sha256));
-   });
-  }return;
+    requestAnimationFrame(()=>view.scrollIntoView({block:"start"}));
+   };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
+  }else host.append(el("p","No verified combined GLB is available for this case."));return;
  }
  if(data.schema==="pulmo.atlas-territories/1"){
   scientificSummary(host,"Lobar geometry and estimated territories",[["Lobar state",data.lobar_geometry?.state],["Territory state",data.territories?.state],["Assigned voxels",data.territories?.assigned_voxels],["Unassigned voxels",data.territories?.unassigned_voxels],["Seed count",data.territories?.seeds?.length]]);
@@ -660,7 +665,7 @@ $("graph").addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-dr
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").addEventListener(ev,()=>drag=null);
 $("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
-$("refresh").addEventListener("click",()=>{checkConnection();refresh();});
+$("refresh").addEventListener("click",()=>{checkConnection();if(inspection)void verifyInspection();else refresh();});
 $("export-evidence").addEventListener("click",()=>action(async run=>{
  const id=selected,data=await client.evidence(id);if(run!==epoch)return;
  if(data.schema!=="pulmo.case-evidence/1"||data.case_id!==id)throw Error("Invalid case evidence");
@@ -670,7 +675,9 @@ $("export-evidence").addEventListener("click",()=>action(async run=>{
 $("retry-anatomy").addEventListener("click",()=>{if(!window.confirm("Retry the failed reconstruction using the same normalized input and model?"))return;action(async run=>{await client.retryAnatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;status("Reconstruction requeued.");await refresh();});});
 $("close-immersive").addEventListener("click",()=>{closeImmersive();controls();void refresh();});
 $("open-immersive").addEventListener("click",()=>action(run=>openCampusViewer(run,"anatomy")));
+$("show-atlas").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.group==="anatomy"&&x.name==="atlas/quality.json");if(!a)throw Error("Atlas report unavailable");const data=JSON.parse(new TextDecoder().decode(await client.asset(selected,a)));if(run!==epoch)return;await inspect(a,data,run,true);}));
 $("show-surface").addEventListener("click",()=>action(async run=>{
+ resetView();
  const a=assets.find(a=>a.name==="airway-surface/airway.glb"&&a.group==="anatomy");if(!a)throw Error("Verified surface unavailable");
  status("Loading verified anatomical surface…");
  const loaded=await campusAccess.loadAnatomy(selected);if(run!==epoch)return;
@@ -683,6 +690,7 @@ $("surface-home").addEventListener("click",surface.home);
 $("surface-in").addEventListener("click",()=>surface.scale(1.2));
 $("surface-out").addEventListener("click",()=>surface.scale(1/1.2));
 $("inspect-ct").addEventListener("click",()=>action(async run=>{
+ resetView();
  const digest=record?.workflow?.normalized?.sha256;
  const data=await client.preview(selected,digest);
  if(run!==epoch)return;
@@ -725,7 +733,7 @@ $("parameter-template").addEventListener("click",()=>{
 $("mode").addEventListener("change",()=>{parentOptions();$("parameters").value="";$("experiment-review").checked=false;controls();});
 for(const id of ["source","research","hu","anatomy-review","experiment-review","parameters","parent"])$(id).addEventListener("input",controls);
 async function verifyViewer(){if(viewerRecheck||!immersiveViewer||!immersiveEvidence)return;const v=immersiveViewer,e=immersiveEvidence,q=campusAccess.snapshot();viewerRecheck=true;try{const required=e.required??q?.assets.filter(a=>a.group==="anatomy"&&["airway-surface/airway.glb","airway-surface/reconstruction.json","anatomy-receipt.json"].includes(a.name));const valid=immersiveValid(e)&&required?.length>0&&(e.kind==="numerical"||e.kind==="rod"||required.length===3)&&await campusAccess.revalidate(e.caseId,required);if(!valid&&immersiveViewer===v){closeImmersive();controls();status("Viewer closed: current case authorization or artifact identity could not be revalidated.");}}finally{viewerRecheck=false;}}
-setInterval(()=>{if(!client.valid()&&!$("signout").hidden){reset();status("Session expired. Sign in again.");}else if(immersiveViewer&&immersiveEvidence){if(!immersiveValid(immersiveEvidence)){closeImmersive();controls();}else if(!busy)verifyViewer();}else if(client.valid()&&!busy&&!document.hidden&&!immersiveViewer)refresh();},6000);
+setInterval(()=>{if(!client.valid()&&!$("signout").hidden){reset();status("Session expired. Sign in again.");}else if(immersiveViewer&&immersiveEvidence){if(!immersiveValid(immersiveEvidence)){closeImmersive();controls();}else if(!busy)verifyViewer();}else if(inspection){if(!busy&&!document.hidden)void verifyInspection();}else if(client.valid()&&!busy&&!document.hidden&&!immersiveViewer)refresh();},6000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!busy&&immersiveViewer&&immersiveEvidence)verifyViewer();});
 window.addEventListener("pagehide",reset);
 render();renderList();
