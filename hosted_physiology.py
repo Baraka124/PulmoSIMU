@@ -13,6 +13,9 @@ def main():
     os.umask(0o077)
     sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
     mode,parent,config,output=sys.argv[1:]
+    if mode=="spatial_twin":
+        from spatial_twin import run
+        run(Path(parent),Path(output),json.loads(Path(config).read_text()));return
     if mode=="regional_twin":
         from regional_twin import run
         run(Path(parent),Path(output),json.loads(Path(config).read_text()));return

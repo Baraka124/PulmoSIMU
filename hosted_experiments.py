@@ -25,6 +25,7 @@ MODES.update({"prepare_wall_domains":("","anatomy-receipt.json","coupled-prepara
     "coupled_fsi":("","coupled-preparation.json","fsi-experiment.json","pulmo.quasistatic-fsi/1","preparation_sha256")})
 MODES["fsi_sensitivity"]=("","coupled-preparation.json","sensitivity.json","pulmo.hosted-fsi-sensitivity/1","preparation_sha256")
 MODES["regional_twin"]=("atlas","vascular.json","regional-twin-experiment.json","pulmo.regional-twin-experiment/1","atlas_vascular_sha256")
+MODES["spatial_twin"]=("atlas","network-graph.json","spatial-twin-experiment.json","pulmo.spatial-twin-experiment/1","graph_sha256")
 MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"}
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
@@ -156,6 +157,7 @@ def parent_for(case,mode,parent_id,summary):
         return folder,pub["assets"][index]["sha256"]
     if parent_id is not None:
         cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
+    if mode=="spatial_twin" and "atlas/territories.json" not in summary["assets"]: cases.fail(409,"TERRITORY_ASSET_UNAVAILABLE")
     rel=sub+"/"+index
     if rel not in summary["assets"]:
         cases.fail(409,"GEOMETRY_ASSET_UNAVAILABLE")
