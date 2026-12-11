@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
 let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,inspection=null,inspectionRecheck=false;
 function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
-function endInspection(){inspection=null;closeAtlas();}
+function endInspection(){if(document.body.classList.contains("atlas-open"))setLayout("focus",false);inspection=null;closeAtlas();document.body.classList.remove("atlas-open");$("result").classList.remove("atlas-result");}
 async function verifyInspection(){const current=inspection;if(!current||inspectionRecheck||busy)return;inspectionRecheck=true;try{const ok=await campusAccess.revalidate(current.id,current.required);if(inspection===current&&!ok){resetView();status("Inspection closed: source authorization or identity changed.");}}catch{if(inspection===current){resetView();status("Inspection closed: source verification unavailable.");}}finally{inspectionRecheck=false;}}
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
 function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
@@ -158,7 +158,7 @@ function controls(){
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
 function resetView(){endInspection();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
-function clearCase(){$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
+function clearCase(){setLayout("focus",false);$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy||refreshing)return;busy=true;const token=epoch;controls();
@@ -239,7 +239,7 @@ function scientificSummary(host,title,rows){
 }
 async function inspect(asset,data,run=epoch,openImmediately=false){
  if(inspection)resetView();else endInspection();const host=$("result");host.replaceChildren();rodPreview=null;draw();
- if(asset.group==="anatomy"&&asset.name.startsWith("atlas/")){inspection={id:selected,required:[asset]};$("surface-pane").hidden=true;$("graph-pane").hidden=true;$("ct-overview").hidden=true;const back=el("button","Close scientific inspection");back.onclick=()=>{resetView();controls();void refresh();};host.append(back);requestAnimationFrame(()=>host.scrollIntoView({block:"start"}));}
+ if(asset.group==="anatomy"&&asset.name.startsWith("atlas/")){inspection={id:selected,required:[asset]};$("surface-pane").hidden=true;$("graph-pane").hidden=true;$("ct-overview").hidden=true;const back=el("button","Close scientific inspection");back.onclick=()=>{resetView();setLayout("focus",false);controls();void refresh();};host.append(back);requestAnimationFrame(()=>host.scrollIntoView({block:"start"}));}
  if(data.schema==="pulmo.hosted-field-review/1"){
   const initial=PulmoHostedFields.validate(data,asset,assets);
   const pubs=assets.filter(a=>a.group===asset.group&&a.name==="publication.json");
@@ -302,9 +302,9 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     if(token!==epoch||id!==selected||!client.valid()||!button.isConnected)return;
     if(!await campusAccess.revalidate(id,[asset,glb]))throw Error("Atlas authorization changed");
     if(token!==epoch||id!==selected||!button.isConnected)return;
-    closeAtlas();inspection.required=[asset,glb];const view=el("div");host.insertBefore(view,button.nextSibling);button.disabled=true;
+    closeAtlas();inspection.required=[asset,glb];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
     atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===glb.name&&a.sha256===glb.sha256));
-    requestAnimationFrame(()=>view.scrollIntoView({block:"start"}));
+    const report=el("details",undefined,"atlas-report");report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");setLayout("focus",true);requestAnimationFrame(()=>view.scrollIntoView({block:"nearest"}));
    };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
   }else host.append(el("p","No verified combined GLB is available for this case."));return;
  }
@@ -674,6 +674,14 @@ $("graph").addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-dr
 for(const ev of ["pointerup","pointercancel","lostpointercapture"])$("graph").addEventListener(ev,()=>drag=null);
 $("signin").addEventListener("submit",e=>{e.preventDefault();if(!caps?.ready||!caps?.research_intake_configured)return;action(async()=>{const password=$("password").value;$("password").value="";await client.signIn($("email").value.trim(),password);await client.list();status("Research account authorized. Select or create an approved research case.");await refresh();});});
 $("signout").addEventListener("click",()=>{const done=client.signOut();reset();status("Signed out locally.");done.catch(()=>{});});
+function setLayout(name,on){
+ const b=document.body,button=$("toggle-"+name);
+ b.classList.toggle("layout-"+name,on);
+ if(name==="focus"){button.setAttribute("aria-pressed",String(on));button.textContent=on?"Exit focus":"Focus viewer";}
+ else{button.setAttribute("aria-expanded",String(!on));button.textContent=(on?"Show ":"Hide ")+name;}
+ requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
+}
+for(const name of ["cases","workflow","inspector","focus"]){$("toggle-"+name).addEventListener("click",()=>setLayout(name,!document.body.classList.contains("layout-"+name)));}
 $("refresh").addEventListener("click",()=>{checkConnection();if(inspection)void verifyInspection();else refresh();});
 $("export-evidence").addEventListener("click",()=>action(async run=>{
  const id=selected,data=await client.evidence(id);if(run!==epoch)return;

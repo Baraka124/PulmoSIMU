@@ -40,9 +40,9 @@ function create(host,bytes,active){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
- canvas.className="field-chart";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";canvas.style.height="460px";canvas.style.width="100%";
+ controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
- host.append(controls,canvas,caption,home,zoomOut,zoomIn,xrButton);
+ const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);host.append(controls,tools,canvas,caption);
  let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,program;
  const g=canvas.getContext("webgl2",{alpha:false,antialias:true,xrCompatible:true});check(g,"WebGL2 unavailable");
  const keep=[];
@@ -81,7 +81,7 @@ function create(host,bytes,active){
  canvas.addEventListener("pointermove",e=>{if(drag){yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw();}},{signal});
  for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>drag=null,{signal});
  canvas.addEventListener("wheel",e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));},{signal,passive:false});
- root.addEventListener("resize",draw,{signal});
+ root.addEventListener("resize",draw,{signal});const observer=typeof ResizeObserver==="function"?new ResizeObserver(draw):null;observer?.observe(canvas);
  function xrFrame(_,frame){
   if(disposed||!active()){session?.end().catch(()=>{});return;}const s=frame.session;s.requestAnimationFrame(xrFrame);const pose=frame.getViewerPose(ref);if(!pose)return;
   const layer=s.renderState.baseLayer;g.bindFramebuffer(g.FRAMEBUFFER,layer.framebuffer);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
@@ -97,7 +97,7 @@ function create(host,bytes,active){
    next.updateRenderState({baseLayer:new root.XRWebGLLayer(next,g)});ref=await next.requestReferenceSpace("local");xrButton.textContent="Exit atlas VR";xrButton.disabled=false;next.requestAnimationFrame(xrFrame);
   }catch(e){if(session)try{await session.end();}catch{}session=null;if(!disposed){caption.textContent="VR unavailable: "+e.message;xrButton.disabled=false;draw();}}
  };
- function clear(){if(disposed)return;disposed=true;abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
+ function clear(){if(disposed)return;disposed=true;observer?.disconnect();abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();clear();caption.textContent="GPU context lost; reopen the atlas";},{signal});
  draw();return {clear,mesh};
 }
