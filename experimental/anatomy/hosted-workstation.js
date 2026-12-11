@@ -168,11 +168,20 @@ async function action(fn){
 }
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
+ for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.dataset.state=labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":r.workflow?.state||r.state||"";b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
 }
 function stages(state){
- const n=state==="ANATOMY_REVIEW_PENDING"?3:state?.startsWith("ANATOMY_")?2:state==="NORMALIZED_REVIEW_PENDING"?1:state==="NORMALIZING"?1:0;
- $("stages").replaceChildren(...["Receipt","Normalization","Reconstruction","Geometry","Experiments"].map((s,i)=>{const d=el("div",s,"stage");d.dataset.active=String(i<=n||(i===4&&jobs.some(j=>j.state==="RESULT_REVIEW_PENDING")));return d;}));
+ const steps=["Receipt","Normalization","Reconstruction","Geometry","Experiments"];
+ const completed=jobs.some(j=>j.state==="RESULT_REVIEW_PENDING"),running=jobs.some(j=>["QUEUED","RUNNING","WAITING_STORAGE"].includes(j.state));
+ let states=["pending","pending","pending","pending","pending"];
+ if(state){states[0]="complete";if(state==="NORMALIZING")states[1]="running";
+ if(state==="NORMALIZED_REVIEW_PENDING"||state?.startsWith("ANATOMY_"))states[1]="complete";
+ if(["ANATOMY_QUEUED","ANATOMY_RUNNING","ANATOMY_WAITING_STORAGE"].includes(state))states[2]="running";
+ if(state==="ANATOMY_FAILED")states[2]="failed";
+ if(state==="ANATOMY_REVIEW_PENDING"){states[2]="complete";states[3]="review";}}
+ if(completed)states[4]="review";else if(running)states[4]="running";
+ const words={complete:"Complete",pending:"Pending",running:"Processing",failed:"Failed",review:"Review pending"};
+ $("stages").replaceChildren(...steps.map((name,i)=>{const d=el("div",undefined,"stage");d.dataset.phase=states[i];d.dataset.active=String(states[i]!=="pending");d.append(el("span",states[i]==="complete"?"✓":states[i]==="failed"?"×":String(i+1).padStart(2,"0"),"stage-symbol"),el("strong",name),el("small",words[states[i]]));return d;}));
 }
 function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
@@ -184,7 +193,7 @@ function parentOptions(){
 }
 function render(){
  const wf=record?.workflow;
- $("case-title").textContent=selected?"Case "+selected.slice(0,8):"No active case";$("case-state").textContent=wf?.state||"—";stages(wf?.state);
+ $("case-title").textContent=selected?"Case "+selected.slice(0,8):"No active case";$("case-state").textContent=wf?.state?.replaceAll("_"," ")||"—";$("case-state").dataset.state=wf?.state||"";$("reconstruction-status").dataset.state=wf?.state||"";stages(wf?.state);
  const volume=$("volume");volume.replaceChildren();
  if(wf?.normalized){for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
   const q=wf.normalized.quality;
