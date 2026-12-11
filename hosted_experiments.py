@@ -24,6 +24,7 @@ MODES.update({"prepare_wall_domains":("","anatomy-receipt.json","coupled-prepara
     "hyperelastic_solid":("","coupled-preparation.json","hyperelastic-experiment.json","pulmo.hyperelastic-solid-experiment/1","preparation_sha256"),
     "coupled_fsi":("","coupled-preparation.json","fsi-experiment.json","pulmo.quasistatic-fsi/1","preparation_sha256")})
 MODES["fsi_sensitivity"]=("","coupled-preparation.json","sensitivity.json","pulmo.hosted-fsi-sensitivity/1","preparation_sha256")
+MODES["regional_twin"]=("atlas","vascular.json","regional-twin-experiment.json","pulmo.regional-twin-experiment/1","atlas_vascular_sha256")
 MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"}
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
@@ -297,6 +298,7 @@ def asset(case,asset_id):
     if entry is None: cases.fail(404,"ASSET_NOT_FOUND")
     meta,root,rel=entry
     return check_file(root,rel,meta),meta
+
 
 
 
