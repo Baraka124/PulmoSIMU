@@ -65,7 +65,7 @@ function depthOrder(layers,yaw,pitch){
  const depth=l=>{const [x,y,z]=l.centroid||[0,0,0];return u*y+t*(-s*x+c*z);};
  return [...layers.filter(l=>l.opacity===1),...layers.filter(l=>l.opacity<1).sort((a,b)=>depth(b)-depth(a))];
 }
-function create(host,bytes,active,frame=null){
+function create(host,bytes,active,frame=null,{displayOnly=false}={}){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
@@ -126,24 +126,24 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  const slice=el("select");slice.setAttribute("aria-label","Linked CT slice highlight");const off=el("option","CT slice highlight off");off.value="";slice.append(off);slice.disabled=true;tools.append(slice);
  let planeRows=[];function setPlanes(planes){planeRows=frame?planes.filter(p=>Number.isInteger(p.axis)&&p.axis>=0&&p.axis<3&&Number.isInteger(p.index)&&p.index>=0&&p.index<frame.shape[p.axis]):[];slice.replaceChildren(off);for(const p of planeRows){const o=el("option","CT "+"IJK"[p.axis]+" · "+p.index);o.value=String(p.axis);slice.append(o);}slice.disabled=!planeRows.length;linkedPlane=null;draw();}
  slice.onchange=()=>{const p=planeRows.find(p=>String(p.axis)===slice.value);linkedPlane=null;if(p){const r=frame.modelToIJK[p.axis];linkedPlane=[...r.slice(0,3),r[3]+r.slice(0,3).reduce((t,v,i)=>t+v*mesh.center[i],0)-p.index];}draw();};
- const measureButton=el("button","Measure surface"),clearMeasure=el("button","Clear points"),measurement=el("small","Load CT imaging to enable linked slice highlights.");measureButton.type=clearMeasure.type="button";measureButton.disabled=!frame;clearMeasure.disabled=true;tools.append(measureButton,clearMeasure);measurement.className="atlas-measurement";host.append(measurement);
+ const measureButton=el("button","Measure surface"),clearMeasure=el("button","Clear points"),measurement=el("small","Load CT imaging to enable linked slice highlights.");measureButton.type=clearMeasure.type="button";measureButton.disabled=!frame||displayOnly;clearMeasure.disabled=true;tools.append(measureButton,clearMeasure);if(displayOnly)measurement.textContent="Refined display only · measurements require native scientific geometry.";measurement.className="atlas-measurement";host.append(measurement);
  measureButton.onclick=()=>{measure=!measure;measureButton.setAttribute("aria-pressed",String(measure));measurement.textContent=measure?"Click two visible candidate surfaces. Nearest geometric intersection; not clinical measurement.":"Measurement mode off.";};
  clearMeasure.onclick=()=>{picks=[];clearMeasure.disabled=true;measurement.textContent="Points cleared.";draw();};
  function pick(e){if(!frame||!active()||disposed)return;const rect=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height,scale=1.65*zoom/mesh.extent,c=Math.cos(yaw),s=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch),inv=q=>{const x=q[0],y=t*q[1]+u*q[2],z=-u*q[1]+t*q[2];return [c*x-s*z,y,s*x+c*z];};const x=((e.clientX-rect.left)/rect.width*2-1-pan[0])/Math.min(1,h/w)/scale,y=(1-(e.clientY-rect.top)/rect.height*2-pan[1])/Math.min(1,w/h)/scale;
  const origin=inv([x,y,-10/scale]).map((v,i)=>v+mesh.center[i]),dir=inv([0,0,1]);const hit=rayHit(mesh.layers,origin,dir,p=>!clipAxis||p[clipAxis-1]-mesh.center[clipAxis-1]<=clipPosition);if(!hit){measurement.textContent="No visible surface intersection.";return;}
  const ras=frame.rasFromModel.slice(0,3).map(r=>r[3]+hit.point.reduce((t,v,i)=>t+v*r[i],0));if(picks.length===2)picks=[];picks.push({...hit,ras});clearMeasure.disabled=false;measurement.textContent=picks.map((p,i)=>(i+1)+": "+p.layer+" RAS "+p.ras.map(v=>v.toFixed(2)).join(", ")+" mm").join(" | ")+(picks.length===2?" | Straight-line distance "+Math.hypot(...picks[0].ras.map((v,i)=>v-picks[1].ras[i])).toFixed(2)+" mm":" | Select second point");draw();}
- g.enable(g.DEPTH_TEST);caption.textContent=mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · candidate geometry · illustrative materials · depth-sorted transparency approximate · review pending";
+ g.enable(g.DEPTH_TEST);caption.textContent=(displayOnly?"Refined display only · ":"Native scientific geometry · ")+mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · candidate geometry · illustrative materials · depth-sorted transparency approximate · review pending";
  function render(immersive,vp,w,h){
   g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);g.uniform2fv(loc.pan,pan);g.uniform1i(loc.clipAxis,clipAxis);g.uniform1f(loc.clipPosition,clipPosition);g.uniform1i(loc.sliceEnabled,linkedPlane&&!immersive?1:0);if(linkedPlane)g.uniform4fv(loc.slicePlane,linkedPlane);g.uniform1i(loc.pointCount,immersive?0:picks.length);g.uniform1f(loc.pointRadius,mesh.extent*.009);if(picks[0])g.uniform3fv(loc.pointA,picks[0].point.map((v,i)=>v-mesh.center[i]));if(picks[1])g.uniform3fv(loc.pointB,picks[1].point.map((v,i)=>v-mesh.center[i]));
   if(immersive)g.uniformMatrix4fv(loc.vp,false,vp);
   const visible=mesh.layers.filter(l=>l.visible);const ordered=immersive?[...visible.filter(l=>l.opacity===1),...visible.filter(l=>l.opacity<1)]:depthOrder(visible,yaw,pitch);g.uniform1i(loc.tissueMode,appearanceMode==="tissue"?1:0);for(const l of ordered){g.uniform3fv(loc.baseColor,appearance(l.name,l.color,appearanceMode));g.uniform1f(loc.opacity,l.opacity);g.uniform1i(loc.selected,selected===l.name?1:0);if(l.opacity<1){g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);}else{g.disable(g.BLEND);g.depthMask(true);}for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);if(l.opacity<1&&!immersive){g.enable(g.CULL_FACE);g.cullFace(g.FRONT);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);g.cullFace(g.BACK);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);g.disable(g.CULL_FACE);}else g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}g.depthMask(true);g.disable(g.BLEND);
  }
- let pendingFrame=0,resolution="balanced",lastStats=-Infinity;
- const quality=el("select"),perf=el("small");quality.setAttribute("aria-label","Render resolution");for(const [v,t] of [["fast","Performance"],["balanced","Balanced"],["detail","Detail"]]){const op=el("option",t);op.value=v;quality.append(op);}quality.value=resolution;quality.onchange=()=>{resolution=quality.value;lastStats=-Infinity;draw();};tools.append(quality);perf.className="atlas-performance";host.append(perf);
+ let pendingFrame=0,resolution="auto",lastStats=-Infinity;
+ const quality=el("select"),perf=el("small");quality.setAttribute("aria-label","Render resolution");for(const [v,t] of [["auto","Adaptive"],["fast","Performance"],["balanced","Balanced"],["detail","Detail"]]){const op=el("option",t);op.value=v;quality.append(op);}quality.value=resolution;quality.onchange=()=>{resolution=quality.value;lastStats=-Infinity;draw();};tools.append(quality);perf.className="atlas-performance";host.append(perf);
  function draw(){if(disposed||session||pendingFrame||!active())return;pendingFrame=root.requestAnimationFrame(()=>{pendingFrame=0;paint();});}
  function paint(){
   if(disposed||session||!active()||g.isContextLost()||!canvas.clientWidth||!canvas.clientHeight)return;
-  const start=performance.now(),ratio=Math.min(root.devicePixelRatio||1,resolution==="detail"?2:resolution==="fast"?.75:1.25),maxW=resolution==="fast"?1000:1800,maxH=resolution==="fast"?700:1200;
+  const start=performance.now(),mode=resolution==="auto"?(drag?"fast":"balanced"):resolution,ratio=Math.min(root.devicePixelRatio||1,mode==="detail"?2:mode==="fast"?.75:1.25),maxW=mode==="fast"?1000:1800,maxH=mode==="fast"?700:1200;
   const w=Math.max(1,Math.min(maxW,Math.round(canvas.clientWidth*ratio))),h=Math.max(1,Math.min(maxH,Math.round(canvas.clientHeight*ratio)));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,w,h);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);render(false,null,w,h);if(start-lastStats>350){lastStats=start;perf.textContent=w+" × "+h+" render pixels · "+(performance.now()-start).toFixed(1)+" ms CPU submission · "+Math.round(mesh.layers.reduce((n,l)=>n+l.pos.byteLength+l.nor.byteLength+l.idx.byteLength,0)/1048576)+" MiB geometry buffers per copy";}
@@ -152,7 +152,7 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;pan=[0,0];preset.value="free";draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
  canvas.addEventListener("pointerdown",e=>{if(measure){pick(e);return;}drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);},{signal});
  canvas.addEventListener("pointermove",e=>{if(drag){if(e.shiftKey){pan[0]+=2*(e.clientX-drag[0])/Math.max(1,canvas.clientWidth);pan[1]-=2*(e.clientY-drag[1])/Math.max(1,canvas.clientHeight);}else{preset.value="free";yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.57,Math.min(1.57,pitch+(e.clientY-drag[1])*.009));}drag=[e.clientX,e.clientY];draw();}},{signal});
- for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>drag=null,{signal});
+ for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>{drag=null;draw();},{signal});
  canvas.addEventListener("wheel",e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));},{signal,passive:false});
  root.addEventListener("resize",draw,{signal});const observer=typeof ResizeObserver==="function"?new ResizeObserver(draw):null;observer?.observe(canvas);
  function xrFrame(_,frame){
@@ -160,7 +160,7 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
   const layer=s.renderState.baseLayer;g.bindFramebuffer(g.FRAMEBUFFER,layer.framebuffer);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
   for(const view of pose.views){const p=layer.getViewport(view);g.viewport(p.x,p.y,p.width,p.height);render(true,mul(view.projectionMatrix,view.transform.inverse.matrix),p.width,p.height);}
  }
- xrButton.disabled=!root.navigator?.xr||!root.XRWebGLLayer;
+ xrButton.disabled=displayOnly||!root.navigator?.xr||!root.XRWebGLLayer;
  if(!xrButton.disabled)root.navigator.xr.isSessionSupported("immersive-vr").then(ok=>{if(!disposed)xrButton.disabled=!ok;}).catch(()=>{xrButton.disabled=true;});
  xrButton.onclick=async()=>{
   if(disposed||!active())return;if(session){await session.end();return;}xrButton.disabled=true;

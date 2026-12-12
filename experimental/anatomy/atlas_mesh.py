@@ -107,6 +107,15 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                         if volume_audit:audit["volume_attempt"]=volume_audit
                 except (ValueError,RuntimeError,MemoryError):
                     candidate=p;display_f=f; audit={"state":"NATIVE_FALLBACK","reason":"REFINEMENT_ERROR"}
+                def area(x,tri):
+                    total=0.
+                    for start in range(0,len(tri),50000):
+                        t=x[tri[start:start+50000]]
+                        total+=float(np.linalg.norm(np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]),axis=1).sum()/2)
+                    return total
+                reference_area=q["surface_area_mm2"]
+                audit.update(native_surface_area_mm2=reference_area,display_surface_area_mm2=area(candidate,display_f),
+                             native_faces=len(f),display_faces=len(display_f),scientific_geometry_replaced=False)
                 q["display_refinement"]=audit
                 if display_faces+len(display_f)>MAX_TOTAL_FACES:
                     candidate,display_f=p,f
@@ -130,7 +139,12 @@ def export(output,shape,affine,masks,*,display_refinement=False):
         display_layers=layers;display_faces=faces
         for q in report.values():
             if "display_refinement" in q:q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET"}
-    if display_layers:(output/"atlas-display.glb").write_bytes(glb(display_layers,transform))
+    if display_layers:
+        try:(output/"atlas-display.glb").write_bytes(glb(display_layers,transform))
+        except (ValueError,RuntimeError,MemoryError):
+            display_layers=[];display_faces=0
+            for q in report.values():
+                if "display_refinement" in q:q["display_refinement"]={"state":"BLOCKED","reason":"DISPLAY_EXPORT_FAILED"}
     return {"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
-            "triangles":faces,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
+            "triangles":faces,"display_triangles":display_faces,"display_only":True,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}

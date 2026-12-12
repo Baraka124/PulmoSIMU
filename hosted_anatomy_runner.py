@@ -233,6 +233,8 @@ def verify_package(folder,expected):
                 if d["schema"]!=schema or d["ct_sha256"]!=q["ct_sha256"] or d["clinical_navigation_allowed"] is not False:raise ValueError("Atlas stage lineage mismatch")
             if q["stages"]["R4.5"]["cross_network_connectivity_inferred"] is not False or q["stages"]["R4.6"]["print_certified"] is not False:raise ValueError("Invalid atlas safety claims")
             if q["stages"]["R4.6"]["glb"] is not None and "atlas/surfaces/atlas.glb" not in actual:raise ValueError("Atlas GLB missing")
+            display=q["stages"]["R4.6"].get("display_glb")
+            if display is not None and (display!="atlas-display.glb" or "atlas/surfaces/"+display not in actual or d.get("display_only") is not True or d.get("display_glb")!=display):raise ValueError("Display atlas contract mismatch")
         elif q["state"]=="BLOCKED":
             if actual:raise ValueError("Blocked atlas published assets")
         else:raise ValueError("Unknown atlas state")
@@ -365,7 +367,7 @@ def run_case(case):
                     "clinical_validation":False,"clinical_navigation_allowed":False,"assets":{}})
             advance("COMPUTATIONAL_ATLAS")
             try:
-                run_group([sys.executable,"/app/experimental/anatomy/atlas_pipeline.py",str(ct),str(work/"package"),str(work/"inference"),request["model_manifest_sha256"]],env,work,ATLAS_TIMEOUT)
+                run_group([sys.executable,"/app/experimental/anatomy/atlas_pipeline.py",str(ct),str(work/"package"),str(work/"inference"),request["model_manifest_sha256"]],{**env,"PULMO_R5_DISPLAY":os.environ.get("PULMO_R5_DISPLAY","0")},work,ATLAS_TIMEOUT)
                 if sum(x.stat().st_size for x in (work/"package").rglob("*") if x.is_file())>WORK_RESERVE or sum(1 for x in (work/"package").rglob("*") if x.is_file())>128:
                     block_atlas("PACKAGE_BUDGET")
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ValueError,OSError):

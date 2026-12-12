@@ -147,7 +147,7 @@ def publish(ct_path,package,inference,manifest_sha):
             if key in masks:yield key,masks[key]
         if labels is not None:
             for i,name in LOBES.items():yield name,labels==i
-    mesh=export(out/"surfaces",ct.shape,a,layers())
+    mesh=export(out/"surfaces",ct.shape,a,layers(),display_refinement=os.environ.get("PULMO_R5_DISPLAY")=="1")
     for name,row in mesh["layers"].items():
         source=name if name in ("airway","artery","vein") else "lobes"
         row["source_mask_sha256"]=sources[source].get("sha256")
@@ -161,7 +161,7 @@ def publish(ct_path,package,inference,manifest_sha):
         "stages":{"R4.3":{"lobar_state":lobar["state"],"territory_state":terr["state"],"assigned_voxels":terr.get("assigned_voxels"),"unassigned_voxels":terr.get("unassigned_voxels")},
                   "R4.4":{"artery":summaries.get("artery"),"vein":summaries.get("vein")},
                   "R4.5":{"networks":summaries,"proximity":near,"cross_network_connectivity_inferred":False},
-                  "R4.6":{"state":mesh["state"],"triangles":mesh["triangles"],"layers":{k:{"state":v["state"],"stl":v["stl"]} for k,v in mesh["layers"].items()},"glb":mesh["glb"],"print_certified":False}},
+                  "R4.6":{"state":mesh["state"],"triangles":mesh["triangles"],"layers":{k:{"state":v["state"],"stl":v["stl"]} for k,v in mesh["layers"].items()},"glb":mesh["glb"],"display_glb":mesh.get("display_glb"),"print_certified":False}},
         "assets":assets,"review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False,
         "limitations":["Provider anatomy is not clinically validated","Lobar interfaces are not observed fissures","Terminal territories are geometric estimates, not physiological or named bronchopulmonary segments","No vascular flow or inter-network connectivity inferred","Tile seams are not connected","Mesh self-intersection and print suitability not certified"]}
     write(out/"quality.json",report)

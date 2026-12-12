@@ -322,19 +322,21 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
   const glb=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb");
   if(glb&&data.assets?.[glb.name]?.sha256===glb.sha256&&data.assets[glb.name].bytes===glb.bytes){
    const button=el("button","Open layered 3D / VR atlas");button.type="button";host.insertBefore(button,host.children[1]||null);
-   const launch=async token=>{const id=selected,bytes=await client.asset(id,glb);
+   const display=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas-display.glb"&&data.stages?.["R4.6"]?.display_glb==="atlas-display.glb"&&data.assets?.[a.name]?.sha256===a.sha256&&data.assets[a.name].bytes===a.bytes);
+   const launch=async (token,useDisplay=false)=>{const chosen=useDisplay?display:glb;if(!chosen)throw Error("Display asset unavailable");const id=selected,bytes=await client.asset(id,chosen);
     if(token!==epoch||id!==selected||!client.valid()||!button.isConnected)return;
-    if(!await campusAccess.revalidate(id,[asset,glb]))throw Error("Atlas authorization changed");
+    if(!await campusAccess.revalidate(id,[asset,chosen]))throw Error("Atlas authorization changed");
     if(token!==epoch||id!==selected||!button.isConnected)return;
     let frame=null,frameAsset=null;
     const candidate=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/quality.json");
     if(candidate&&data.assets?.[candidate.name]?.sha256===candidate.sha256&&data.assets[candidate.name].bytes===candidate.bytes&&candidate.bytes<=2097152){
-      try{const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,candidate)));if(token!==epoch||id!==selected||!button.isConnected)return;if(q.schema!=="pulmo.atlas-surfaces/1"||q.ct_sha256!==data.ct_sha256||q.glb_units!=="m"||q.glb!=="atlas.glb")throw Error("Frame evidence mismatch");frame=PulmoHostedAtlas.frameContract(data.source_shape,data.voxel_to_ras_mm,q.model_from_ras_mm,q.ras_from_model);if(!await campusAccess.revalidate(id,[asset,glb,candidate]))throw Error("Frame authorization changed");frameAsset=candidate;}catch{frame=null;frameAsset=null;}
+      try{const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,candidate)));if(token!==epoch||id!==selected||!button.isConnected)return;if(q.schema!=="pulmo.atlas-surfaces/1"||q.ct_sha256!==data.ct_sha256||q.glb_units!=="m"||q.glb!=="atlas.glb")throw Error("Frame evidence mismatch");if(useDisplay&&(q.display_glb!=="atlas-display.glb"||q.display_only!==true))throw Error("Display evidence mismatch");frame=PulmoHostedAtlas.frameContract(data.source_shape,data.voxel_to_ras_mm,q.model_from_ras_mm,q.ras_from_model);if(!await campusAccess.revalidate(id,[asset,chosen,candidate]))throw Error("Frame authorization changed");frameAsset=candidate;}catch{frame=null;frameAsset=null;}
     }
     if(token!==epoch||id!==selected||!button.isConnected||!client.valid())return;
-    closeAtlas();inspection.required=frameAsset?[asset,glb,frameAsset]:[asset,glb];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
-    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===glb.name&&a.sha256===glb.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame);
-    const report=el("details",undefined,"atlas-report");report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
+    if(useDisplay&&!frameAsset)throw Error("Verified display frame required");closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=frameAsset?[asset,chosen,frameAsset]:[asset,chosen];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
+    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay});
+    if(display){const toggle=el("button",useDisplay?"Native scientific geometry":"Refined display geometry");toggle.type="button";toggle.className="atlas-representation";toggle.onclick=()=>action(t=>launch(t,!useDisplay));view.querySelector('.atlas-tools').prepend(toggle);}
+    const report=host.querySelector(".atlas-report")||el("details",undefined,"atlas-report");if(!report.firstChild)report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild&&child!==report)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
    };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
   }else host.append(el("p","No verified combined GLB is available for this case."));return;
  }
