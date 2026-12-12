@@ -72,8 +72,8 @@ def glb(layers,transform):
     raw=json.dumps(doc,separators=(",",":"),allow_nan=False).encode();raw+=b" "*((-len(raw))%4)
     return struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+offset)+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",offset,b"BIN\0")+b"".join(blocks)
 
-def export(output,shape,affine,masks):
-    output.mkdir();transform=frame(shape,affine);layers=[];report={};faces=0
+def export(output,shape,affine,masks,*,display_refinement=False):
+    output.mkdir();transform=frame(shape,affine);layers=[];display_layers=[];report={};faces=0
     for name,mask in masks:
         try:
             p,f,q=surface(mask,affine)
@@ -84,9 +84,18 @@ def export(output,shape,affine,masks):
                 # acquisition-edge caps are deliberately recorded, never repaired.
                 path=output/(name+".stl");stl(path,p,f);q["stl"]=path.name
             layers.append((name,p,f));faces+=len(f);report[name]=q
+            if display_refinement:
+                from r5_surface_fidelity import refine
+                try:
+                    candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0))
+                except (ValueError,RuntimeError,MemoryError):
+                    candidate=p; audit={"state":"NATIVE_FALLBACK","reason":"REFINEMENT_ERROR"}
+                q["display_refinement"]=audit
+                display_layers.append((name,candidate,f))
         except (ValueError,RuntimeError,MemoryError):
             report[name]={"state":"BLOCKED","reason":"EMPTY_OR_SURFACE_BUDGET_OR_TOPOLOGY","stl":None}
     if layers:(output/"atlas.glb").write_bytes(glb(layers,transform))
-    return {"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
+    if display_layers:(output/"atlas-display.glb").write_bytes(glb(display_layers,transform))
+    return {"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
             "triangles":faces,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
