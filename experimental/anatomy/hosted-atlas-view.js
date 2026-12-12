@@ -36,14 +36,35 @@ function parse(b){
 function mul(a,b){
  const c=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)c[i*4+j]+=a[k*4+j]*b[i*4+k];return c;
 }
-function create(host,bytes,active){
+
+function frameContract(shape,aff,model,ras){
+ const mat=x=>Array.isArray(x)&&x.length===4&&x.every(r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite))&&x[3].every((v,i)=>Math.abs(v-(i===3?1:0))<1e-8);
+ check(Array.isArray(shape)&&shape.length===3&&shape.every(v=>Number.isSafeInteger(v)&&v>0)&&mat(aff)&&mat(model)&&mat(ras),"Invalid atlas frame");
+ const mult=(a,b)=>a.map(row=>b[0].map((_,j)=>row.reduce((t,v,k)=>t+v*b[k][j],0)));
+ for(const x of [mult(model,ras),mult(ras,model)])check(x.every((r,i)=>r.every((v,j)=>Math.abs(v-(i===j?1:0))<1e-6)),"Atlas transforms disagree");
+ for(let i=0;i<3;i++)for(let j=0;j<3;j++)check(Math.abs(model.slice(0,3).reduce((t,r)=>t+r[i]*r[j],0)-(i===j?1e-6:0))<1e-11,"Model is not metric");
+ const a=aff.slice(0,3).map(r=>r.slice(0,3)),[x,y,z]=a;
+ const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+ const d=x.reduce((t,v,i)=>t+v*cross(y,z)[i],0);check(Math.abs(d)>1e-12,"Singular CT affine");
+ const columns=[cross(y,z),cross(z,x),cross(x,y)],inverse=columns[0].map((_,i)=>columns.map(c=>c[i]/d));
+ const inv=inverse.map(r=>[...r,-r.reduce((t,v,i)=>t+v*aff[i][3],0)]);inv.push([0,0,0,1]);
+ return {shape:[...shape],modelToIJK:mult(inv,ras),rasFromModel:ras};
+}
+function rayHit(layers,origin,dir,accept=()=>true){
+ let best=null,near=Infinity;
+ for(const l of layers){if(!l.visible)continue;const p=l.pos,idx=l.idx;
+ for(let k=0;k<idx.length;k+=3){const a=idx[k]*3,b=idx[k+1]*3,c=idx[k+2]*3,ex=p[b]-p[a],ey=p[b+1]-p[a+1],ez=p[b+2]-p[a+2],fx=p[c]-p[a],fy=p[c+1]-p[a+1],fz=p[c+2]-p[a+2],hx=dir[1]*fz-dir[2]*fy,hy=dir[2]*fx-dir[0]*fz,hz=dir[0]*fy-dir[1]*fx,det=ex*hx+ey*hy+ez*hz;if(Math.abs(det)<1e-15)continue;
+ const tx=origin[0]-p[a],ty=origin[1]-p[a+1],tz=origin[2]-p[a+2],u=(tx*hx+ty*hy+tz*hz)/det;if(u<0||u>1)continue;const qx=ty*ez-tz*ey,qy=tz*ex-tx*ez,qz=tx*ey-ty*ex,v=(dir[0]*qx+dir[1]*qy+dir[2]*qz)/det;if(v<0||u+v>1)continue;const t=(fx*qx+fy*qy+fz*qz)/det;if(t<0||t>=near)continue;const point=origin.map((v,i)=>v+t*dir[i]);if(!accept(point))continue;near=t;best={point,layer:l.name,triangle:k/3};}}
+ return best;
+}
+function create(host,bytes,active,frame=null){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
  controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
  const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);host.append(controls,tools,canvas,caption);
- let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program;
+ let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program,linkedPlane=null,measure=false,picks=[];
  const g=canvas.getContext("webgl2",{alpha:false,antialias:true,xrCompatible:true});check(g,"WebGL2 unavailable");
  const keep=[];
  function compile(type,source){const h=g.createShader(type);g.shaderSource(h,source);g.compileShader(h);check(g.getShaderParameter(h,g.COMPILE_STATUS),"Atlas shader failed");return h;}
@@ -52,12 +73,12 @@ function create(host,bytes,active){
  vec3 rot(vec3 a){float c=cos(view.x),s=sin(view.x),t=cos(view.y),u=sin(view.y);vec3 b=vec3(c*a.x+s*a.z,a.y,-s*a.x+c*a.z);return vec3(b.x,t*b.y-u*b.z,u*b.y+t*b.z);}
  void main(){vec3 q=p-center;source=q;if(immersive){norm=n;gl_Position=vp*vec4(q+vec3(0.,0.,-.85),1.);}else{q=rot(q)*view.z;norm=rot(n);gl_Position=vec4(q.xy*aspect+pan,q.z*.12,1.);}}`);
  const f=compile(g.FRAGMENT_SHADER,`#version 300 es
- precision highp float;in vec3 norm;in vec3 source;uniform vec3 baseColor;uniform float opacity;uniform int clipAxis;uniform float clipPosition;uniform bool selected;out vec4 color;
+ precision highp float;in vec3 norm;in vec3 source;uniform vec3 baseColor;uniform float opacity;uniform int clipAxis;uniform float clipPosition;uniform bool selected;uniform vec4 slicePlane;uniform bool sliceEnabled;uniform int pointCount;uniform vec3 pointA;uniform vec3 pointB;uniform float pointRadius;out vec4 color;
 void main(){if(clipAxis>0&&source[clipAxis-1]>clipPosition)discard;
 vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;vec3 light=normalize(vec3(-.45,.65,-1.));float d=max(0.,dot(n,light));float rim=pow(1.-abs(n.z),2.);float spec=pow(max(0.,dot(n,normalize(light+vec3(0.,0.,-1.)))),28.);
-vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=mix(c,vec3(.45,.86,1.),.24);color=vec4(c,opacity);}`);
+vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=mix(c,vec3(.45,.86,1.),.24);if(sliceEnabled&&abs(dot(slicePlane.xyz,source)+slicePlane.w)<=.5)c=mix(c,vec3(1.,.72,.17),.90);if((pointCount>0&&distance(source,pointA)<pointRadius)||(pointCount>1&&distance(source,pointB)<pointRadius))c=vec3(1.,.88,.18);color=vec4(c,opacity);}`);
  program=g.createProgram();g.attachShader(program,v);g.attachShader(program,f);g.linkProgram(program);g.deleteShader(v);g.deleteShader(f);check(g.getProgramParameter(program,g.LINK_STATUS),"Atlas shader link failed");
- const loc=Object.fromEntries(["center","view","aspect","immersive","vp","baseColor","pan","opacity","clipAxis","clipPosition","selected"].map(n=>[n,g.getUniformLocation(program,n)]));
+ const loc=Object.fromEntries(["center","view","aspect","immersive","vp","baseColor","pan","opacity","clipAxis","clipPosition","selected","slicePlane","sliceEnabled","pointCount","pointA","pointB","pointRadius"].map(n=>[n,g.getUniformLocation(program,n)]));
  const attr=["p","n"].map(n=>g.getAttribLocation(program,n));
  const initialNetwork=mesh.layers.some(l=>["airway","artery","vein"].includes(l.name));
  for(const l of mesh.layers){
@@ -91,9 +112,19 @@ vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=
  function updateClip(){clipAxis=Number(axis.value);clipPosition=Number(slider.value)/100*mesh.extent;slider.disabled=!clipAxis;clipText.textContent=clipAxis?"Source-coordinate cut · "+slider.value+"% of maximum extent":"Clipping off";draw();}
  axis.onchange=updateClip;slider.oninput=updateClip;slider.disabled=true;
  tools.append(preset,clipping);const help=el("small","Drag: orbit · Shift + drag: pan · Scroll: zoom");tools.append(help);refreshObjects();
+
+ const slice=el("select");slice.setAttribute("aria-label","Linked CT slice highlight");const off=el("option","CT slice highlight off");off.value="";slice.append(off);slice.disabled=true;tools.append(slice);
+ let planeRows=[];function setPlanes(planes){planeRows=frame?planes.filter(p=>Number.isInteger(p.axis)&&p.axis>=0&&p.axis<3&&Number.isInteger(p.index)&&p.index>=0&&p.index<frame.shape[p.axis]):[];slice.replaceChildren(off);for(const p of planeRows){const o=el("option","CT "+"IJK"[p.axis]+" · "+p.index);o.value=String(p.axis);slice.append(o);}slice.disabled=!planeRows.length;linkedPlane=null;draw();}
+ slice.onchange=()=>{const p=planeRows.find(p=>String(p.axis)===slice.value);linkedPlane=null;if(p){const r=frame.modelToIJK[p.axis];linkedPlane=[...r.slice(0,3),r[3]+r.slice(0,3).reduce((t,v,i)=>t+v*mesh.center[i],0)-p.index];}draw();};
+ const measureButton=el("button","Measure surface"),clearMeasure=el("button","Clear points"),measurement=el("small","Load CT imaging to enable linked slice highlights.");measureButton.type=clearMeasure.type="button";measureButton.disabled=!frame;clearMeasure.disabled=true;tools.append(measureButton,clearMeasure);measurement.className="atlas-measurement";host.append(measurement);
+ measureButton.onclick=()=>{measure=!measure;measureButton.setAttribute("aria-pressed",String(measure));measurement.textContent=measure?"Click two visible candidate surfaces. Nearest geometric intersection; not clinical measurement.":"Measurement mode off.";};
+ clearMeasure.onclick=()=>{picks=[];clearMeasure.disabled=true;measurement.textContent="Points cleared.";draw();};
+ function pick(e){if(!frame||!active()||disposed)return;const rect=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height,scale=1.65*zoom/mesh.extent,c=Math.cos(yaw),s=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch),inv=q=>{const x=q[0],y=t*q[1]+u*q[2],z=-u*q[1]+t*q[2];return [c*x-s*z,y,s*x+c*z];};const x=((e.clientX-rect.left)/rect.width*2-1-pan[0])/Math.min(1,h/w)/scale,y=(1-(e.clientY-rect.top)/rect.height*2-pan[1])/Math.min(1,w/h)/scale;
+ const origin=inv([x,y,-10/scale]).map((v,i)=>v+mesh.center[i]),dir=inv([0,0,1]);const hit=rayHit(mesh.layers,origin,dir,p=>!clipAxis||p[clipAxis-1]-mesh.center[clipAxis-1]<=clipPosition);if(!hit){measurement.textContent="No visible surface intersection.";return;}
+ const ras=frame.rasFromModel.slice(0,3).map(r=>r[3]+hit.point.reduce((t,v,i)=>t+v*r[i],0));if(picks.length===2)picks=[];picks.push({...hit,ras});clearMeasure.disabled=false;measurement.textContent=picks.map((p,i)=>(i+1)+": "+p.layer+" RAS "+p.ras.map(v=>v.toFixed(2)).join(", ")+" mm").join(" | ")+(picks.length===2?" | Straight-line distance "+Math.hypot(...picks[0].ras.map((v,i)=>v-picks[1].ras[i])).toFixed(2)+" mm":" | Select second point");draw();}
  g.enable(g.DEPTH_TEST);caption.textContent=mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · candidate geometry · transparency approximate · review pending";
  function render(immersive,vp,w,h){
-  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);g.uniform2fv(loc.pan,pan);g.uniform1i(loc.clipAxis,clipAxis);g.uniform1f(loc.clipPosition,clipPosition);
+  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);g.uniform2fv(loc.pan,pan);g.uniform1i(loc.clipAxis,clipAxis);g.uniform1f(loc.clipPosition,clipPosition);g.uniform1i(loc.sliceEnabled,linkedPlane&&!immersive?1:0);if(linkedPlane)g.uniform4fv(loc.slicePlane,linkedPlane);g.uniform1i(loc.pointCount,immersive?0:picks.length);g.uniform1f(loc.pointRadius,mesh.extent*.009);if(picks[0])g.uniform3fv(loc.pointA,picks[0].point.map((v,i)=>v-mesh.center[i]));if(picks[1])g.uniform3fv(loc.pointB,picks[1].point.map((v,i)=>v-mesh.center[i]));
   if(immersive)g.uniformMatrix4fv(loc.vp,false,vp);
   const visible=mesh.layers.filter(l=>l.visible);const ordered=[...visible.filter(l=>l.opacity===1),...visible.filter(l=>l.opacity<1)];for(const l of ordered){g.uniform3fv(loc.baseColor,l.color);g.uniform1f(loc.opacity,l.opacity);g.uniform1i(loc.selected,selected===l.name?1:0);if(l.opacity<1){g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);}else{g.disable(g.BLEND);g.depthMask(true);}for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}g.depthMask(true);g.disable(g.BLEND);
  }
@@ -105,7 +136,7 @@ vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=
  }
  function scale(s){zoom=Math.min(4,Math.max(.3,zoom*s));draw();}
  home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;pan=[0,0];preset.value="free";draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
- canvas.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);},{signal});
+ canvas.addEventListener("pointerdown",e=>{if(measure){pick(e);return;}drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);},{signal});
  canvas.addEventListener("pointermove",e=>{if(drag){if(e.shiftKey){pan[0]+=2*(e.clientX-drag[0])/Math.max(1,canvas.clientWidth);pan[1]-=2*(e.clientY-drag[1])/Math.max(1,canvas.clientHeight);}else{preset.value="free";yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.57,Math.min(1.57,pitch+(e.clientY-drag[1])*.009));}drag=[e.clientX,e.clientY];draw();}},{signal});
  for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>drag=null,{signal});
  canvas.addEventListener("wheel",e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));},{signal,passive:false});
@@ -127,9 +158,9 @@ vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=
  };
  function clear(){if(disposed)return;disposed=true;observer?.disconnect();abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();clear();caption.textContent="GPU context lost; reopen the atlas";},{signal});
- draw();return {clear,mesh};
+ draw();return {clear,mesh,setPlanes};
 }
-root.PulmoHostedAtlas=Object.freeze({parse,mul,create});
+root.PulmoHostedAtlas=Object.freeze({parse,mul,create,frameContract,rayHit});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedAtlas;
 })(globalThis);
 

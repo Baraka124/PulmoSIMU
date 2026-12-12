@@ -171,3 +171,5 @@ body.shell-cases{
 .shell-cases .pulmo-brand-logo{width:clamp(170px,19vw,270px);height:auto;padding:7px 10px;background:#f0f5f8;border-radius:6px;display:block}.shell-cases .linked-network{grid-column:1/-1;border:1px solid #39576b;border-radius:8px;padding:10px;background:#14232e}.shell-cases .linked-network :is(select,input,button){margin:4px;max-width:100%}.shell-cases .linked-network input{width:125px}.shell-cases .linked-network pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9dbe9}.shell-cases .linked-network canvas{width:100%;height:auto;max-height:300px}
 
 .shell-cases .ui-evidence-summary,.shell-cases .ui-experiment-gate{background:#142532;border:1px solid #37576c;padding:9px;border-radius:6px;margin:6px 0;color:#b8d5e4}.shell-cases #assets>input,.shell-cases #assets>select{width:100%;margin:4px 0}.shell-cases .ui-experiment-gate div{padding:2px 0;font-size:11px}
+
+.shell-cases .atlas-measurement{color:#f3cf95;white-space:normal;min-height:18px;flex:none;padding:2px 6px;font-size:11px}.shell-cases .atlas-tools button[aria-pressed=true]{background:#22566b;border-color:#76d3e8}
