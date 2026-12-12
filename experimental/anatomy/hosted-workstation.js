@@ -2,8 +2,10 @@
 "use strict";
 const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
-let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,inspection=null,inspectionRecheck=false;
+let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,ctLink=null,inspection=null,inspectionRecheck=false;
 function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
+function currentCtLink(){return ctLink&&ctLink.id===selected&&ctLink.digest===record?.workflow?.normalized?.sha256?ctLink:null;}
+function selectCtLink(axis){const link=currentCtLink();if(!link)return;link.axis=axis;for(const b of $("ct-overview").querySelectorAll("[data-ct-axis]"))b.setAttribute("aria-pressed",String(axis!==null&&Number(b.dataset.ctAxis)===axis));atlasViewer?.selectPlane(axis,false);}
 function endInspection(){if(document.body.classList.contains("atlas-open"))setLayout("focus",false);inspection=null;closeAtlas();document.body.classList.remove("atlas-open");$("result").classList.remove("atlas-result");}
 async function verifyInspection(){const current=inspection;if(!current||inspectionRecheck||busy)return;inspectionRecheck=true;try{const ok=await campusAccess.revalidate(current.id,current.required);if(inspection===current&&!ok){resetView();status("Inspection closed: source authorization or identity changed.");}}catch{if(inspection===current){resetView();status("Inspection closed: source verification unavailable.");}}finally{inspectionRecheck=false;}}
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
@@ -179,7 +181,7 @@ function controls(){
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
 function resetView(){endInspection();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
-function clearCase(){setLayout("focus",false);$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
+function clearCase(){ctLink=null;setLayout("focus",false);$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
 function reset(){diagnosticHistory.clear();epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy||refreshing)return;busy=true;const token=epoch;controls();
@@ -189,7 +191,7 @@ async function action(fn){
 }
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.dataset.state=labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":r.workflow?.state||r.state||"";b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;renderList();render();refresh();});list.append(b);}
+ for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.dataset.state=labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":r.workflow?.state||r.state||"";b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;status("Research case selected · inspect available source evidence.");renderList();render();refresh();});list.append(b);}
 }
 function stages(state){
  const steps=["Receipt","Normalization","Reconstruction","Geometry","Experiments"];
@@ -214,7 +216,7 @@ function parentOptions(){
 }
 function render(){
  const wf=record?.workflow;
- $("case-title").textContent=selected?"Case "+selected.slice(0,8):"No active case";$("case-state").textContent=wf?.state?.replaceAll("_"," ")||"—";$("case-state").dataset.state=wf?.state||"";$("reconstruction-status").dataset.state=wf?.state||"";stages(wf?.state);
+ $("case-title").textContent=selected?"Case "+selected.slice(0,8):"No active case";const visibleState=labelLikeInput(wf)&&wf?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":wf?.state||"";$("case-state").textContent=visibleState.replaceAll("_"," ")||"—";$("case-state").dataset.state=visibleState;$("reconstruction-status").dataset.state=wf?.state||"";stages(wf?.state);
  const volume=$("volume");volume.replaceChildren();
  if(wf?.normalized){for(const [k,v] of [["Dimensions",wf.normalized.shape?.join(" × ")],["Spacing (mm)",wf.normalized.spacing_mm?.map(x=>Number(x).toFixed(3)).join(" × ")],["Intensity range (HU)",wf.normalized.intensity_range?.join(" … ")],["SHA-256",wf.normalized.sha256]]){volume.append(el("dt",k),el("dd",v||"—"));}
   const q=wf.normalized.quality;
@@ -334,7 +336,8 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     }
     if(token!==epoch||id!==selected||!button.isConnected||!client.valid())return;
     if(useDisplay&&!frameAsset)throw Error("Verified display frame required");closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=frameAsset?[asset,chosen,frameAsset]:[asset,chosen];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
-    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256}});
+    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256},onPlaneChange:p=>selectCtLink(p?.axis??null)});
+    const link=currentCtLink();if(link){atlasViewer.setPlanes(link.planes);atlasViewer.selectPlane(link.axis,false);}
     if(display){const toggle=el("button",useDisplay?"Native scientific geometry":"Refined display geometry");toggle.type="button";toggle.className="atlas-representation";toggle.onclick=()=>action(t=>launch(t,!useDisplay));view.querySelector('.atlas-tools').prepend(toggle);}
     const report=host.querySelector(".atlas-report")||el("details",undefined,"atlas-report");if(!report.firstChild)report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild&&child!==report)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
    };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
@@ -775,9 +778,9 @@ $("inspect-ct").addEventListener("click",()=>action(async run=>{
   const image=el("img");image.alt="Normalized native voxel plane "+p.axis;
   const url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
   image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
-  const panel=el("figure");panel.append(image,el("figcaption","Axis "+["I","J","K"][p.axis]+" · slice "+p.index+" · "+p.shape.join(" × ")));panels.push(panel);
+  const panel=el("figure");const linkButton=el("button","Highlight plane in 3D");linkButton.type="button";linkButton.dataset.ctAxis=String(p.axis);linkButton.setAttribute("aria-pressed","false");linkButton.onclick=()=>{selectCtLink(p.axis);status("Native plane "+["I","J","K"][p.axis]+" selected · open 3D anatomy to inspect its surface intersection band.");};panel.append(image,el("figcaption","Axis "+["I","J","K"][p.axis]+" · slice "+p.index+" · "+p.shape.join(" × ")),linkButton);panels.push(panel);
  }
- host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;atlasViewer?.setPlanes(data.planes);appendLinkedNetwork(host,data.planes,digest,run,selected);
+ if(new Set(data.planes.map(p=>p.axis)).size!==3)throw Error("Duplicate CT axes");const prior=currentCtLink();ctLink={id:selected,digest,planes:data.planes.map(({axis,index})=>({axis,index})),axis:prior?.axis??null};host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;atlasViewer?.setPlanes(ctLink.planes);selectCtLink(ctLink.axis);appendLinkedNetwork(host,data.planes,digest,run,selected);
  status("Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
 }));
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
@@ -901,7 +904,7 @@ const master=make("div","ui-master-strip"),toggleTop=make("button",""),full=make
 toggleTop.type=full.type=exit.type=native.type="button";toggleTop.textContent="Collapse top";toggleTop.setAttribute("aria-expanded","true");full.textContent="Maximize canvas";full.setAttribute("aria-pressed","false");exit.textContent="Restore workspace";native.textContent="Browser fullscreen";restore.append(exit,native);master.append(toggleTop,full);tools.append(master);v.append(restore);
 const resize=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
 function setTop(on){b.classList.toggle("ui-top-collapsed",on);toggleTop.textContent=on?"Expand top":"Collapse top";toggleTop.setAttribute("aria-expanded",String(!on));resize();}
-function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
+function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){if(b.dataset.uiWorkspace!=="imaging")open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
 toggleTop.onclick=()=>setTop(!b.classList.contains("ui-top-collapsed"));full.onclick=()=>setCanvas(true);exit.onclick=()=>setCanvas(false);
 native.onclick=async()=>{if(document.fullscreenElement===v){await document.exitFullscreen().catch(()=>{});return;}try{await v.requestFullscreen();}catch{native.textContent="Fullscreen unavailable · workspace maximized";}};
 document.addEventListener("fullscreenchange",()=>{native.textContent=document.fullscreenElement===v?"Exit browser fullscreen":"Browser fullscreen";resize();});
@@ -920,7 +923,7 @@ for(const button of actionBody.querySelectorAll("button"))button.addEventListene
 const layoutDismiss=e=>{if(!layoutMenu.contains(e.target))layoutMenu.open=false;if(!actionMenu.contains(e.target))actionMenu.open=false;};document.addEventListener("pointerdown",layoutDismiss);
 for(const pane of [document.querySelector(".navigator"),inspector]){const sizes=pane.querySelector(".ui-size"),menu=make("details","ui-panel-width"),summary=make("summary","");summary.textContent="Panel size";menu.append(summary,sizes);pane.prepend(menu);}
 for(const section of sections){const h=section.querySelector("h3");if(!h)continue;const content=make("div","ui-inspector-content"),toggle=make("button","ui-inspector-toggle");toggle.type="button";toggle.textContent=h.textContent;toggle.setAttribute("aria-expanded",String(section.dataset.uiGroup==="volume"));content.hidden=section.dataset.uiGroup!=="volume";for(const child of [...section.childNodes])if(child!==h)content.append(child);h.replaceChildren(toggle);section.append(content);toggle.onclick=()=>{content.hidden=!content.hidden;toggle.setAttribute("aria-expanded",String(!content.hidden));};}
-const inspectorModeObserver=new MutationObserver(()=>{const name=b.dataset.uiWorkspace;if(name==="evidence"||name==="experiments"){for(const sec of sections){const show=name==="evidence"?sec.dataset.uiGroup==="evidence":sec.dataset.uiGroup==="experiments";if(show){const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content&&toggle){content.hidden=false;toggle.setAttribute("aria-expanded","true");}}}}});inspectorModeObserver.observe(b,{attributes:true,attributeFilter:["data-ui-workspace"]});
+const inspectorModeObserver=new MutationObserver(()=>{const name=b.dataset.uiWorkspace;const group=name==="evidence"?"evidence":name==="experiments"?"experiments":"volume";for(const sec of sections){const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content&&toggle){content.hidden=sec.dataset.uiGroup!==group;toggle.setAttribute("aria-expanded",String(!content.hidden));}}});inspectorModeObserver.observe(b,{attributes:true,attributeFilter:["data-ui-workspace"]});
 
 b.classList.add("ui-docked");open("anatomy");
 })();

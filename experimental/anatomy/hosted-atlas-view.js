@@ -71,7 +71,7 @@ function visibilityHistory(layers,limit=24){
 const cameraViews=Object.freeze({z:[0,0],nz:[Math.PI,0],x:[Math.PI/2,0],nx:[-Math.PI/2,0],y:[0,Math.PI/2],ny:[0,-Math.PI/2]});
 function clipAccept(q,axis,position,reverse,slab){if(!axis)return true;const d=q[axis-1]-position;return slab>0?Math.abs(d)<=slab/2:reverse?d>=0:d<=0;}
 function explodeOffset(layer,center,extent,amount){const d=layer.centroid.map((v,i)=>v-center[i]);const length=Math.hypot(...d);return length>1e-9?d.map(v=>v/length*extent*amount):[0,0,0];}
-function create(host,bytes,active,frame=null,{displayOnly=false,identity=null}={}){
+function create(host,bytes,active,frame=null,{displayOnly=false,identity=null,onPlaneChange=null}={}){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
@@ -134,7 +134,8 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
 
  const slice=el("select");slice.setAttribute("aria-label","Linked CT slice highlight");const off=el("option","CT slice highlight off");off.value="";slice.append(off);slice.disabled=true;tools.append(slice);
  let planeRows=[];function setPlanes(planes){planeRows=frame?planes.filter(p=>Number.isInteger(p.axis)&&p.axis>=0&&p.axis<3&&Number.isInteger(p.index)&&p.index>=0&&p.index<frame.shape[p.axis]):[];slice.replaceChildren(off);for(const p of planeRows){const o=el("option","CT "+"IJK"[p.axis]+" · "+p.index);o.value=String(p.axis);slice.append(o);}slice.disabled=!planeRows.length;linkedPlane=null;draw();}
- slice.onchange=()=>{const p=planeRows.find(p=>String(p.axis)===slice.value);linkedPlane=null;if(p){const r=frame.modelToIJK[p.axis];linkedPlane=[...r.slice(0,3),r[3]+r.slice(0,3).reduce((t,v,i)=>t+v*mesh.center[i],0)-p.index];}draw();};
+ function selectPlane(axis,notify=true){slice.value=axis==null?"":String(axis);const p=planeRows.find(p=>String(p.axis)===slice.value);linkedPlane=null;if(p){const r=frame.modelToIJK[p.axis];linkedPlane=[...r.slice(0,3),r[3]+r.slice(0,3).reduce((t,v,i)=>t+v*mesh.center[i],0)-p.index];}if(notify&&typeof onPlaneChange==="function")onPlaneChange(p?{axis:p.axis,index:p.index}:null);draw();return !!p;}
+ slice.onchange=()=>selectPlane(slice.value===""?null:Number(slice.value));
  const explode=el("input");explode.type="range";explode.min="0";explode.max="30";explode.value="0";explode.setAttribute("aria-label","Exploded view separation");const explodeLabel=el("label","Exploded view · visual only");explodeLabel.append(explode);tools.append(explodeLabel);
  const measureButton=el("button","Measure surface"),clearMeasure=el("button","Clear points"),measurement=el("small","Load CT imaging to enable linked slice highlights.");measureButton.type=clearMeasure.type="button";measureButton.disabled=!frame||displayOnly;clearMeasure.disabled=true;tools.append(measureButton,clearMeasure);if(displayOnly)measurement.textContent="Refined display only · measurements require native scientific geometry.";measurement.className="atlas-measurement";host.append(measurement);
  explode.oninput=()=>{explosion=Number(explode.value)/100;measure=false;measureButton.setAttribute("aria-pressed","false");measureButton.disabled=!frame||displayOnly||explosion>0;saveMeasurement.disabled=explosion>0||picks.length!==2||!identity;measurement.textContent=explosion?"Exploded view · selection and measurements paused; restore separation to zero.":"Original spatial positions restored.";draw();};
@@ -194,7 +195,7 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  };
  function clear(){if(disposed)return;disposed=true;if(pendingFrame)root.cancelAnimationFrame(pendingFrame);pendingFrame=0;observer?.disconnect();abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();clear();caption.textContent="GPU context lost; reopen the atlas";},{signal});
- draw();return {clear,mesh,setPlanes};
+ draw();return {clear,mesh,setPlanes,selectPlane};
 }
 root.PulmoHostedAtlas=Object.freeze({parse,mul,create,frameContract,rayHit,appearance,depthOrder,visibilityHistory,cameraViews,clipAccept,explodeOffset});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedAtlas;

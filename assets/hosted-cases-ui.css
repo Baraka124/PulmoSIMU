@@ -281,3 +281,8 @@ body.shell-cases{
 .shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>figure img{width:100%;height:auto;max-height:58vh;object-fit:contain;display:block}
 .shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>:not(figure):not(h3){grid-column:1/-1}
 @media(max-width:820px){.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview:not([hidden]){grid-template-columns:1fr}}
+
+/* R6.10–R6.12: linked native slice controls and CT focus. */
+.shell-cases #case-state[data-state=CT_INPUT_BLOCKED]{color:#ffd69b;border-color:#956a39;background:#412e18}
+.shell-cases .ui-ct-stage [data-ct-axis][aria-pressed=true]{border-color:#77c7dc;background:#19485b;color:#e5f7fc}
+.shell-cases.ui-docked.ui-canvas-max[data-ui-workspace=imaging] .ui-stage>.ui-ct-stage{padding-top:52px}
