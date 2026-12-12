@@ -102,7 +102,7 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                         volume_audit=audit
                         ijk=(p-np.asarray(affine)[:3,3])@np.linalg.inv(np.asarray(affine)[:3,:3]).T
                         pinned=np.any((ijk<=-.49)|(ijk>=np.asarray(shape)-.51),axis=1)
-                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0),thin_structure=name in ("airway","artery","vein"),pinned=pinned)
+                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0),thin_structure=name in ("airway","artery","vein"),pinned=pinned,vascular=name in ("artery","vein"))
                         display_f=f
                         if volume_audit:audit["volume_attempt"]=volume_audit
                 except (ValueError,RuntimeError,MemoryError):

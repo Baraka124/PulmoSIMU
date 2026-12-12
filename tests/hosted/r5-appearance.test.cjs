@@ -1,0 +1,3 @@
+const {test}=require("node:test");const assert=require("node:assert/strict");const {appearance,depthOrder}=require("../../experimental/anatomy/hosted-atlas-view.js");
+test("scientific colors preserved",()=>{const c=[.1,.2,.3];assert.equal(appearance("artery",c,"scientific"),c);assert.notDeepEqual(appearance("artery",c,"tissue"),appearance("vein",c,"tissue"));});
+test("opaque first then back-to-front, camera dependent",()=>{const a={opacity:.3,centroid:[0,0,2]},b={opacity:.3,centroid:[0,0,-2]},c={opacity:1,centroid:[0,0,0]};assert.deepEqual(depthOrder([b,c,a],0,0),[c,a,b]);assert.deepEqual(depthOrder([b,c,a],Math.PI,0),[c,b,a]);});

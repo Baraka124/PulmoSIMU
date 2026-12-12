@@ -20,8 +20,14 @@ class Integrity(unittest.TestCase):
         np.testing.assert_array_equal(q[0],self.p[0])
         self.assertLessEqual(np.linalg.norm(q-self.p,axis=1).max(),.35*.543+1e-12)
         self.assertTrue(a["thin_structure_guard"])
+    def test_vascular_guard(self):
+        from r5_surface_fidelity import refine
+        q,a=refine(self.p,self.f,[.543,.543,2.],thin_structure=True,vascular=True)
+        self.assertLessEqual(np.linalg.norm(q-self.p,axis=1).max(),.25*.543+1e-12)
+        self.assertTrue(a["vascular_guard"])
     def test_source_absent(self):
         self.assertEqual(mask_diagnostics(np.zeros((2,2,2)))["source_state"],"SOURCE_LABEL_ABSENT")
     def test_source_present(self):
         self.assertEqual(mask_diagnostics(np.ones((2,2,2)))["source_voxels"],8)
 if __name__=="__main__":unittest.main()
+
