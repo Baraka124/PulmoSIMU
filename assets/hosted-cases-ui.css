@@ -145,3 +145,24 @@ body.shell-cases{
 .shell-cases.ui-docked:has(#signin:not([hidden])) .ui-workspaces{display:none}
 @media(max-width:820px){.shell-cases.ui-docked main{display:flex;flex-direction:column}.shell-cases.ui-docked :is(.navigator,.inspector){width:auto!important}.shell-cases.ui-docked .viewport{height:78dvh;min-height:490px}.shell-cases.ui-docked .ui-dock{top:100px}}
 .shell-cases.ui-docked.ui-results-hidden:not(.atlas-open) .ui-stage>.results{display:none!important}.shell-cases.ui-docked.atlas-open .workspace-layout-tools button:last-child{display:none}.shell-cases.ui-docked .ui-stage>.results:has(#result:not(:empty)) h3{margin:0 0 5px}
+
+/* UI05/06: compact object inspector and clipping tools, independent of canvas size. */
+.shell-cases .atlas-viewer{position:relative}
+.shell-cases .atlas-object-panel,.shell-cases .atlas-clip-panel{font-size:12px}
+.shell-cases .atlas-object-panel>summary,.shell-cases .atlas-clip-panel>summary{cursor:pointer;list-style:none;padding:6px 10px;border:1px solid #426377;border-radius:6px;background:#1a303e;color:#bce6f3;font-weight:650}
+.shell-cases .atlas-object-panel>summary::after,.shell-cases .atlas-clip-panel>summary::after{content:" ▾"}
+.shell-cases .atlas-object-body,.shell-cases .atlas-clip-body{position:absolute;top:82px;left:8px;z-index:6;width:min(410px,calc(100% - 16px));max-height:calc(100% - 100px);overflow:auto;background:#122231f5;padding:12px;border:1px solid #426377;border-radius:8px;box-shadow:0 12px 30px #0009}
+.shell-cases .atlas-clip-body{left:auto;right:8px;width:min(300px,calc(100% - 16px));display:grid;gap:8px}
+.shell-cases .atlas-object-actions{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.shell-cases .atlas-object-row{display:grid;grid-template-columns:18px minmax(100px,1fr) minmax(55px,95px) 36px;gap:6px;align-items:center;margin:5px 0}
+.shell-cases .atlas-object-row input[type=range]{width:100%;padding:0}
+.shell-cases .atlas-object-select{text-align:left;font-size:11px;border-left:3px solid #aebfc7}
+.shell-cases .atlas-object-row[data-layer=artery] .atlas-object-select{border-left-color:#d66363}
+.shell-cases .atlas-object-row[data-layer=vein] .atlas-object-select{border-left-color:#5f99dc}
+.shell-cases .atlas-object-row[data-layer=LUL] .atlas-object-select,.shell-cases .atlas-object-row[data-layer=LLL] .atlas-object-select{border-left-color:#6db9d3}
+.shell-cases .atlas-object-row[data-layer=RUL] .atlas-object-select,.shell-cases .atlas-object-row[data-layer=RML] .atlas-object-select,.shell-cases .atlas-object-row[data-layer=RLL] .atlas-object-select{border-left-color:#d8b15e}
+.shell-cases .atlas-object-select[aria-pressed=true]{background:#20586b;border-color:#76d3e8}
+.shell-cases .atlas-object-missing{grid-template-columns:1fr 1fr;color:#a6aeb8;opacity:.72}
+.shell-cases .atlas-object-info{margin:0 0 8px;color:#b9dbe9;font-size:11px}
+.shell-cases .atlas-tools select{font-size:11px;padding:5px;max-width:140px}
+.shell-cases .atlas-tools>small{font-size:10px;color:#9eb4c6}

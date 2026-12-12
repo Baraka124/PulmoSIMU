@@ -43,31 +43,59 @@ function create(host,bytes,active){
  controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
  const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);host.append(controls,tools,canvas,caption);
- let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,program;
+ let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program;
  const g=canvas.getContext("webgl2",{alpha:false,antialias:true,xrCompatible:true});check(g,"WebGL2 unavailable");
  const keep=[];
  function compile(type,source){const h=g.createShader(type);g.shaderSource(h,source);g.compileShader(h);check(g.getShaderParameter(h,g.COMPILE_STATUS),"Atlas shader failed");return h;}
  const v=compile(g.VERTEX_SHADER,`#version 300 es
- precision highp float;in vec3 p;in vec3 n;uniform vec3 center;uniform vec3 view;uniform vec2 aspect;uniform bool immersive;uniform mat4 vp;out vec3 norm;
+ precision highp float;in vec3 p;in vec3 n;uniform vec3 center;uniform vec3 view;uniform vec2 aspect;uniform bool immersive;uniform mat4 vp;uniform vec2 pan;out vec3 norm;out vec3 source;
  vec3 rot(vec3 a){float c=cos(view.x),s=sin(view.x),t=cos(view.y),u=sin(view.y);vec3 b=vec3(c*a.x+s*a.z,a.y,-s*a.x+c*a.z);return vec3(b.x,t*b.y-u*b.z,u*b.y+t*b.z);}
- void main(){vec3 q=p-center;if(immersive){norm=n;gl_Position=vp*vec4(q+vec3(0.,0.,-.85),1.);}else{q=rot(q)*view.z;norm=rot(n);gl_Position=vec4(q.xy*aspect,q.z*.12,1.);}}`);
+ void main(){vec3 q=p-center;source=q;if(immersive){norm=n;gl_Position=vp*vec4(q+vec3(0.,0.,-.85),1.);}else{q=rot(q)*view.z;norm=rot(n);gl_Position=vec4(q.xy*aspect+pan,q.z*.12,1.);}}`);
  const f=compile(g.FRAGMENT_SHADER,`#version 300 es
- precision highp float;in vec3 norm;uniform vec3 baseColor;out vec4 color;void main(){vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;float d=max(0.,dot(n,normalize(vec3(-.4,.7,-1.))));color=vec4(baseColor*(.68+.32*d),1.);}`);
+ precision highp float;in vec3 norm;in vec3 source;uniform vec3 baseColor;uniform float opacity;uniform int clipAxis;uniform float clipPosition;uniform bool selected;out vec4 color;
+void main(){if(clipAxis>0&&source[clipAxis-1]>clipPosition)discard;
+vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;vec3 light=normalize(vec3(-.45,.65,-1.));float d=max(0.,dot(n,light));float rim=pow(1.-abs(n.z),2.);float spec=pow(max(0.,dot(n,normalize(light+vec3(0.,0.,-1.)))),28.);
+vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=mix(c,vec3(.45,.86,1.),.24);color=vec4(c,opacity);}`);
  program=g.createProgram();g.attachShader(program,v);g.attachShader(program,f);g.linkProgram(program);g.deleteShader(v);g.deleteShader(f);check(g.getProgramParameter(program,g.LINK_STATUS),"Atlas shader link failed");
- const loc=Object.fromEntries(["center","view","aspect","immersive","vp","baseColor"].map(n=>[n,g.getUniformLocation(program,n)]));
+ const loc=Object.fromEntries(["center","view","aspect","immersive","vp","baseColor","pan","opacity","clipAxis","clipPosition","selected"].map(n=>[n,g.getUniformLocation(program,n)]));
  const attr=["p","n"].map(n=>g.getAttribLocation(program,n));
  const initialNetwork=mesh.layers.some(l=>["airway","artery","vein"].includes(l.name));
  for(const l of mesh.layers){
   l.buffers=[l.pos,l.nor,l.idx].map((d,i)=>{const b=g.createBuffer(),target=i===2?g.ELEMENT_ARRAY_BUFFER:g.ARRAY_BUFFER;check(b,"GPU buffer allocation");keep.push(b);g.bindBuffer(target,b);g.bufferData(target,d,g.STATIC_DRAW);check(g.getError()===g.NO_ERROR,"Atlas GPU buffer failed");return b;});
-  const box=el("input");box.type="checkbox";box.checked=!initialNetwork||["airway","artery","vein"].includes(l.name);l.visible=box.checked;
-  const label=el("label");label.append(box,document.createTextNode(" "+({airway:"Airways",artery:"Arteries",vein:"Veins",LUL:"Left upper",LLL:"Left lower",RUL:"Right upper",RML:"Right middle",RLL:"Right lower"}[l.name])+" "));controls.append(label);
-  box.addEventListener("change",()=>{l.visible=box.checked;draw();},{signal});
+  l.visible=!initialNetwork||["airway","artery","vein"].includes(l.name);l.opacity=["LUL","LLL","RUL","RML","RLL"].includes(l.name)?.30:1;
  }
- g.enable(g.DEPTH_TEST);caption.textContent=mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · review pending";
+ const labels={airway:"Airways",artery:"Arteries",vein:"Veins",LUL:"Left upper lobe",LLL:"Left lower lobe",RUL:"Right upper lobe",RML:"Right middle lobe",RLL:"Right lower lobe"};
+ const panel=el("details"),summary=el("summary","Anatomical objects"),body=el("div");panel.className="atlas-object-panel";body.className="atlas-object-body";panel.append(summary,body);controls.append(panel);
+ const info=el("p"); info.className="atlas-object-info";body.append(info);
+ const rows=new Map();
+ function refreshObjects(){for(const [name,r] of rows){const l=mesh.layers.find(x=>x.name===name);if(!l)continue;r.box.checked=l.visible;r.select.setAttribute("aria-pressed",String(selected===name));r.alpha.value=String(Math.round(l.opacity*100));r.alphaText.textContent=r.alpha.value+"%";}info.textContent=selected?labels[selected]+" · "+mesh.layers.find(x=>x.name===selected).idx.length/3+" triangles · candidate surface":"Select an available object to inspect or isolate.";isolate.disabled=!selected;restore.disabled=!isolation;summary.textContent="Anatomical objects · "+mesh.layers.filter(l=>l.visible).length+"/"+mesh.layers.length+" visible";}
+ const actions=el("div");actions.className="atlas-object-actions";const isolate=el("button","Isolate selected"),restore=el("button","Restore visibility"),all=el("button","Show all"),net=el("button","Networks only");for(const b of [isolate,restore,all,net])b.type="button";actions.append(isolate,restore,all,net);body.append(actions);
+ function change(){refreshObjects();draw();}
+ for(const [name,labelText] of Object.entries(labels)){
+  const l=mesh.layers.find(x=>x.name===name),row=el("div");row.className="atlas-object-row";row.dataset.layer=name;body.append(row);
+  const label=el("span",labelText);if(!l){row.classList.add("atlas-object-missing");row.append(label,el("small","Not available in artifact"));continue;}
+  const box=el("input");box.type="checkbox";box.setAttribute("aria-label","Show "+labelText);
+  const select=el("button",labelText);select.type="button";select.className="atlas-object-select";
+  const alpha=el("input");alpha.type="range";alpha.min="5";alpha.max="100";alpha.step="5";alpha.setAttribute("aria-label",labelText+" opacity");
+  const alphaText=el("small");row.append(box,select,alpha,alphaText);rows.set(name,{box,select,alpha,alphaText});
+  box.onchange=()=>{l.visible=box.checked;isolation=null;change();};select.onclick=()=>{selected=selected===name?null:name;change();};alpha.oninput=()=>{l.opacity=Number(alpha.value)/100;change();};
+ }
+ isolate.onclick=()=>{if(!selected)return;if(!isolation)isolation=mesh.layers.map(l=>l.visible);for(const l of mesh.layers)l.visible=l.name===selected;change();};
+ restore.onclick=()=>{if(!isolation)return;mesh.layers.forEach((l,i)=>l.visible=isolation[i]);isolation=null;change();};
+ all.onclick=()=>{isolation=null;for(const l of mesh.layers)l.visible=true;change();};
+ net.onclick=()=>{isolation=null;for(const l of mesh.layers)l.visible=["airway","artery","vein"].includes(l.name);change();};
+ const preset=el("select");preset.setAttribute("aria-label","Camera preset");for(const [value,name] of [["free","Free orbit"],["z","Z-axis view"],["x","X-axis view"],["y","Y-axis view"]]){const o=el("option",name);o.value=value;preset.append(o);}preset.onchange=()=>{if(preset.value==="z"){yaw=0;pitch=0;}if(preset.value==="x"){yaw=Math.PI/2;pitch=0;}if(preset.value==="y"){yaw=0;pitch=Math.PI/2;}draw();};
+ const clipping=el("details"),clipSummary=el("summary","Clipping"),clipBody=el("div");clipping.className="atlas-clip-panel";clipBody.className="atlas-clip-body";clipping.append(clipSummary,clipBody);
+ const axis=el("select");axis.setAttribute("aria-label","Source coordinate clipping axis");for(const [i,t] of ["Off","X axis","Y axis","Z axis"].entries()){const o=el("option",t);o.value=String(i);axis.append(o);}
+ const slider=el("input");slider.type="range";slider.min="-50";slider.max="50";slider.value="50";slider.setAttribute("aria-label","Clipping position relative to model center");const clipText=el("small","Clipping off");clipBody.append(axis,slider,clipText);
+ function updateClip(){clipAxis=Number(axis.value);clipPosition=Number(slider.value)/100*mesh.extent;slider.disabled=!clipAxis;clipText.textContent=clipAxis?"Source-coordinate cut · "+slider.value+"% of maximum extent":"Clipping off";draw();}
+ axis.onchange=updateClip;slider.oninput=updateClip;slider.disabled=true;
+ tools.append(preset,clipping);const help=el("small","Drag: orbit · Shift + drag: pan · Scroll: zoom");tools.append(help);refreshObjects();
+ g.enable(g.DEPTH_TEST);caption.textContent=mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · candidate geometry · transparency approximate · review pending";
  function render(immersive,vp,w,h){
-  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);
+  g.useProgram(program);g.uniform3fv(loc.center,mesh.center);g.uniform3f(loc.view,yaw,pitch,1.65*zoom/mesh.extent);g.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));g.uniform1i(loc.immersive,immersive?1:0);g.uniform2fv(loc.pan,pan);g.uniform1i(loc.clipAxis,clipAxis);g.uniform1f(loc.clipPosition,clipPosition);
   if(immersive)g.uniformMatrix4fv(loc.vp,false,vp);
-  for(const l of mesh.layers){if(!l.visible)continue;g.uniform3fv(loc.baseColor,l.color);for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}
+  const visible=mesh.layers.filter(l=>l.visible);const ordered=[...visible.filter(l=>l.opacity===1),...visible.filter(l=>l.opacity<1)];for(const l of ordered){g.uniform3fv(loc.baseColor,l.color);g.uniform1f(loc.opacity,l.opacity);g.uniform1i(loc.selected,selected===l.name?1:0);if(l.opacity<1){g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);}else{g.disable(g.BLEND);g.depthMask(true);}for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}g.depthMask(true);g.disable(g.BLEND);
  }
  function draw(){
   if(disposed||session||!active()||g.isContextLost())return;
@@ -76,9 +104,9 @@ function create(host,bytes,active){
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,w,h);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);render(false,null,w,h);
  }
  function scale(s){zoom=Math.min(4,Math.max(.3,zoom*s));draw();}
- home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
+ home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;pan=[0,0];preset.value="free";draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
  canvas.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);},{signal});
- canvas.addEventListener("pointermove",e=>{if(drag){yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw();}},{signal});
+ canvas.addEventListener("pointermove",e=>{if(drag){if(e.shiftKey){pan[0]+=2*(e.clientX-drag[0])/Math.max(1,canvas.clientWidth);pan[1]-=2*(e.clientY-drag[1])/Math.max(1,canvas.clientHeight);}else{preset.value="free";yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.57,Math.min(1.57,pitch+(e.clientY-drag[1])*.009));}drag=[e.clientX,e.clientY];draw();}},{signal});
  for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>drag=null,{signal});
  canvas.addEventListener("wheel",e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));},{signal,passive:false});
  root.addEventListener("resize",draw,{signal});const observer=typeof ResizeObserver==="function"?new ResizeObserver(draw):null;observer?.observe(canvas);
