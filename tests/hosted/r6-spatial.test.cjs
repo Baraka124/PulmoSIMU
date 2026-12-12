@@ -1,0 +1,4 @@
+const {test}=require("node:test");const assert=require("node:assert/strict");const {cameraViews,clipAccept,explodeOffset}=require("../../experimental/anatomy/hosted-atlas-view.js");
+test("six opposing camera presets",()=>{assert.equal(Object.keys(cameraViews).length,6);assert.equal(cameraViews.x[0],-cameraViews.nx[0]);});
+test("clipping reverse and slab",()=>{assert.equal(clipAccept([2,0,0],1,1,false,0),false);assert.equal(clipAccept([2,0,0],1,1,true,0),true);assert.equal(clipAccept([2,0,0],1,1,false,2),true);assert.equal(clipAccept([3,0,0],1,1,false,2),false);});
+test("explosion reversible and source immutable",()=>{let l={centroid:[2,0,0]};assert.deepEqual(explodeOffset(l,[0,0,0],10,.2),[2,0,0]);assert.deepEqual(explodeOffset(l,[0,0,0],10,0),[0,0,0]);assert.deepEqual(l.centroid,[2,0,0]);});
