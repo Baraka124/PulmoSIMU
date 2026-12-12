@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 
-def refine(vertices, faces, spacing_mm, *, iterations=12):
+def refine(vertices, faces, spacing_mm, *, iterations=12, thin_structure=False, pinned=None):
     """Bounded Taubin relaxation in physical mm; original topology retained.
     Returns a candidate plus audit. Rejected candidates return identical native vertices.
     Displacement limits are engineering guards, not clinical accuracy claims.
@@ -20,12 +20,17 @@ def refine(vertices, faces, spacing_mm, *, iterations=12):
     adj=coo_matrix((np.ones(2*len(a)),(np.r_[a,b],np.r_[b,a])),shape=(len(p),len(p))).tocsr()
     degree=np.asarray(adj.sum(axis=1)).ravel()
     fixed |= degree==0
+    if pinned is not None:
+        pin=np.asarray(pinned,dtype=bool)
+        if pin.shape!=(len(p),):raise ValueError("Invalid pinned vertices")
+        fixed |= pin
     avg=diags(1/np.maximum(degree,1))@adj
     # Guard displacement by both acquisition resolution and local edge length.
     local=np.full(len(p),np.inf)
     lengths=np.linalg.norm(p[a]-p[b],axis=1)
     np.minimum.at(local,a,lengths);np.minimum.at(local,b,lengths)
     cap=np.minimum(.5*float(s.max()),.75*local)
+    if thin_structure:cap=np.minimum(cap,.35*float(s.min()))
     cap[fixed]=0
     q=p.copy()
     for _ in range(iterations):
@@ -44,6 +49,8 @@ def refine(vertices, faces, spacing_mm, *, iterations=12):
     drift=abs(v1-v0)/max(abs(v0),1e-15)
     flipped=int(np.count_nonzero(np.einsum("ij,ij->i",c0,c1)<=0))
     degenerate=int(np.count_nonzero(np.linalg.norm(c1,axis=1)<=1e-12))
-    accepted=bool(np.all(counts==2) and v0>0 and drift<=.02 and flipped==0 and degenerate==0 and np.isfinite(q).all())
-    audit={"state":"DISPLAY_CANDIDATE" if accepted else "NATIVE_FALLBACK","method":"bounded metric Taubin relaxation","spacing_mm":s.tolist(),"iterations":iterations,"max_candidate_displacement_mm":float(displacement.max()),"p95_candidate_displacement_mm":float(np.percentile(displacement,95)),"candidate_volume_drift_fraction":float(drift),"flipped_or_orthogonal_faces":flipped,"degenerate_faces":degenerate,"non_two_incidence_edges":int(np.count_nonzero(counts!=2)),"connectivity_unchanged":True,"self_intersections_assessed":False,"clinical_validation":False,"scientific_geometry_replaced":False}
+    from r5_integrity import component_audit
+    components=component_audit(p,q,f)
+    accepted=bool(components["component_guard_pass"] and np.all(counts==2) and v0>0 and drift<=.02 and flipped==0 and degenerate==0 and np.isfinite(q).all())
+    audit={"state":"DISPLAY_CANDIDATE" if accepted else "NATIVE_FALLBACK","method":"bounded metric Taubin relaxation","spacing_mm":s.tolist(),"iterations":iterations,"max_candidate_displacement_mm":float(displacement.max()),"p95_candidate_displacement_mm":float(np.percentile(displacement,95)),"candidate_volume_drift_fraction":float(drift),"flipped_or_orthogonal_faces":flipped,"degenerate_faces":degenerate,"non_two_incidence_edges":int(np.count_nonzero(counts!=2)),"connectivity_unchanged":True,"self_intersections_assessed":False,"clinical_validation":False,"scientific_geometry_replaced":False,"thin_structure_guard":bool(thin_structure),"pinned_vertices":int(fixed.sum()),"component_audit":components}
     return (q if accepted else p.copy()),audit

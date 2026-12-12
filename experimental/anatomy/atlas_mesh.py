@@ -75,10 +75,12 @@ def glb(layers,transform):
 def export(output,shape,affine,masks,*,display_refinement=False):
     output.mkdir();transform=frame(shape,affine);layers=[];display_layers=[];report={};faces=0;display_faces=0
     for name,mask in masks:
+        from r5_integrity import mask_diagnostics
+        source=mask_diagnostics(mask)
         try:
             p,f,q=surface(mask,affine)
             if faces+len(f)>MAX_TOTAL_FACES:raise ValueError("Atlas face budget")
-            q["state"]="SURFACE_REVIEW_PENDING";q["stl"]=None
+            q.update(source);q["state"]="SURFACE_REVIEW_PENDING";q["stl"]=None
             if q["closed_oriented_edge_vertex_manifold"] and q["signed_volume_mm3"]>0:
                 # No certified print readiness: possible self intersections and
                 # acquisition-edge caps are deliberately recorded, never repaired.
@@ -98,7 +100,9 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                             audit={"state":"NATIVE_FALLBACK","reason":"VOLUME_EXTRACTION_OR_BUDGET"}
                     if audit.get("state")!="DISPLAY_CANDIDATE":
                         volume_audit=audit
-                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0))
+                        ijk=(p-np.asarray(affine)[:3,3])@np.linalg.inv(np.asarray(affine)[:3,:3]).T
+                        pinned=np.any((ijk<=-.49)|(ijk>=np.asarray(shape)-.51),axis=1)
+                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0),thin_structure=name in ("airway","artery","vein"),pinned=pinned)
                         display_f=f
                         if volume_audit:audit["volume_attempt"]=volume_audit
                 except (ValueError,RuntimeError,MemoryError):
@@ -108,8 +112,19 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                     candidate,display_f=p,f
                     q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET"}
                 display_layers.append((name,candidate,display_f));display_faces+=len(display_f)
-        except (ValueError,RuntimeError,MemoryError):
-            report[name]={"state":"BLOCKED","reason":"EMPTY_OR_SURFACE_BUDGET_OR_TOPOLOGY","stl":None}
+        except (ValueError,RuntimeError,MemoryError) as exc:
+            reason=("SOURCE_LABEL_ABSENT" if not source["source_voxels"] else
+                    "NATIVE_FACE_BUDGET" if isinstance(exc,ValueError) and str(exc) in ("Surface face budget","Atlas face budget") else
+                    "NATIVE_SURFACE_ERROR")
+            report[name]={"state":"BLOCKED","reason":reason,"stl":None,**source}
+            if display_refinement and reason=="NATIVE_FACE_BUDGET" and name in ("LUL","LLL","RUL","RML","RLL"):
+                from r5_integrity import preview_lobe
+                try:
+                    p,f,audit=preview_lobe(mask,affine,min(MAX_FACES,MAX_TOTAL_FACES-display_faces))
+                    display_layers.append((name,p,f));display_faces+=len(f)
+                    report[name]["display_refinement"]=audit
+                except (ValueError,RuntimeError,MemoryError):
+                    report[name]["display_refinement"]={"state":"BLOCKED","reason":"NO_GUARDED_DISPLAY_RECOVERY"}
     if layers:(output/"atlas.glb").write_bytes(glb(layers,transform))
     if display_layers and display_faces>MAX_TOTAL_FACES:
         display_layers=layers;display_faces=faces
