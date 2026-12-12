@@ -706,6 +706,31 @@ $("show-surface").addEventListener("click",()=>action(async run=>{
 $("surface-home").addEventListener("click",surface.home);
 $("surface-in").addEventListener("click",()=>surface.scale(1.2));
 $("surface-out").addEventListener("click",()=>surface.scale(1/1.2));
+
+function appendLinkedNetwork(host,planes,digest,run,id){
+ const panel=el("section",undefined,"linked-network"),heading=el("h3","CT-linked network inspection"),load=el("button","Load verified network coordinates"),out=el("div");load.type="button";panel.append(heading,el("p","Compare native voxel slice indices with source-linked network nodes. This is not a segmentation overlay or clinical navigation."),load,out);host.append(panel);
+ load.onclick=()=>action(async token=>{
+  if(token!==run||selected!==id||record?.workflow?.normalized?.sha256!==digest||!panel.isConnected)return;
+  const asset=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/network-graph.json");if(!asset)throw Error("Network artifact unavailable for this case");
+  const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,asset)));
+  if(token!==epoch||selected!==id||!panel.isConnected)return;
+  if(!await campusAccess.revalidate(id,[asset]))throw Error("Network authorization changed");
+  if(token!==epoch||selected!==id||!panel.isConnected)return;
+  const shape=data.source_shape,aff=data.voxel_to_ras_mm;
+  if(data.schema!=="pulmo.atlas-networks/1"||data.ct_sha256!==digest||!Array.isArray(shape)||shape.length!==3||!shape.every(v=>Number.isSafeInteger(v)&&v>0)||!Array.isArray(aff)||aff.length!==4||!aff.every(r=>Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)))throw Error("Network CT identity or affine mismatch");
+  for(const p of planes)if(p.index<0||p.index>=shape[p.axis])throw Error("CT slice index outside network source grid");
+  const entries=Object.entries(data.networks||{}).filter(([k])=>["airway","artery","vein"].includes(k));
+  for(const [k,g] of entries){if(!Array.isArray(g.nodes_ijk)||!Array.isArray(g.nodes_ras_mm)||g.nodes_ijk.length!==g.nodes_ras_mm.length||g.nodes_ijk.length>250000||!Array.isArray(g.edges)||g.edges.length>500000)throw Error("Invalid network coordinate arrays");for(let i=0;i<g.nodes_ijk.length;i++){const p=g.nodes_ijk[i],r=g.nodes_ras_mm[i];if(!Array.isArray(p)||p.length!==3||!p.every((v,j)=>Number.isInteger(v)&&v>=0&&v<shape[j])||!Array.isArray(r)||r.length!==3||!r.every((v,j)=>Number.isFinite(v)&&Math.abs(v-(aff[j][3]+p.reduce((s,x,k)=>s+x*aff[j][k],0)))<.001))throw Error("Network affine coordinate mismatch");}for(const edge of g.edges)if(!Array.isArray(edge)||edge.length!==2||!edge.every(i=>Number.isInteger(i)&&i>=0&&i<g.nodes_ijk.length))throw Error("Invalid network edge");}
+  if(!entries.some(([,g])=>g.nodes_ijk.length))throw Error("No usable network nodes");
+  out.replaceChildren();const network=el("select"),plane=el("select"),node=el("input"),second=el("input"),choose=el("button","Inspect coordinates"),result=el("pre"),canvas=el("canvas");canvas.width=640;canvas.height=420;canvas.className="field-chart";canvas.setAttribute("aria-label","Independent native voxel network slice projection");
+  network.setAttribute("aria-label","Network");plane.setAttribute("aria-label","CT plane");node.type=second.type="number";node.min=second.min="0";node.step=second.step="1";node.value="0";second.placeholder="Optional second node";node.setAttribute("aria-label","First node index");second.setAttribute("aria-label","Second node index");choose.type="button";
+  for(const [k,g] of entries){if(!g.nodes_ijk.length)continue;const o=el("option",k+" · "+g.nodes_ijk.length+" nodes");o.value=k;network.append(o);}
+  for(const p of planes){const o=el("option","Axis "+["I","J","K"][p.axis]+" · slice "+p.index);o.value=p.axis;plane.append(o);}
+  const paint=()=>{if(token!==epoch||selected!==id||!client.valid()||!assets.some(a=>a.asset_id===asset.asset_id&&a.sha256===asset.sha256)){out.replaceChildren(el("p","Network access ended; reload verified coordinates."));return;}const g=data.networks[network.value],p=planes.find(p=>p.axis===Number(plane.value)),axes=[0,1,2].filter(i=>i!==p.axis),ctx=canvas.getContext("2d"),scale=Math.min(570/Math.max(1,shape[axes[0]]-1),350/Math.max(1,shape[axes[1]]-1)),xy=q=>[35+q[axes[0]]*scale,35+q[axes[1]]*scale];ctx.fillStyle="#09121b";ctx.fillRect(0,0,640,420);ctx.fillStyle="#a9c5d6";ctx.font="12px system-ui";ctx.fillText("Native index projection · not registered image overlay",20,18);let count=0;ctx.fillStyle="#74cee6";for(const q of g.nodes_ijk)if(q[p.axis]===p.index){const pos=xy(q);ctx.fillRect(pos[0]-1,pos[1]-1,3,3);count++;}const i=Number(node.value),j=second.value===""?null:Number(second.value);if(node.value===""||!Number.isInteger(i)||i<0||i>=g.nodes_ijk.length||j!==null&&(!Number.isInteger(j)||j<0||j>=g.nodes_ijk.length)){result.textContent="Enter valid zero-based node IDs.";return;}const q=g.nodes_ijk[i],r=g.nodes_ras_mm[i],d=q[p.axis]-p.index;if(d===0){ctx.strokeStyle="#f1bc72";const pos=xy(q);ctx.beginPath();ctx.arc(pos[0],pos[1],6,0,Math.PI*2);ctx.stroke();}const length=j===null?null:Math.hypot(...r.map((v,k)=>v-g.nodes_ras_mm[j][k]));const edge=j!==null&&g.edges.some(e=>e[0]===i&&e[1]===j||e[1]===i&&e[0]===j);result.textContent="Exact slice nodes: "+count+"\nNode "+i+" · IJK "+q.join(", ")+"\nRAS (mm): "+r.map(v=>v.toFixed(3)).join(", ")+"\nSlice offset: "+d+" voxels"+(length===null?"":"\nEuclidean separation: "+length.toFixed(3)+" mm · "+(edge?"direct graph edge":"not a direct graph edge")+" · not path length");};
+  network.onchange=()=>{node.value="0";second.value="";paint();};plane.onchange=choose.onclick=paint;out.append(network,plane,el("p","Node IDs · optional second point for Euclidean separation"),node,second,choose,canvas,result);paint();
+ });
+}
+
 $("inspect-ct").addEventListener("click",()=>action(async run=>{
  const digest=record?.workflow?.normalized?.sha256;
  const data=await client.preview(selected,digest);
@@ -720,7 +745,7 @@ $("inspect-ct").addEventListener("click",()=>action(async run=>{
   image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
   const panel=el("figure");panel.append(image,el("figcaption","Axis "+["I","J","K"][p.axis]+" · slice "+p.index+" · "+p.shape.join(" × ")));panels.push(panel);
  }
- host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;
+ host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;appendLinkedNetwork(host,data.planes,digest,run,selected);
  status("Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
 }));
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));

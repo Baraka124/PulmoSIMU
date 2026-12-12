@@ -166,3 +166,6 @@ body.shell-cases{
 .shell-cases .atlas-object-info{margin:0 0 8px;color:#b9dbe9;font-size:11px}
 .shell-cases .atlas-tools select{font-size:11px;padding:5px;max-width:140px}
 .shell-cases .atlas-tools>small{font-size:10px;color:#9eb4c6}
+
+/* UI07–08: source coordinate comparison and custom wordmark */
+.shell-cases .pulmo-brand-logo{width:clamp(170px,19vw,270px);height:auto;padding:7px 10px;background:#f0f5f8;border-radius:6px;display:block}.shell-cases .linked-network{grid-column:1/-1;border:1px solid #39576b;border-radius:8px;padding:10px;background:#14232e}.shell-cases .linked-network :is(select,input,button){margin:4px;max-width:100%}.shell-cases .linked-network input{width:125px}.shell-cases .linked-network pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b9dbe9}.shell-cases .linked-network canvas{width:100%;height:auto;max-height:300px}
