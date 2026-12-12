@@ -907,5 +907,18 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&b.classList.contain
 $("signout").addEventListener("click",()=>{setCanvas(false);setTop(false);});
 new MutationObserver(()=>{if(!$("signin").hidden){if(b.classList.contains("ui-canvas-max"))setCanvas(false);if(b.classList.contains("ui-top-collapsed"))setTop(false);}}).observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
 
+
+/* T01C: consolidate the master area without duplicating scientific actions. */
+const layoutMenu=make("details","ui-layout-menu"),layoutSummary=make("summary","");layoutSummary.textContent="Layout";const layoutBody=make("div","ui-layout-menu-body");layoutMenu.append(layoutSummary,layoutBody);
+for(const id of ["toggle-cases","toggle-inspector","toggle-focus"])layoutBody.append($(id));layoutBody.append(resultToggle,toggleTop);
+tools.prepend(layoutMenu);master.prepend(toggleTop); // direct recovery remains accessible after top collapse
+const caseStrip=make("div","ui-case-strip"),actionMenu=make("details","ui-action-menu"),actionSummary=make("summary",""),actionBody=make("div","ui-action-menu-body");actionSummary.textContent="Open anatomy";actionMenu.append(actionSummary,actionBody);
+const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,$("show-atlas"),actionMenu);v.insertBefore(caseStrip,status);
+for(const button of actionBody.querySelectorAll("button"))button.addEventListener("click",()=>{actionMenu.open=false;});
+const layoutDismiss=e=>{if(!layoutMenu.contains(e.target))layoutMenu.open=false;if(!actionMenu.contains(e.target))actionMenu.open=false;};document.addEventListener("pointerdown",layoutDismiss);
+for(const pane of [document.querySelector(".navigator"),inspector]){const sizes=pane.querySelector(".ui-size"),menu=make("details","ui-panel-width"),summary=make("summary","");summary.textContent="Panel size";menu.append(summary,sizes);pane.prepend(menu);}
+for(const section of sections){const h=section.querySelector("h3");if(!h)continue;const content=make("div","ui-inspector-content"),toggle=make("button","ui-inspector-toggle");toggle.type="button";toggle.textContent=h.textContent;toggle.setAttribute("aria-expanded",String(section.dataset.uiGroup==="volume"));content.hidden=section.dataset.uiGroup!=="volume";for(const child of [...section.childNodes])if(child!==h)content.append(child);h.replaceChildren(toggle);section.append(content);toggle.onclick=()=>{content.hidden=!content.hidden;toggle.setAttribute("aria-expanded",String(!content.hidden));};}
+const inspectorModeObserver=new MutationObserver(()=>{const name=b.dataset.uiWorkspace;if(name==="evidence"||name==="experiments"){for(const sec of sections){const show=name==="evidence"?sec.dataset.uiGroup==="evidence":sec.dataset.uiGroup==="experiments";if(show){const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content&&toggle){content.hidden=false;toggle.setAttribute("aria-expanded","true");}}}}});inspectorModeObserver.observe(b,{attributes:true,attributeFilter:["data-ui-workspace"]});
+
 b.classList.add("ui-docked");open("anatomy");
 })();

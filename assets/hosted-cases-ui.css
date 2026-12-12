@@ -228,3 +228,45 @@ body.shell-cases{
 .shell-cases.ui-docked.atlas-open .atlas-report summary{font-size:11px;padding:5px}
 .shell-cases.ui-docked.ui-canvas-max .atlas-result>.atlas-report,.shell-cases.ui-docked.ui-canvas-max .atlas-toolbar-overlay{display:none!important}
 .shell-cases.ui-docked.ui-canvas-max .atlas-viewer>.atlas-canvas{height:100%!important;width:100%!important}
+
+/* T01C: compact case command bar; secondary controls remain available on demand. */
+.shell-cases.ui-docked{grid-template-rows:52px minmax(0,1fr) 25px}
+.shell-cases.ui-docked header{padding:0 15px;gap:14px}
+.shell-cases.ui-docked .pulmo-brand-logo{width:clamp(145px,13vw,205px);padding:4px 7px}
+.shell-cases.ui-docked main{padding:7px;gap:7px}
+.shell-cases.ui-docked .viewport{padding:0 8px 8px}
+.shell-cases.ui-docked .workspace-layout-tools{min-height:32px;padding:3px 0;justify-content:space-between}
+.shell-cases.ui-docked .workspace-layout-tools .ui-master-strip{margin-left:auto}
+.shell-cases.ui-docked .ui-case-strip{display:flex;align-items:center;gap:6px;min-height:37px;padding:3px 0;border-bottom:1px solid #293c4b}
+.shell-cases.ui-docked .ui-case-strip>.pane-head{min-width:0;flex:1;min-height:0;margin:0;padding:0;border:0}
+.shell-cases.ui-docked .ui-case-strip h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell-cases.ui-docked .ui-case-strip #case-state{font-size:9px;padding:4px 6px}
+.shell-cases.ui-docked .ui-case-strip>button{font-size:11px;min-height:29px;padding:5px 8px;white-space:nowrap}
+.shell-cases.ui-docked #notice{font-size:10px;margin:2px 0;max-height:24px}
+.shell-cases.ui-docked .ui-workspaces{padding:3px 0;gap:3px}
+.shell-cases.ui-docked .ui-workspaces button{font-size:11px;min-height:28px;padding:4px 9px;border-color:transparent;background:transparent}
+.shell-cases.ui-docked .ui-workspaces button[aria-pressed=true]{background:#153a4a;border-color:#487e91}
+.shell-cases.ui-docked :is(.ui-layout-menu,.ui-action-menu,.ui-panel-width)>summary{cursor:pointer;list-style:none;padding:5px 8px;font-size:11px;background:#1a2934;border:1px solid #385366;border-radius:5px;color:#c7dfeb;white-space:nowrap}
+.shell-cases.ui-docked :is(.ui-layout-menu,.ui-action-menu,.ui-panel-width)>summary::after{content:" ▾"}
+.shell-cases.ui-docked :is(.ui-layout-menu,.ui-action-menu){position:relative;z-index:20}
+.shell-cases.ui-docked :is(.ui-layout-menu-body,.ui-action-menu-body){position:absolute;top:calc(100% + 4px);left:0;display:grid;gap:5px;min-width:175px;background:#142331;border:1px solid #426377;padding:7px;border-radius:7px;box-shadow:0 8px 24px #0008}
+.shell-cases.ui-docked .ui-action-menu-body{left:auto;right:0;min-width:210px}
+.shell-cases.ui-docked :is(.ui-action-menu-body,.ui-layout-menu-body) button{font-size:11px;text-align:left;min-height:29px;margin:0}
+.shell-cases.ui-docked :is(.ui-layout-menu,.ui-action-menu):not([open])>div{display:none}
+.shell-cases.ui-docked .ui-panel-width{float:right;margin:9px 0 0 6px}
+.shell-cases.ui-docked .ui-panel-width .ui-size{flex-wrap:wrap}
+.shell-cases.ui-docked .navigator .pane-head,.shell-cases.ui-docked .inspector .pane-head{min-height:43px;padding:9px 0;margin:0 0 6px}
+.shell-cases.ui-docked .record{margin:5px 0;min-height:50px;padding:8px 9px;gap:3px}
+.shell-cases.ui-docked .record strong{font-size:12px}
+.shell-cases.ui-docked .record span{font-size:9px}
+.shell-cases.ui-docked .inspector section{padding:5px 0;margin:5px 0}
+.shell-cases.ui-docked .ui-inspector-toggle{width:100%;text-align:left;background:transparent;border:0;padding:5px 0;min-height:24px;color:#b9d1df;font-size:11px;letter-spacing:.04em}
+.shell-cases.ui-docked .ui-inspector-toggle::after{content:" +";float:right}
+.shell-cases.ui-docked .ui-inspector-toggle[aria-expanded=true]::after{content:" −"}
+.shell-cases.ui-docked .inspector h3{margin:3px 0}
+.shell-cases.ui-docked .inspector dl{font-size:11px;gap:6px 9px}
+.shell-cases.ui-docked.ui-top-collapsed{grid-template-rows:0 minmax(0,1fr) 25px}
+.shell-cases.ui-docked.ui-top-collapsed .ui-case-strip,.shell-cases.ui-docked.layout-focus .ui-case-strip{display:none!important}
+.shell-cases.ui-docked.ui-canvas-max{grid-template-rows:0 minmax(0,1fr) 0}
+.shell-cases.ui-docked.atlas-open .workspace-layout-tools .ui-layout-menu-body button:last-child{display:block}
+@media(max-width:820px){.shell-cases.ui-docked{grid-template-rows:auto 1fr auto}.shell-cases.ui-docked .ui-case-strip{flex-wrap:wrap}.shell-cases.ui-docked.ui-top-collapsed{grid-template-rows:0 1fr auto}.shell-cases.ui-docked.ui-canvas-max{grid-template-rows:0 minmax(0,1fr) 0}}
