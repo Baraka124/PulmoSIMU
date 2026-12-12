@@ -334,7 +334,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     }
     if(token!==epoch||id!==selected||!button.isConnected||!client.valid())return;
     if(useDisplay&&!frameAsset)throw Error("Verified display frame required");closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=frameAsset?[asset,chosen,frameAsset]:[asset,chosen];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
-    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay});
+    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256}});
     if(display){const toggle=el("button",useDisplay?"Native scientific geometry":"Refined display geometry");toggle.type="button";toggle.className="atlas-representation";toggle.onclick=()=>action(t=>launch(t,!useDisplay));view.querySelector('.atlas-tools').prepend(toggle);}
     const report=host.querySelector(".atlas-report")||el("details",undefined,"atlas-report");if(!report.firstChild)report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild&&child!==report)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
    };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
@@ -852,7 +852,7 @@ const stage=make("div","ui-stage"), dock=make("section","ui-dock"), workflow=mak
 const title=make("div","ui-dock-head"), label=make("strong",""), close=make("button","");close.type="button";close.textContent="Close panel ×";title.append(label,close);dock.append(title,workflow,imaging,physiology);
 const move=(host,nodes)=>nodes.forEach(n=>{if(n)host.append(n);});
 move(workflow,[v.querySelector(".session-local"),$("stages"),$("campus-case-status"),$("campus-stations"),$("reconstruction-status"),$("case-diagnostics-panel")]);
-move(imaging,[$("inspect-ct"),$("ct-overview")]);move(physiology,[$("measured-physiology")]);
+move(imaging,[$("inspect-ct"),$("ct-overview")]);imaging.classList.add("ui-ct-stage");stage.append(imaging);move(physiology,[$("measured-physiology")]);
 const result=v.querySelector(".results");
 const resultToggle=make("button","");resultToggle.type="button";resultToggle.textContent="Results";resultToggle.setAttribute("aria-expanded","true");resultToggle.onclick=()=>{const hidden=b.classList.toggle("ui-results-hidden");resultToggle.setAttribute("aria-expanded",String(!hidden));};tools.append(resultToggle);
 move(stage,[$("immersive-pane"),$("surface-pane"),$("graph-pane"),result]);
@@ -863,7 +863,7 @@ const buttons={}; let mode="anatomy";
 function open(name){
  mode=name;b.dataset.uiWorkspace=name;
  for(const [k,btn] of Object.entries(buttons))btn.setAttribute("aria-pressed",String(k===name));
- const isDock=["workflow","imaging","physiology"].includes(name);
+ const isDock=["workflow","physiology"].includes(name);
  dock.hidden=!isDock;workflow.hidden=name!=="workflow";imaging.hidden=name!=="imaging";physiology.hidden=name!=="physiology";
  label.textContent={workflow:"Case workflow",imaging:"CT source inspection",physiology:"Measured respiratory physiology"}[name]||"";
  if(name==="physiology")$("measured-physiology").open=true;
@@ -915,7 +915,7 @@ const layoutMenu=make("details","ui-layout-menu"),layoutSummary=make("summary","
 for(const id of ["toggle-cases","toggle-inspector","toggle-focus"])layoutBody.append($(id));layoutBody.append(resultToggle,toggleTop);
 tools.prepend(layoutMenu);master.prepend(toggleTop); // direct recovery remains accessible after top collapse
 const caseStrip=make("div","ui-case-strip"),actionMenu=make("details","ui-action-menu"),actionSummary=make("summary",""),actionBody=make("div","ui-action-menu-body");actionSummary.textContent="Open anatomy";actionMenu.append(actionSummary,actionBody);
-const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,$("show-atlas"),actionMenu);v.insertBefore(caseStrip,status);
+const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,actionMenu);v.insertBefore(caseStrip,status);
 for(const button of actionBody.querySelectorAll("button"))button.addEventListener("click",()=>{actionMenu.open=false;});
 const layoutDismiss=e=>{if(!layoutMenu.contains(e.target))layoutMenu.open=false;if(!actionMenu.contains(e.target))actionMenu.open=false;};document.addEventListener("pointerdown",layoutDismiss);
 for(const pane of [document.querySelector(".navigator"),inspector]){const sizes=pane.querySelector(".ui-size"),menu=make("details","ui-panel-width"),summary=make("summary","");summary.textContent="Panel size";menu.append(summary,sizes);pane.prepend(menu);}

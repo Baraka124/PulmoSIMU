@@ -270,3 +270,14 @@ body.shell-cases{
 .shell-cases.ui-docked.ui-canvas-max{grid-template-rows:0 minmax(0,1fr) 0}
 .shell-cases.ui-docked.atlas-open .workspace-layout-tools .ui-layout-menu-body button:last-child{display:block}
 @media(max-width:820px){.shell-cases.ui-docked{grid-template-rows:auto 1fr auto}.shell-cases.ui-docked .ui-case-strip{flex-wrap:wrap}.shell-cases.ui-docked.ui-top-collapsed{grid-template-rows:0 1fr auto}.shell-cases.ui-docked.ui-canvas-max{grid-template-rows:0 minmax(0,1fr) 0}}
+
+/* R6.09: CT owns the same master stage; anatomy stays mounted but hidden. */
+.shell-cases.ui-docked .ui-stage>.ui-ct-stage{display:none}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] .ui-stage>.ui-ct-stage:not([hidden]){display:flex!important;position:absolute;inset:0;flex-direction:column;gap:8px;overflow:auto;background:#0b141e;padding:12px;z-index:12}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] .ui-stage>:not(.ui-ct-stage){visibility:hidden;pointer-events:none}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:10px;width:100%;margin:0}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>h3{grid-column:1/-1}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>figure{margin:0;min-width:0;background:#05080c;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:5px}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>figure img{width:100%;height:auto;max-height:58vh;object-fit:contain;display:block}
+.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview>:not(figure):not(h3){grid-column:1/-1}
+@media(max-width:820px){.shell-cases.ui-docked[data-ui-workspace="imaging"] #ct-overview:not([hidden]){grid-template-columns:1fr}}
