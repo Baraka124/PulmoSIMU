@@ -63,7 +63,7 @@ function create(host,bytes,active,frame=null){
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
  controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
- const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);host.append(controls,tools,canvas,caption);
+ const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);const toolbar=el("details"),toolbarTitle=el("summary","Anatomy tools"),toolbarBody=el("div");toolbar.className="atlas-toolbar-overlay";toolbarBody.className="atlas-toolbar-content";toolbarBody.append(controls,tools);toolbar.append(toolbarTitle,toolbarBody);host.append(canvas,toolbar,caption);
  let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program,linkedPlane=null,measure=false,picks=[];
  const g=canvas.getContext("webgl2",{alpha:false,antialias:true,xrCompatible:true});check(g,"WebGL2 unavailable");
  const keep=[];
