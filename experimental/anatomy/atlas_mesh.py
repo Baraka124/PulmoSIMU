@@ -73,7 +73,7 @@ def glb(layers,transform):
     return struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+offset)+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",offset,b"BIN\0")+b"".join(blocks)
 
 def export(output,shape,affine,masks,*,display_refinement=False):
-    output.mkdir();transform=frame(shape,affine);layers=[];display_layers=[];report={};faces=0
+    output.mkdir();transform=frame(shape,affine);layers=[];display_layers=[];report={};faces=0;display_faces=0
     for name,mask in masks:
         try:
             p,f,q=surface(mask,affine)
@@ -87,14 +87,34 @@ def export(output,shape,affine,masks,*,display_refinement=False):
             if display_refinement:
                 from r5_surface_fidelity import refine
                 try:
-                    candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0))
+                    candidate,display_f,audit=p,f,{}
+                    # Only lobar layers use resampling: independently reconstructed thin
+                    # airway and vascular branches must not be erased by interpolation.
+                    if name in ("LUL","LLL","RUL","RML","RLL"):
+                        from r5_volume_surface import candidate as volume_candidate
+                        try:
+                            candidate,display_f,audit=volume_candidate(mask,affine,p,f,q)
+                        except (ValueError,RuntimeError,MemoryError):
+                            audit={"state":"NATIVE_FALLBACK","reason":"VOLUME_EXTRACTION_OR_BUDGET"}
+                    if audit.get("state")!="DISPLAY_CANDIDATE":
+                        volume_audit=audit
+                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0))
+                        display_f=f
+                        if volume_audit:audit["volume_attempt"]=volume_audit
                 except (ValueError,RuntimeError,MemoryError):
-                    candidate=p; audit={"state":"NATIVE_FALLBACK","reason":"REFINEMENT_ERROR"}
+                    candidate=p;display_f=f; audit={"state":"NATIVE_FALLBACK","reason":"REFINEMENT_ERROR"}
                 q["display_refinement"]=audit
-                display_layers.append((name,candidate,f))
+                if display_faces+len(display_f)>MAX_TOTAL_FACES:
+                    candidate,display_f=p,f
+                    q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET"}
+                display_layers.append((name,candidate,display_f));display_faces+=len(display_f)
         except (ValueError,RuntimeError,MemoryError):
             report[name]={"state":"BLOCKED","reason":"EMPTY_OR_SURFACE_BUDGET_OR_TOPOLOGY","stl":None}
     if layers:(output/"atlas.glb").write_bytes(glb(layers,transform))
+    if display_layers and display_faces>MAX_TOTAL_FACES:
+        display_layers=layers;display_faces=faces
+        for q in report.values():
+            if "display_refinement" in q:q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET"}
     if display_layers:(output/"atlas-display.glb").write_bytes(glb(display_layers,transform))
     return {"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
