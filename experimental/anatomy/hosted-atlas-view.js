@@ -128,11 +128,15 @@ vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=
   if(immersive)g.uniformMatrix4fv(loc.vp,false,vp);
   const visible=mesh.layers.filter(l=>l.visible);const ordered=[...visible.filter(l=>l.opacity===1),...visible.filter(l=>l.opacity<1)];for(const l of ordered){g.uniform3fv(loc.baseColor,l.color);g.uniform1f(loc.opacity,l.opacity);g.uniform1i(loc.selected,selected===l.name?1:0);if(l.opacity<1){g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);g.depthMask(false);}else{g.disable(g.BLEND);g.depthMask(true);}for(let i=0;i<2;i++){g.bindBuffer(g.ARRAY_BUFFER,l.buffers[i]);g.enableVertexAttribArray(attr[i]);g.vertexAttribPointer(attr[i],3,g.FLOAT,false,0,0);}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,l.buffers[2]);g.drawElements(g.TRIANGLES,l.idx.length,g.UNSIGNED_INT,0);}g.depthMask(true);g.disable(g.BLEND);
  }
- function draw(){
-  if(disposed||session||!active()||g.isContextLost())return;
-  const w=Math.max(1,Math.min(1800,Math.round(canvas.clientWidth*(root.devicePixelRatio||1)))),h=Math.max(1,Math.min(1200,Math.round(canvas.clientHeight*(root.devicePixelRatio||1))));
+ let pendingFrame=0,resolution="balanced",lastStats=-Infinity;
+ const quality=el("select"),perf=el("small");quality.setAttribute("aria-label","Render resolution");for(const [v,t] of [["fast","Performance"],["balanced","Balanced"],["detail","Detail"]]){const op=el("option",t);op.value=v;quality.append(op);}quality.value=resolution;quality.onchange=()=>{resolution=quality.value;lastStats=-Infinity;draw();};tools.append(quality);perf.className="atlas-performance";host.append(perf);
+ function draw(){if(disposed||session||pendingFrame||!active())return;pendingFrame=root.requestAnimationFrame(()=>{pendingFrame=0;paint();});}
+ function paint(){
+  if(disposed||session||!active()||g.isContextLost()||!canvas.clientWidth||!canvas.clientHeight)return;
+  const start=performance.now(),ratio=Math.min(root.devicePixelRatio||1,resolution==="detail"?2:resolution==="fast"?.75:1.25),maxW=resolution==="fast"?1000:1800,maxH=resolution==="fast"?700:1200;
+  const w=Math.max(1,Math.min(maxW,Math.round(canvas.clientWidth*ratio))),h=Math.max(1,Math.min(maxH,Math.round(canvas.clientHeight*ratio)));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,w,h);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);render(false,null,w,h);
+  g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,w,h);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);render(false,null,w,h);if(start-lastStats>350){lastStats=start;perf.textContent=w+" × "+h+" render pixels · "+(performance.now()-start).toFixed(1)+" ms CPU submission · "+Math.round(mesh.layers.reduce((n,l)=>n+l.pos.byteLength+l.nor.byteLength+l.idx.byteLength,0)/1048576)+" MiB geometry buffers per copy";}
  }
  function scale(s){zoom=Math.min(4,Math.max(.3,zoom*s));draw();}
  home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;pan=[0,0];preset.value="free";draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
@@ -156,7 +160,7 @@ vec3 c=baseColor*(.44+.56*d)+vec3(.12,.18,.22)*rim+vec3(.17)*spec;if(selected)c=
    next.updateRenderState({baseLayer:new root.XRWebGLLayer(next,g)});ref=await next.requestReferenceSpace("local");xrButton.textContent="Exit atlas VR";xrButton.disabled=false;next.requestAnimationFrame(xrFrame);
   }catch(e){if(session)try{await session.end();}catch{}session=null;if(!disposed){caption.textContent="VR unavailable: "+e.message;xrButton.disabled=false;draw();}}
  };
- function clear(){if(disposed)return;disposed=true;observer?.disconnect();abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
+ function clear(){if(disposed)return;disposed=true;if(pendingFrame)root.cancelAnimationFrame(pendingFrame);pendingFrame=0;observer?.disconnect();abort.abort();if(session)session.end().catch(()=>{});for(const b of keep)g.deleteBuffer(b);g.deleteProgram(program);}
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();clear();caption.textContent="GPU context lost; reopen the atlas";},{signal});
  draw();return {clear,mesh,setPlanes};
 }

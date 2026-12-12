@@ -122,6 +122,26 @@ function labelLikeInput(wf){
  return Array.isArray(r)&&r.length===2&&r.every(Number.isFinite)&&r[0]>=0&&r[0]<=r[1]&&r[1]<=16;
 }
 const stageNames={PREFLIGHT:"Input integrity",INFERENCE:"Airway inference",MASK_FRAME_VALIDATION:"Mask coordinate validation",GEOMETRY:"Airway geometry",REGIONAL_GEOMETRY:"Regional geometry",LUNG_MODEL:"Whole-lung inference",COMPUTATIONAL_ATLAS:"Computational atlas",PUBLICATION_VALIDATION:"Publication integrity"};
+
+const diagnosticHistory=new Map();
+function diagnosticAdvice(wf,configured){
+ if(!wf)return "Select an authorized research case.";
+ if(labelLikeInput(wf))return "Select the original chest CT in HU; do not retry a label mask.";
+ if(wf.state==="ANATOMY_FAILED"){switch(wf.reason){case "EXECUTION_TIMEOUT":return "Execution exceeded its limit. Use bounded retry only if available; otherwise review worker capacity.";case "PROVIDER_OR_GEOMETRY_FAILURE":return "Review the recorded failed stage and source evidence. Do not repeatedly upload identical CT.";case "INTEGRITY_OR_STORAGE_FAILURE":return "Review artifact integrity and storage configuration before any retry.";default:return "Export case evidence and review the reported failure before requesting recovery.";}}
+ if(wf.state==="ANATOMY_REVIEW_PENDING")return "Inspect derived anatomy and quality evidence; review pending is not scientific validation.";
+ if(wf.state==="ANATOMY_WAITING_STORAGE")return "Wait for workspace capacity; avoid duplicate reconstruction requests.";
+ if(wf.state==="NORMALIZED_REVIEW_PENDING")return configured?"Review source CT and research-input attestation before reconstruction.":"Reconstruction runtime unavailable; inspect CT or check service status.";
+ return "Follow the workflow state; do not queue duplicate requests.";
+}
+function renderDiagnostics(){
+ const h=$("case-diagnostics");if(!h)return;const wf=record?.workflow;
+ if(!selected||!client.valid()||!wf){h.replaceChildren(el("p","No authorized case selected."));return;}
+ const event={state:String(wf.state||"UNKNOWN"),reason:String(wf.reason||""),stage:String(wf.failed_stage||wf.progress_stage||""),retries:Number(wf.manual_retries||0)};
+ let rows=diagnosticHistory.get(selected)||[];const last=rows.at(-1);if(!last||["state","reason","stage","retries"].some(k=>last[k]!==event[k])){rows=[...rows,{...event,observed_at:new Date().toISOString()}].slice(-30);diagnosticHistory.set(selected,rows);}
+ const summary=el("dl",undefined,"metric-grid");for(const [k,v] of [["State",event.state],["Reason",event.reason||"Not reported"],["Stage",event.stage||"Not reported"],["Manual retries",event.retries],["Worker configured",caps?.anatomy_configured?"Yes":"No / unavailable"]])summary.append(el("dt",k),el("dd",v));
+ const advice=el("p",diagnosticAdvice(wf,caps?.anatomy_configured),"diagnostic-advice"),history=el("details");history.open=!!h.querySelector("details[open]");const title=el("summary","Observed session transitions · "+rows.length);history.append(title);for(const row of [...rows].reverse())history.append(el("p",row.observed_at+" · "+row.state+(row.stage?" · "+row.stage:"")+(row.reason?" · "+row.reason:"")));
+ h.replaceChildren(summary,advice,history,el("small","Session-observed transitions only; not a complete server-side audit log. Existing retry limits and permissions remain enforced."));
+}
 function reconstructionMessage(wf,configured){
  if(!wf?.normalized)return "Awaiting normalized input";
  if(labelLikeInput(wf)&&wf.state!=="ANATOMY_REVIEW_PENDING")return "Input blocked · label-like intensity range. Select the original chest CT in HU, not a segmentation mask.";
@@ -139,7 +159,7 @@ function reconstructionMessage(wf,configured){
  return "Normalized volume ready · "+(configured?"Reconstruction available":"Reconstruction unavailable");
 }
 function controls(){
- const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();renderRegistry();
+ const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();renderRegistry();renderDiagnostics();
  $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
  $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&!labelLikeInput(wf)&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
  $("retry-anatomy").disabled=busy||!caps?.anatomy_configured;
@@ -160,7 +180,7 @@ function controls(){
 }
 function resetView(){endInspection();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
 function clearCase(){setLayout("focus",false);$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
-function reset(){epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
+function reset(){diagnosticHistory.clear();epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy||refreshing)return;busy=true;const token=epoch;controls();
  try{await fn(token);}
@@ -829,7 +849,7 @@ const bar=make("nav","ui-workspaces");bar.setAttribute("aria-label","Case worksp
 const stage=make("div","ui-stage"), dock=make("section","ui-dock"), workflow=make("div","ui-workflow"), imaging=make("div","ui-imaging"), physiology=make("div","ui-physiology");
 const title=make("div","ui-dock-head"), label=make("strong",""), close=make("button","");close.type="button";close.textContent="Close panel ×";title.append(label,close);dock.append(title,workflow,imaging,physiology);
 const move=(host,nodes)=>nodes.forEach(n=>{if(n)host.append(n);});
-move(workflow,[v.querySelector(".session-local"),$("stages"),$("campus-case-status"),$("campus-stations"),$("reconstruction-status")]);
+move(workflow,[v.querySelector(".session-local"),$("stages"),$("campus-case-status"),$("campus-stations"),$("reconstruction-status"),$("case-diagnostics-panel")]);
 move(imaging,[$("inspect-ct"),$("ct-overview")]);move(physiology,[$("measured-physiology")]);
 const result=v.querySelector(".results");
 const resultToggle=make("button","");resultToggle.type="button";resultToggle.textContent="Results";resultToggle.setAttribute("aria-expanded","true");resultToggle.onclick=()=>{const hidden=b.classList.toggle("ui-results-hidden");resultToggle.setAttribute("aria-expanded",String(!hidden));};tools.append(resultToggle);
