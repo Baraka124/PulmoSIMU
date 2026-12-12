@@ -176,3 +176,31 @@ body.shell-cases{
 
 /* UI11–13 diagnostics, compact viewport and rendering telemetry */
 .shell-cases #case-diagnostics-panel{margin:8px 0;padding:10px;border:1px solid #37566b;border-radius:8px;background:#14232e}.shell-cases .diagnostic-advice{color:#f0cb8c}.shell-cases #case-diagnostics details{max-height:210px;overflow:auto}.shell-cases .atlas-performance{font-size:10px;color:#91acbd;flex:none;padding:1px 5px}.shell-cases.ui-docked .ui-stage{min-width:0}.shell-cases.ui-docked .atlas-tools{max-height:110px;overflow:auto}.shell-cases.ui-docked .atlas-object-body,.shell-cases.ui-docked .atlas-clip-body{z-index:7}@media(max-height:650px){.shell-cases.ui-docked .workspace-layout-tools button,.shell-cases.ui-docked .case-view-tools button,.shell-cases.ui-docked .ui-workspaces button{min-height:25px;padding:3px 6px}.shell-cases.ui-docked .atlas-tools{max-height:75px}.shell-cases.ui-docked .ui-dock{top:80px}}
+
+/* T01 master-area correction: reclaim chrome and preserve the original canvas node. */
+.shell-cases.ui-docked .ui-master-strip{display:flex;gap:4px;align-items:center}
+.shell-cases.ui-docked .ui-master-strip button{font-size:11px;min-height:30px}
+.shell-cases.ui-docked .ui-canvas-restore{display:none}
+.shell-cases.ui-docked.ui-top-collapsed{grid-template-rows:0 minmax(0,1fr) 30px}
+.shell-cases.ui-docked.ui-top-collapsed>header{display:none!important}
+.shell-cases.ui-docked.ui-top-collapsed .viewport>:is(.pane-head,#notice,.case-view-tools,.ui-workspaces){display:none!important}
+.shell-cases.ui-docked.ui-top-collapsed .ui-dock{top:48px}
+.shell-cases.ui-docked.ui-canvas-max{height:100dvh;grid-template-rows:0 minmax(0,1fr) 0}
+.shell-cases.ui-docked.ui-canvas-max>:is(header,footer){display:none!important}
+.shell-cases.ui-docked.ui-canvas-max main{display:grid!important;grid-template-columns:minmax(0,1fr);padding:0;gap:0}
+.shell-cases.ui-docked.ui-canvas-max main>:is(.navigator,.inspector){display:none!important}
+.shell-cases.ui-docked.ui-canvas-max .viewport{height:100%;min-height:0;padding:0;border:0;border-radius:0;overflow:hidden;background:#09131d}
+.shell-cases.ui-docked.ui-canvas-max .viewport>*:not(.ui-stage):not(.ui-canvas-restore){display:none!important}
+.shell-cases.ui-docked.ui-canvas-max .ui-stage{height:100%;min-height:0}
+.shell-cases.ui-docked.ui-canvas-max .ui-stage>.results:not(:has(.atlas-viewer)){display:none!important}
+.shell-cases.ui-docked.ui-canvas-max .ui-stage>.results:has(.atlas-viewer){inset:0;max-height:none;padding:0;border:0;border-radius:0;background:#09131d}
+.shell-cases.ui-docked.ui-canvas-max .atlas-result>:not(.atlas-viewer),.shell-cases.ui-docked.ui-canvas-max .atlas-viewer>:not(.atlas-canvas){display:none!important}
+.shell-cases.ui-docked.ui-canvas-max .atlas-viewer{padding:0;border:0;border-radius:0;gap:0}
+.shell-cases.ui-docked.ui-canvas-max .atlas-canvas{flex:1 1 0;height:0;min-height:0;border-radius:0}
+.shell-cases.ui-docked.ui-canvas-max .canvas-wrap{border:0;border-radius:0}
+.shell-cases.ui-docked.ui-canvas-max .ui-canvas-restore{position:absolute;top:10px;right:12px;display:flex;gap:6px;z-index:30;background:#132331dd;border:1px solid #416278;padding:5px;border-radius:8px}
+.shell-cases.ui-docked.ui-canvas-max .ui-canvas-restore button{font-size:11px;min-height:30px}
+.shell-cases.ui-docked .viewport:fullscreen{height:100%;width:100%;background:#09131d}
+@media(max-width:820px){.shell-cases.ui-docked.ui-top-collapsed{grid-template-rows:0 1fr auto}.shell-cases.ui-docked.ui-canvas-max{height:100dvh;min-height:0;grid-template-rows:0 minmax(0,1fr) 0}}
+
+.shell-cases.ui-docked.atlas-open .workspace-layout-tools .ui-master-strip button:last-child{display:inline-flex!important}.shell-cases.ui-docked .pulmo-brand-logo{width:clamp(155px,15vw,230px);padding:5px 8px}.shell-cases.ui-docked .ui-master-strip{margin-left:5px}.shell-cases.ui-docked .workspace-layout-tools{gap:5px}.shell-cases.ui-docked .ui-canvas-restore button:focus-visible{outline:2px solid #78d6ed;outline-offset:2px}

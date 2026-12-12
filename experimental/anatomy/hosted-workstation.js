@@ -893,5 +893,19 @@ for(const [pane,key] of [[document.querySelector(".navigator"),"cases"],[inspect
  }
  pane.prepend(sizes);
 }
+
+/* T01: master chrome can be reclaimed independently; never remount the viewer. */
+const master=make("div","ui-master-strip"),toggleTop=make("button",""),full=make("button",""),restore=make("div","ui-canvas-restore"),exit=make("button",""),native=make("button","");
+toggleTop.type=full.type=exit.type=native.type="button";toggleTop.textContent="Collapse top";toggleTop.setAttribute("aria-expanded","true");full.textContent="Maximize canvas";full.setAttribute("aria-pressed","false");exit.textContent="Restore workspace";native.textContent="Browser fullscreen";restore.append(exit,native);master.append(toggleTop,full);tools.append(master);v.append(restore);
+const resize=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
+function setTop(on){b.classList.toggle("ui-top-collapsed",on);toggleTop.textContent=on?"Expand top":"Collapse top";toggleTop.setAttribute("aria-expanded",String(!on));resize();}
+function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
+toggleTop.onclick=()=>setTop(!b.classList.contains("ui-top-collapsed"));full.onclick=()=>setCanvas(true);exit.onclick=()=>setCanvas(false);
+native.onclick=async()=>{if(document.fullscreenElement===v){await document.exitFullscreen().catch(()=>{});return;}try{await v.requestFullscreen();}catch{native.textContent="Fullscreen unavailable · workspace maximized";}};
+document.addEventListener("fullscreenchange",()=>{native.textContent=document.fullscreenElement===v?"Exit browser fullscreen":"Browser fullscreen";resize();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&b.classList.contains("ui-canvas-max")&&!document.fullscreenElement){e.preventDefault();setCanvas(false);}});
+$("signout").addEventListener("click",()=>{setCanvas(false);setTop(false);});
+new MutationObserver(()=>{if(!$("signin").hidden){if(b.classList.contains("ui-canvas-max"))setCanvas(false);if(b.classList.contains("ui-top-collapsed"))setTop(false);}}).observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
+
 b.classList.add("ui-docked");open("anatomy");
 })();
