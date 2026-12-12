@@ -304,7 +304,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     if(token!==epoch||id!==selected||!button.isConnected)return;
     closeAtlas();inspection.required=[asset,glb];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
     atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===glb.name&&a.sha256===glb.sha256));
-    const report=el("details",undefined,"atlas-report");report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");setLayout("focus",true);requestAnimationFrame(()=>view.scrollIntoView({block:"nearest"}));
+    const report=el("details",undefined,"atlas-report");report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
    };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
   }else host.append(el("p","No verified combined GLB is available for this case."));return;
  }
@@ -707,7 +707,6 @@ $("surface-home").addEventListener("click",surface.home);
 $("surface-in").addEventListener("click",()=>surface.scale(1.2));
 $("surface-out").addEventListener("click",()=>surface.scale(1/1.2));
 $("inspect-ct").addEventListener("click",()=>action(async run=>{
- resetView();
  const digest=record?.workflow?.normalized?.sha256;
  const data=await client.preview(selected,digest);
  if(run!==epoch)return;
@@ -784,3 +783,60 @@ else{status("Hosted processing is not connected. The existing Railway endpoint a
 
 
 
+
+/* UI03/04: presentation-only docking, existing nodes and event handlers retained. */
+(function(){
+"use strict";
+const $=id=>document.getElementById(id), v=document.querySelector(".viewport"), b=document.body;
+const make=(tag,cls)=>{const e=document.createElement(tag);e.className=cls;return e;};
+const tools=v.querySelector(".workspace-layout-tools"), heading=v.querySelector(".pane-head"), status=$("notice");
+const bar=make("nav","ui-workspaces");bar.setAttribute("aria-label","Case workspaces");
+const stage=make("div","ui-stage"), dock=make("section","ui-dock"), workflow=make("div","ui-workflow"), imaging=make("div","ui-imaging"), physiology=make("div","ui-physiology");
+const title=make("div","ui-dock-head"), label=make("strong",""), close=make("button","");close.type="button";close.textContent="Close panel ×";title.append(label,close);dock.append(title,workflow,imaging,physiology);
+const move=(host,nodes)=>nodes.forEach(n=>{if(n)host.append(n);});
+move(workflow,[v.querySelector(".session-local"),$("stages"),$("campus-case-status"),$("campus-stations"),$("reconstruction-status")]);
+move(imaging,[$("inspect-ct"),$("ct-overview")]);move(physiology,[$("measured-physiology")]);
+const result=v.querySelector(".results");
+const resultToggle=make("button","");resultToggle.type="button";resultToggle.textContent="Results";resultToggle.setAttribute("aria-expanded","true");resultToggle.onclick=()=>{const hidden=b.classList.toggle("ui-results-hidden");resultToggle.setAttribute("aria-expanded",String(!hidden));};tools.append(resultToggle);
+move(stage,[$("immersive-pane"),$("surface-pane"),$("graph-pane"),result]);
+v.append(bar,stage,dock);
+const inspector=document.querySelector(".inspector"), sections=[...inspector.querySelectorAll(":scope > section")];
+sections.forEach((s,i)=>s.dataset.uiGroup=i===0?"volume":i===sections.length-1?"experiments":"evidence");
+const buttons={}; let mode="anatomy";
+function open(name){
+ mode=name;b.dataset.uiWorkspace=name;
+ for(const [k,btn] of Object.entries(buttons))btn.setAttribute("aria-pressed",String(k===name));
+ const isDock=["workflow","imaging","physiology"].includes(name);
+ dock.hidden=!isDock;workflow.hidden=name!=="workflow";imaging.hidden=name!=="imaging";physiology.hidden=name!=="physiology";
+ label.textContent={workflow:"Case workflow",imaging:"CT source inspection",physiology:"Measured respiratory physiology"}[name]||"";
+ if(name==="physiology")$("measured-physiology").open=true;
+ if(name==="experiments"||name==="evidence"){
+  if(b.classList.contains("layout-focus"))$("toggle-focus").click();
+  if(b.classList.contains("layout-inspector"))$("toggle-inspector").click();
+  inspector.scrollTop=0;
+ }
+ if(name==="imaging"&&$("ct-overview").hidden&&!$("inspect-ct").disabled)$("inspect-ct").click();
+ if(name==="workflow"&&b.classList.contains("layout-workflow"))$("toggle-workflow").click();
+ requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
+}
+for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["physiology","Physiology"],["experiments","Experiments"],["evidence","Evidence"],["workflow","Workflow"]]){
+ const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>open(key);buttons[key]=btn;bar.append(btn);
+}
+close.onclick=()=>open("anatomy");
+$("toggle-workflow").hidden=true;
+$("toggle-focus").addEventListener("click",()=>{if(b.classList.contains("layout-focus"))open("anatomy");});
+$("show-atlas").addEventListener("click",()=>open("anatomy"));
+$("show-surface").addEventListener("click",()=>open("anatomy"));
+$("open-immersive").addEventListener("click",()=>open("anatomy"));
+$("signout").addEventListener("click",()=>{open("anatomy");for(const key of ["cases","inspector"])if(b.classList.contains("layout-"+key))$("toggle-"+key).click();});
+let caseName=heading.textContent;
+new MutationObserver(()=>{const n=$("case-title").textContent;if(n!==caseName){caseName=n;open("anatomy");}}).observe($("case-title"),{childList:true,subtree:true,characterData:true});
+for(const [pane,key] of [[document.querySelector(".navigator"),"cases"],[inspector,"inspector"]]){
+ const sizes=make("div","ui-size"), caption=make("span","");caption.textContent="Panel width";sizes.append(caption);
+ for(const [id,txt] of [["narrow","−"],["normal","Default"],["wide","+"]]){
+  const btn=make("button","");btn.type="button";btn.textContent=txt;btn.setAttribute("aria-label",key+" panel "+id);btn.onclick=()=>{pane.dataset.width=id;requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));};sizes.append(btn);
+ }
+ pane.prepend(sizes);
+}
+b.classList.add("ui-docked");open("anatomy");
+})();
