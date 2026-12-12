@@ -65,14 +65,17 @@ function depthOrder(layers,yaw,pitch){
  const depth=l=>{const [x,y,z]=l.centroid||[0,0,0];return u*y+t*(-s*x+c*z);};
  return [...layers.filter(l=>l.opacity===1),...layers.filter(l=>l.opacity<1).sort((a,b)=>depth(b)-depth(a))];
 }
+function visibilityHistory(layers,limit=24){
+ const stack=[];return {remember(){stack.push(layers.map(l=>l.visible));if(stack.length>limit)stack.shift();},undo(){const state=stack.pop();if(!state)return false;layers.forEach((l,i)=>l.visible=state[i]);return true;},get available(){return stack.length>0;}};
+}
 function create(host,bytes,active,frame=null,{displayOnly=false}={}){
  const mesh=parse(bytes),abort=new AbortController(),signal=abort.signal;
  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
  const controls=el("div"),canvas=el("canvas"),caption=el("p"),xrButton=el("button","Enter atlas VR"),home=el("button","Reset view"),zoomIn=el("button","+"),zoomOut=el("button","−");
- controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.style.touchAction="none";
+ controls.className="atlas-layers";canvas.className="field-chart atlas-canvas";caption.className="atlas-caption";canvas.setAttribute("aria-label","Interactive research atlas");canvas.tabIndex=0;canvas.style.touchAction="none";
  for(const b of [xrButton,home,zoomIn,zoomOut])b.type="button";
  const tools=el("div");tools.className="atlas-tools";tools.append(home,zoomOut,zoomIn,xrButton);const toolbar=el("details"),toolbarTitle=el("summary","Anatomy tools"),toolbarBody=el("div");toolbar.className="atlas-toolbar-overlay";toolbarBody.className="atlas-toolbar-content";toolbarBody.append(controls,tools);toolbar.append(toolbarTitle,toolbarBody);host.append(canvas,toolbar,caption);
- let disposed=false,session=null,ref=null,drag=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program,linkedPlane=null,measure=false,picks=[],appearanceMode="tissue";
+ let disposed=false,session=null,ref=null,drag=null,gesture=null,yaw=.35,pitch=.15,zoom=1,pan=[0,0],clipAxis=0,clipPosition=1,selected=null,isolation=null,program,linkedPlane=null,measure=false,picks=[],appearanceMode="tissue";
  const g=canvas.getContext("webgl2",{alpha:false,antialias:true,xrCompatible:true});check(g,"WebGL2 unavailable");
  const keep=[];
  function compile(type,source){const h=g.createShader(type);g.shaderSource(h,source);g.compileShader(h);check(g.getShaderParameter(h,g.COMPILE_STATUS),"Atlas shader failed");return h;}
@@ -95,12 +98,14 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
   let sum=[0,0,0];for(let j=0;j<l.pos.length;j++)sum[j%3]+=l.pos[j];l.centroid=sum.map(v=>v/(l.pos.length/3));
   l.visible=!initialNetwork||["airway","artery","vein"].includes(l.name);l.opacity=["LUL","LLL","RUL","RML","RLL"].includes(l.name)?.30:1;
  }
+ const history=visibilityHistory(mesh.layers);
  const labels={airway:"Airways",artery:"Arteries",vein:"Veins",LUL:"Left upper lobe",LLL:"Left lower lobe",RUL:"Right upper lobe",RML:"Right middle lobe",RLL:"Right lower lobe"};
  const panel=el("details"),summary=el("summary","Anatomical objects"),body=el("div");panel.className="atlas-object-panel";body.className="atlas-object-body";panel.append(summary,body);controls.append(panel);
  const info=el("p"); info.className="atlas-object-info";body.append(info);
  const rows=new Map();
- function refreshObjects(){for(const [name,r] of rows){const l=mesh.layers.find(x=>x.name===name);if(!l)continue;r.box.checked=l.visible;r.select.setAttribute("aria-pressed",String(selected===name));r.alpha.value=String(Math.round(l.opacity*100));r.alphaText.textContent=r.alpha.value+"%";}info.textContent=selected?labels[selected]+" · "+mesh.layers.find(x=>x.name===selected).idx.length/3+" triangles · candidate surface":"Select an available object to inspect or isolate.";isolate.disabled=!selected;restore.disabled=!isolation;summary.textContent="Anatomical objects · "+mesh.layers.filter(l=>l.visible).length+"/"+mesh.layers.length+" visible";}
- const actions=el("div");actions.className="atlas-object-actions";const isolate=el("button","Isolate selected"),restore=el("button","Restore visibility"),all=el("button","Show all"),net=el("button","Networks only");for(const b of [isolate,restore,all,net])b.type="button";actions.append(isolate,restore,all,net);body.append(actions);
+ function refreshObjects(){for(const [name,r] of rows){const l=mesh.layers.find(x=>x.name===name);if(!l)continue;r.box.checked=l.visible;r.select.setAttribute("aria-pressed",String(selected===name));r.alpha.value=String(Math.round(l.opacity*100));r.alphaText.textContent=r.alpha.value+"%";}info.textContent=selected?labels[selected]+" · "+mesh.layers.find(x=>x.name===selected).idx.length/3+" triangles · candidate surface":"Select an available object to inspect or isolate.";isolate.disabled=!selected;restore.disabled=!isolation;undo.disabled=!history.available;quickIsolate.disabled=!selected;quickUndo.disabled=!history.available;selectionStatus.textContent=selected?labels[selected]:"No object selected";toolbarTitle.textContent=selected?"Anatomy tools · "+labels[selected]:"Anatomy tools";summary.textContent="Anatomical objects · "+mesh.layers.filter(l=>l.visible).length+"/"+mesh.layers.length+" visible";}
+ const selectionStatus=el("small","No object selected"),quickIsolate=el("button","Isolate"),quickUndo=el("button","Undo visibility");quickIsolate.type=quickUndo.type="button";tools.prepend(selectionStatus,quickIsolate,quickUndo);
+ const actions=el("div");actions.className="atlas-object-actions";const isolate=el("button","Isolate selected"),restore=el("button","Restore visibility"),all=el("button","Show all"),net=el("button","Networks only"),undo=el("button","Undo visibility");for(const b of [isolate,restore,all,net,undo])b.type="button";actions.append(isolate,restore,all,net,undo);body.append(actions);
  function change(){refreshObjects();draw();}
  for(const [name,labelText] of Object.entries(labels)){
   const l=mesh.layers.find(x=>x.name===name),row=el("div");row.className="atlas-object-row";row.dataset.layer=name;body.append(row);
@@ -109,19 +114,20 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
   const select=el("button",labelText);select.type="button";select.className="atlas-object-select";
   const alpha=el("input");alpha.type="range";alpha.min="5";alpha.max="100";alpha.step="5";alpha.setAttribute("aria-label",labelText+" opacity");
   const alphaText=el("small");row.append(box,select,alpha,alphaText);rows.set(name,{box,select,alpha,alphaText});
-  box.onchange=()=>{l.visible=box.checked;isolation=null;change();};select.onclick=()=>{selected=selected===name?null:name;change();};alpha.oninput=()=>{l.opacity=Number(alpha.value)/100;change();};
+  box.onchange=()=>{history.remember();l.visible=box.checked;isolation=null;change();};select.onclick=()=>{selected=selected===name?null:name;change();};alpha.oninput=()=>{l.opacity=Number(alpha.value)/100;change();};
  }
- isolate.onclick=()=>{if(!selected)return;if(!isolation)isolation=mesh.layers.map(l=>l.visible);for(const l of mesh.layers)l.visible=l.name===selected;change();};
- restore.onclick=()=>{if(!isolation)return;mesh.layers.forEach((l,i)=>l.visible=isolation[i]);isolation=null;change();};
- all.onclick=()=>{isolation=null;for(const l of mesh.layers)l.visible=true;change();};
- net.onclick=()=>{isolation=null;for(const l of mesh.layers)l.visible=["airway","artery","vein"].includes(l.name);change();};
+ isolate.onclick=()=>{if(!selected)return;history.remember();if(!isolation)isolation=mesh.layers.map(l=>l.visible);for(const l of mesh.layers)l.visible=l.name===selected;change();};
+ restore.onclick=()=>{if(!isolation)return;history.remember();mesh.layers.forEach((l,i)=>l.visible=isolation[i]);isolation=null;change();};
+ all.onclick=()=>{history.remember();isolation=null;for(const l of mesh.layers)l.visible=true;change();};
+ net.onclick=()=>{history.remember();isolation=null;for(const l of mesh.layers)l.visible=["airway","artery","vein"].includes(l.name);change();};
+ undo.onclick=()=>{if(history.undo()){isolation=null;change();}};quickUndo.onclick=undo.onclick;quickIsolate.onclick=isolate.onclick;
  const preset=el("select");preset.setAttribute("aria-label","Camera preset");for(const [value,name] of [["free","Free orbit"],["z","Z-axis view"],["x","X-axis view"],["y","Y-axis view"]]){const o=el("option",name);o.value=value;preset.append(o);}preset.onchange=()=>{if(preset.value==="z"){yaw=0;pitch=0;}if(preset.value==="x"){yaw=Math.PI/2;pitch=0;}if(preset.value==="y"){yaw=0;pitch=Math.PI/2;}draw();};
- const clipping=el("details"),clipSummary=el("summary","Clipping"),clipBody=el("div");clipping.className="atlas-clip-panel";clipBody.className="atlas-clip-body";clipping.append(clipSummary,clipBody);
+ const clipping=el("details"),clipSummary=el("summary","Clipping"),clipBody=el("div");clipping.className="atlas-clip-panel";clipBody.className="atlas-clip-body";clipping.append(clipSummary,clipBody);panel.addEventListener("toggle",()=>{if(panel.open)clipping.open=false;},{signal});clipping.addEventListener("toggle",()=>{if(clipping.open)panel.open=false;},{signal});
  const axis=el("select");axis.setAttribute("aria-label","Source coordinate clipping axis");for(const [i,t] of ["Off","X axis","Y axis","Z axis"].entries()){const o=el("option",t);o.value=String(i);axis.append(o);}
  const slider=el("input");slider.type="range";slider.min="-50";slider.max="50";slider.value="50";slider.setAttribute("aria-label","Clipping position relative to model center");const clipText=el("small","Clipping off");clipBody.append(axis,slider,clipText);
  function updateClip(){clipAxis=Number(axis.value);clipPosition=Number(slider.value)/100*mesh.extent;slider.disabled=!clipAxis;clipText.textContent=clipAxis?"Source-coordinate cut · "+slider.value+"% of maximum extent":"Clipping off";draw();}
  axis.onchange=updateClip;slider.oninput=updateClip;slider.disabled=true;
- const style=el("select");style.setAttribute("aria-label","Anatomical appearance");for(const [v,t] of [["tissue","Tissue-inspired"],["scientific","Scientific colors"]]){const op=el("option",t);op.value=v;style.append(op);}style.value=appearanceMode;style.onchange=()=>{appearanceMode=style.value;draw();};tools.append(style,preset,clipping);const help=el("small","Drag: orbit · Shift + drag: pan · Scroll: zoom");tools.append(help);refreshObjects();
+ const style=el("select");style.setAttribute("aria-label","Anatomical appearance");for(const [v,t] of [["tissue","Tissue-inspired"],["scientific","Scientific colors"]]){const op=el("option",t);op.value=v;style.append(op);}style.value=appearanceMode;style.onchange=()=>{appearanceMode=style.value;draw();};tools.append(style,preset,clipping);const help=el("small","Click: select · Drag: orbit · Shift + drag: pan · Scroll: zoom");tools.append(help);refreshObjects();
 
  const slice=el("select");slice.setAttribute("aria-label","Linked CT slice highlight");const off=el("option","CT slice highlight off");off.value="";slice.append(off);slice.disabled=true;tools.append(slice);
  let planeRows=[];function setPlanes(planes){planeRows=frame?planes.filter(p=>Number.isInteger(p.axis)&&p.axis>=0&&p.axis<3&&Number.isInteger(p.index)&&p.index>=0&&p.index<frame.shape[p.axis]):[];slice.replaceChildren(off);for(const p of planeRows){const o=el("option","CT "+"IJK"[p.axis]+" · "+p.index);o.value=String(p.axis);slice.append(o);}slice.disabled=!planeRows.length;linkedPlane=null;draw();}
@@ -129,8 +135,9 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  const measureButton=el("button","Measure surface"),clearMeasure=el("button","Clear points"),measurement=el("small","Load CT imaging to enable linked slice highlights.");measureButton.type=clearMeasure.type="button";measureButton.disabled=!frame||displayOnly;clearMeasure.disabled=true;tools.append(measureButton,clearMeasure);if(displayOnly)measurement.textContent="Refined display only · measurements require native scientific geometry.";measurement.className="atlas-measurement";host.append(measurement);
  measureButton.onclick=()=>{measure=!measure;measureButton.setAttribute("aria-pressed",String(measure));measurement.textContent=measure?"Click two visible candidate surfaces. Nearest geometric intersection; not clinical measurement.":"Measurement mode off.";};
  clearMeasure.onclick=()=>{picks=[];clearMeasure.disabled=true;measurement.textContent="Points cleared.";draw();};
- function pick(e){if(!frame||!active()||disposed)return;const rect=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height,scale=1.65*zoom/mesh.extent,c=Math.cos(yaw),s=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch),inv=q=>{const x=q[0],y=t*q[1]+u*q[2],z=-u*q[1]+t*q[2];return [c*x-s*z,y,s*x+c*z];};const x=((e.clientX-rect.left)/rect.width*2-1-pan[0])/Math.min(1,h/w)/scale,y=(1-(e.clientY-rect.top)/rect.height*2-pan[1])/Math.min(1,w/h)/scale;
- const origin=inv([x,y,-10/scale]).map((v,i)=>v+mesh.center[i]),dir=inv([0,0,1]);const hit=rayHit(mesh.layers,origin,dir,p=>!clipAxis||p[clipAxis-1]-mesh.center[clipAxis-1]<=clipPosition);if(!hit){measurement.textContent="No visible surface intersection.";return;}
+ function canvasHit(e){if(!active()||disposed)return null;const rect=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height;if(!rect.width||!rect.height||!w||!h)return null;const scale=1.65*zoom/mesh.extent,c=Math.cos(yaw),s=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch),inv=q=>{const x=q[0],y=t*q[1]+u*q[2],z=-u*q[1]+t*q[2];return [c*x-s*z,y,s*x+c*z];};const x=((e.clientX-rect.left)/rect.width*2-1-pan[0])/Math.min(1,h/w)/scale,y=(1-(e.clientY-rect.top)/rect.height*2-pan[1])/Math.min(1,w/h)/scale;
+ const origin=inv([x,y,-10/scale]).map((v,i)=>v+mesh.center[i]),dir=inv([0,0,1]);return rayHit(mesh.layers,origin,dir,p=>!clipAxis||p[clipAxis-1]-mesh.center[clipAxis-1]<=clipPosition);}
+ function pick(e){if(!frame)return;const hit=canvasHit(e);if(!hit){measurement.textContent="No visible surface intersection.";return;}
  const ras=frame.rasFromModel.slice(0,3).map(r=>r[3]+hit.point.reduce((t,v,i)=>t+v*r[i],0));if(picks.length===2)picks=[];picks.push({...hit,ras});clearMeasure.disabled=false;measurement.textContent=picks.map((p,i)=>(i+1)+": "+p.layer+" RAS "+p.ras.map(v=>v.toFixed(2)).join(", ")+" mm").join(" | ")+(picks.length===2?" | Straight-line distance "+Math.hypot(...picks[0].ras.map((v,i)=>v-picks[1].ras[i])).toFixed(2)+" mm":" | Select second point");draw();}
  g.enable(g.DEPTH_TEST);caption.textContent=(displayOnly?"Refined display only · ":"Native scientific geometry · ")+mesh.triangles.toLocaleString()+" triangles · "+mesh.layers.length+" source layers · candidate geometry · illustrative materials · depth-sorted transparency approximate · review pending";
  function render(immersive,vp,w,h){
@@ -150,11 +157,12 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  }
  function scale(s){zoom=Math.min(4,Math.max(.3,zoom*s));draw();}
  home.onclick=()=>{yaw=.35;pitch=.15;zoom=1;pan=[0,0];preset.value="free";draw();};zoomIn.onclick=()=>scale(1.2);zoomOut.onclick=()=>scale(1/1.2);
- canvas.addEventListener("pointerdown",e=>{if(measure){pick(e);return;}drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);},{signal});
- canvas.addEventListener("pointermove",e=>{if(drag){if(e.shiftKey){pan[0]+=2*(e.clientX-drag[0])/Math.max(1,canvas.clientWidth);pan[1]-=2*(e.clientY-drag[1])/Math.max(1,canvas.clientHeight);}else{preset.value="free";yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.57,Math.min(1.57,pitch+(e.clientY-drag[1])*.009));}drag=[e.clientX,e.clientY];draw();}},{signal});
- for(const e of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>{drag=null;draw();},{signal});
+ canvas.addEventListener("pointerdown",e=>{if(e.button!==0)return;if(measure){pick(e);return;}drag=[e.clientX,e.clientY];gesture={x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId);},{signal});
+ canvas.addEventListener("pointermove",e=>{if(drag){if(gesture&&!gesture.moved){if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<5)return;gesture.moved=true;}if(e.shiftKey){pan[0]+=2*(e.clientX-drag[0])/Math.max(1,canvas.clientWidth);pan[1]-=2*(e.clientY-drag[1])/Math.max(1,canvas.clientHeight);}else{preset.value="free";yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.57,Math.min(1.57,pitch+(e.clientY-drag[1])*.009));}drag=[e.clientX,e.clientY];draw();}},{signal});
+ canvas.addEventListener("pointerup",e=>{if(gesture&&!gesture.moved&&!e.shiftKey){const hit=canvasHit(e);selected=hit?hit.layer:null;change();}drag=null;gesture=null;draw();},{signal});
+ for(const e of ["pointercancel","lostpointercapture"])canvas.addEventListener(e,()=>{drag=null;gesture=null;draw();},{signal});
  canvas.addEventListener("wheel",e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));},{signal,passive:false});
- root.addEventListener("resize",draw,{signal});const observer=typeof ResizeObserver==="function"?new ResizeObserver(draw):null;observer?.observe(canvas);
+ canvas.addEventListener("keydown",e=>{if(e.key==="Escape"){selected=null;toolbar.open=false;change();}},{signal});root.addEventListener("resize",draw,{signal});const observer=typeof ResizeObserver==="function"?new ResizeObserver(draw):null;observer?.observe(canvas);
  function xrFrame(_,frame){
   if(disposed||!active()){session?.end().catch(()=>{});return;}const s=frame.session;s.requestAnimationFrame(xrFrame);const pose=frame.getViewerPose(ref);if(!pose)return;
   const layer=s.renderState.baseLayer;g.bindFramebuffer(g.FRAMEBUFFER,layer.framebuffer);g.clearColor(.035,.045,.055,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
@@ -174,7 +182,7 @@ vec3 c=tissueMode?baseColor*(.48+.38*d+.14*bounce)+vec3(.08,.055,.045)*rim+vec3(
  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();clear();caption.textContent="GPU context lost; reopen the atlas";},{signal});
  draw();return {clear,mesh,setPlanes};
 }
-root.PulmoHostedAtlas=Object.freeze({parse,mul,create,frameContract,rayHit,appearance,depthOrder});
+root.PulmoHostedAtlas=Object.freeze({parse,mul,create,frameContract,rayHit,appearance,depthOrder,visibilityHistory});
 if(typeof module!=="undefined")module.exports=root.PulmoHostedAtlas;
 })(globalThis);
 
