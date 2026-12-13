@@ -73,6 +73,7 @@ def glb(layers,transform):
     return struct.pack("<4sII",b"glTF",2,12+8+len(raw)+8+offset)+struct.pack("<I4s",len(raw),b"JSON")+raw+struct.pack("<I4s",offset,b"BIN\0")+b"".join(blocks)
 
 def export(output,shape,affine,masks,*,display_refinement=False):
+    masks=list(masks)
     output.mkdir();transform=frame(shape,affine);layers=[];display_layers=[];report={};faces=0;display_faces=0
     for name,mask in masks:
         from r5_integrity import mask_diagnostics
@@ -134,6 +135,20 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                     report[name]["display_refinement"]=audit
                 except (ValueError,RuntimeError,MemoryError):
                     report[name]["display_refinement"]={"state":"BLOCKED","reason":"NO_GUARDED_DISPLAY_RECOVERY"}
+    if display_refinement:
+        from r6_geometry_qa import recover_lobes, sampled_surface_audit
+        from r5_integrity import preview_lobe
+        display_layers, recovery = recover_lobes(display_layers,masks,report,affine,MAX_TOTAL_FACES,MAX_FACES,preview_lobe)
+        display_faces=sum(len(f) for _,_,f in display_layers)
+        native_by_name={name:(p,f) for name,p,f in layers}
+        for name,p,f in display_layers:
+            if name in native_by_name:
+                try:
+                    report[name]["display_surface_audit"]=sampled_surface_audit(*native_by_name[name],p,f)
+                except (ValueError,RuntimeError,MemoryError):
+                    report[name]["display_surface_audit"]={"state":"NOT_ASSESSED","reason":"AUDIT_ERROR"}
+    else:
+        recovery={"state":"DISABLED"}
     if layers:(output/"atlas.glb").write_bytes(glb(layers,transform))
     if display_layers and display_faces>MAX_TOTAL_FACES:
         display_layers=layers;display_faces=faces
@@ -147,4 +162,4 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                 if "display_refinement" in q:q["display_refinement"]={"state":"BLOCKED","reason":"DISPLAY_EXPORT_FAILED"}
     return {"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
-            "triangles":faces,"display_triangles":display_faces,"display_only":True,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
+            "triangles":faces,"display_triangles":display_faces,"display_lobe_recovery":recovery,"display_only":True,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
