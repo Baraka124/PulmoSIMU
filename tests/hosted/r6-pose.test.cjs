@@ -1,0 +1,3 @@
+const {test}=require("node:test");const assert=require("node:assert/strict");const {poseFromControls,contextOpacity}=require("../../experimental/anatomy/hosted-atlas-view.js");
+test("six axis poses are independent and metric",()=>{const values=[20,-10,5,90,0,-180];const p=poseFromControls(values);assert.deepEqual(p.shift,[.02,-.01,.005]);assert.deepEqual(p.angles,[Math.PI/2,0,-Math.PI]);values[0]=0;assert.equal(p.values[0],20);assert.throws(()=>poseFromControls([101,0,0,0,0,0]));});
+test("context transparency does not modify source opacity",()=>{const l={name:"LUL",opacity:.8};assert.equal(contextOpacity(l,"airway",true),.18);assert.equal(contextOpacity(l,"LUL",true),.8);assert.equal(contextOpacity(l,null,true),.8);assert.equal(l.opacity,.8);});
