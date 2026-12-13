@@ -69,4 +69,5 @@ def comparison(native_p,native_f,display_p,display_f):
             "p95_display_to_native_upper_mm":float(np.percentile(e,95)),
             "max_sampled_upper_mm":float(max(d.max(),e.max())),
             "native_area_mm2":na,"display_area_mm2":da,"area_change_fraction":(da-na)/na,
+            "sample_map":{"frame":"RAS_MM","direction":"native_to_display","points":[{"ras_mm":a[i].tolist(),"upper_mm":float(d[i])} for i in np.linspace(0,len(a)-1,min(128,len(a)),dtype=int)]},
             "exact_hausdorff":False,"clinical_validation":False}
