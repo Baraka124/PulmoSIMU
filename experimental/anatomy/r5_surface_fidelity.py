@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 
-def refine(vertices, faces, spacing_mm, *, iterations=12, thin_structure=False, pinned=None, vascular=False):
+def refine(vertices, faces, spacing_mm, *, iterations=12, thin_structure=False, pinned=None, vascular=False, feature_guard=False):
     """Bounded Taubin relaxation in physical mm; original topology retained.
     Returns a candidate plus audit. Rejected candidates return identical native vertices.
     Displacement limits are engineering guards, not clinical accuracy claims.
@@ -32,6 +32,14 @@ def refine(vertices, faces, spacing_mm, *, iterations=12, thin_structure=False, 
     cap=np.minimum(.5*float(s.max()),.75*local)
     if thin_structure:cap=np.minimum(cap,.35*float(s.min()))
     if vascular:cap=np.minimum(cap,.25*float(s.min()))
+    coherence=np.ones(len(p))
+    if feature_guard:
+        t=p[f];cross=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]);weights=np.linalg.norm(cross,axis=1)
+        nsum=np.zeros_like(p);wsum=np.zeros(len(p))
+        for k in range(3):
+            np.add.at(nsum,f[:,k],cross);np.add.at(wsum,f[:,k],weights)
+        coherence=np.linalg.norm(nsum,axis=1)/np.maximum(wsum,1e-15)
+        cap*=np.clip(coherence,.35,1.)
     cap[fixed]=0
     q=p.copy()
     for _ in range(iterations):
@@ -56,5 +64,5 @@ def refine(vertices, faces, spacing_mm, *, iterations=12, thin_structure=False, 
     edge_ratio=candidate_lengths/np.maximum(lengths,1e-15)
     vascular_guard=bool(not vascular or np.all((edge_ratio>=.65)&(edge_ratio<=1.35)))
     accepted=bool(vascular_guard and components["component_guard_pass"] and np.all(counts==2) and v0>0 and drift<=.02 and flipped==0 and degenerate==0 and np.isfinite(q).all())
-    audit={"state":"DISPLAY_CANDIDATE" if accepted else "NATIVE_FALLBACK","method":"bounded metric Taubin relaxation","spacing_mm":s.tolist(),"iterations":iterations,"max_candidate_displacement_mm":float(displacement.max()),"p95_candidate_displacement_mm":float(np.percentile(displacement,95)),"candidate_volume_drift_fraction":float(drift),"flipped_or_orthogonal_faces":flipped,"degenerate_faces":degenerate,"non_two_incidence_edges":int(np.count_nonzero(counts!=2)),"connectivity_unchanged":True,"self_intersections_assessed":False,"clinical_validation":False,"scientific_geometry_replaced":False,"thin_structure_guard":bool(thin_structure),"pinned_vertices":int(fixed.sum()),"component_audit":components,"vascular_guard":bool(vascular),"vascular_edge_guard_pass":vascular_guard,"edge_length_ratio_min":float(edge_ratio.min()),"edge_length_ratio_max":float(edge_ratio.max())}
+    audit={"feature_guard":bool(feature_guard),"low_normal_coherence_vertices":int(np.count_nonzero(coherence<.7)),"state":"DISPLAY_CANDIDATE" if accepted else "NATIVE_FALLBACK","method":"bounded metric Taubin relaxation","spacing_mm":s.tolist(),"iterations":iterations,"max_candidate_displacement_mm":float(displacement.max()),"p95_candidate_displacement_mm":float(np.percentile(displacement,95)),"candidate_volume_drift_fraction":float(drift),"flipped_or_orthogonal_faces":flipped,"degenerate_faces":degenerate,"non_two_incidence_edges":int(np.count_nonzero(counts!=2)),"connectivity_unchanged":True,"self_intersections_assessed":False,"clinical_validation":False,"scientific_geometry_replaced":False,"thin_structure_guard":bool(thin_structure),"pinned_vertices":int(fixed.sum()),"component_audit":components,"vascular_guard":bool(vascular),"vascular_edge_guard_pass":vascular_guard,"edge_length_ratio_min":float(edge_ratio.min()),"edge_length_ratio_max":float(edge_ratio.max())}
     return (q if accepted else p.copy()),audit

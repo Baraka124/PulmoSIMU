@@ -93,7 +93,12 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                     candidate,display_f,audit=p,f,{}
                     # Only lobar layers use resampling: independently reconstructed thin
                     # airway and vascular branches must not be erased by interpolation.
-                    if name in ("LUL","LLL","RUL","RML","RLL"):
+                    from r6_boundary import interface_pins, LOBES
+                    ijk=(p-np.asarray(affine)[:3,3])@np.linalg.inv(np.asarray(affine)[:3,:3]).T
+                    boundary=np.any((ijk<=-.49)|(ijk>=np.asarray(shape)-.51),axis=1)
+                    interfaces=interface_pins(p,affine,[m for n,m in masks if n in LOBES and n!=name]) if name in LOBES else np.zeros(len(p),bool)
+                    pinned=boundary|interfaces
+                    if name in LOBES and not pinned.any():
                         from r5_volume_surface import candidate as volume_candidate
                         try:
                             candidate,display_f,audit=volume_candidate(mask,affine,p,f,q)
@@ -101,11 +106,10 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                             audit={"state":"NATIVE_FALLBACK","reason":"VOLUME_EXTRACTION_OR_BUDGET"}
                     if audit.get("state")!="DISPLAY_CANDIDATE":
                         volume_audit=audit
-                        ijk=(p-np.asarray(affine)[:3,3])@np.linalg.inv(np.asarray(affine)[:3,:3]).T
-                        pinned=np.any((ijk<=-.49)|(ijk>=np.asarray(shape)-.51),axis=1)
-                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0),thin_structure=name in ("airway","artery","vein"),pinned=pinned,vascular=name in ("artery","vein"))
+                        candidate,audit=refine(p,f,np.linalg.norm(np.asarray(affine)[:3,:3],axis=0),thin_structure=name in ("airway","artery","vein"),pinned=pinned,vascular=name in ("artery","vein"),feature_guard=name in LOBES)
                         display_f=f
                         if volume_audit:audit["volume_attempt"]=volume_audit
+                    audit.update(interface_pinned_vertices=int(interfaces.sum()),acquisition_pinned_vertices=int(boundary.sum()))
                 except (ValueError,RuntimeError,MemoryError):
                     candidate=p;display_f=f; audit={"state":"NATIVE_FALLBACK","reason":"REFINEMENT_ERROR"}
                 def area(x,tri):
@@ -120,7 +124,7 @@ def export(output,shape,affine,masks,*,display_refinement=False):
                 q["display_refinement"]=audit
                 if display_faces+len(display_f)>MAX_TOTAL_FACES:
                     candidate,display_f=p,f
-                    q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET"}
+                    q["display_refinement"]={"state":"NATIVE_FALLBACK","reason":"TOTAL_DISPLAY_FACE_BUDGET","interface_pinned_vertices":int(audit.get("interface_pinned_vertices",0)),"acquisition_pinned_vertices":int(audit.get("acquisition_pinned_vertices",0))}
                 display_layers.append((name,candidate,display_f));display_faces+=len(display_f)
         except (ValueError,RuntimeError,MemoryError) as exc:
             reason=("SOURCE_LABEL_ABSENT" if not source["source_voxels"] else
@@ -145,6 +149,8 @@ def export(output,shape,affine,masks,*,display_refinement=False):
             if name in native_by_name:
                 try:
                     report[name]["display_surface_audit"]=sampled_surface_audit(*native_by_name[name],p,f)
+                    from r6_boundary import comparison
+                    report[name]["triangle_comparison"]=comparison(*native_by_name[name],p,f)
                 except (ValueError,RuntimeError,MemoryError):
                     report[name]["display_surface_audit"]={"state":"NOT_ASSESSED","reason":"AUDIT_ERROR"}
     else:

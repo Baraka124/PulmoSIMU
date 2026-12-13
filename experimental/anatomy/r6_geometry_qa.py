@@ -21,12 +21,14 @@ def recover_lobes(layers,masks,report,affine,total_cap,layer_cap,preview):
     for n in targets:
         if n in by_name and len(by_name[n][1])<=budget:
             proposed.append((n,*by_name[n]));continue
+        if n in by_name and (report[n].get('display_refinement',{}).get('interface_pinned_vertices',0) or report[n].get('display_refinement',{}).get('acquisition_pinned_vertices',0)):
+            return layers,{**audit,'state':'GUARDED_REALLOCATION_FAILED','failed_lobe':n,'reason':'PINNED_BOUNDARY_REQUIRES_NATIVE_CONNECTIVITY'}
         try:
             p,f,q=preview(source[n],affine,budget)
             if not 0<len(f)<=budget:raise ValueError("Invalid preview budget")
         except (ValueError,RuntimeError,MemoryError):
             return layers,{**audit,"state":"GUARDED_REALLOCATION_FAILED","failed_lobe":n}
-        proposed.append((n,p,f));updates[n]={**q,"budget_redistributed":True,
+        proposed.append((n,p,f));updates[n]={**q,"budget_redistributed":True,"interface_preservation_validated":False,
             "scientific_geometry_available":report[n].get("state")!="BLOCKED",
             "scientific_geometry_replaced":False}
     result=fixed+proposed
