@@ -1,0 +1,2 @@
+# R6.F13–F15
+Single-object display-only translation on three axes and rotation around model Y through the object's centroid. Reset restores native position; spatial picking, CT highlights, clipping and measurement disabled while moved. Tissue lighting gains hemispheric fill. Native selected layer supports up to 16 sparse RAS deviation sample highlights; colors normalized by layer maximum and not clinical thresholds. No dense deviation field, no texture synthesis or independent multi-object transform. Six viewer helper tests passed, WebGL visual acceptance pending.
