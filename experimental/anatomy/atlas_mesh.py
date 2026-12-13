@@ -160,6 +160,12 @@ def export(output,shape,affine,masks,*,display_refinement=False):
             display_layers=[];display_faces=0
             for q in report.values():
                 if "display_refinement" in q:q["display_refinement"]={"state":"BLOCKED","reason":"DISPLAY_EXPORT_FAILED"}
-    return {"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
+    from r6_integrity import completeness, intersection_screen
+    for name,p,f in layers:
+        try:report[name]["nonincident_intersection_screen"]=intersection_screen(p,f)
+        except (ValueError,RuntimeError,MemoryError):report[name]["nonincident_intersection_screen"]={"state":"NOT_ASSESSED","reason":"SCREEN_ERROR"}
+    coverage=completeness(report,layers,display_layers)
+    return {"layer_completeness":coverage,"display_glb":"atlas-display.glb" if display_layers else None,"state":"SURFACE_REVIEW_PENDING" if layers else "BLOCKED","layers":report,"glb":"atlas.glb" if layers else None,
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"glb_units":"m","stl_units":"mm (STL has no unit metadata)",
             "triangles":faces,"display_triangles":display_faces,"display_lobe_recovery":recovery,"display_only":True,"print_certified":False,"self_intersections_assessed":False,"clinical_navigation_allowed":False}
+

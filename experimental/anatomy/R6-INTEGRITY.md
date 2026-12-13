@@ -1,0 +1,2 @@
+# R6.F04–F06 development
+Bounded nonincident triangle candidate screen, skips shared vertices and does not certify intersection absence. Face cap 12,000 and broadphase comparison cap 20,000; larger meshes remain unassessed. Layer completeness reports actual exported native/display availability and source-mask counts, not anatomical accuracy. Tissue-inspired shading uses distinct matte lobes, airway and vessel specularity; scientific colors remain unchanged. Eight synthetic tests pass; real extraction, GPU visual acceptance and full intersection validation remain pending.
