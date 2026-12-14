@@ -231,6 +231,9 @@ def verify_package(folder,expected):
                 if name=="network-graph.json":continue
                 d=w.read(folder/"atlas"/name)
                 if d["schema"]!=schema or d["ct_sha256"]!=q["ct_sha256"] or d["clinical_navigation_allowed"] is not False:raise ValueError("Atlas stage lineage mismatch")
+            if "atlas/morphometry-quality.json" in actual:
+                m=w.read(folder/"atlas"/"morphometry-quality.json")
+                if m.get("schema")!="pulmo.atlas-morphometry/1" or m.get("ct_sha256")!=q["ct_sha256"] or m.get("source_hashes")!={k:v.get("sha256") for k,v in q["sources"].items()} or m.get("review")!="PENDING" or m.get("clinical_validation") is not False or m.get("clinical_navigation_allowed") is not False:raise ValueError("Morphometry lineage mismatch")
             if q["stages"]["R4.5"]["cross_network_connectivity_inferred"] is not False or q["stages"]["R4.6"]["print_certified"] is not False:raise ValueError("Invalid atlas safety claims")
             if q["stages"]["R4.6"]["glb"] is not None and "atlas/surfaces/atlas.glb" not in actual:raise ValueError("Atlas GLB missing")
             display=q["stages"]["R4.6"].get("display_glb")

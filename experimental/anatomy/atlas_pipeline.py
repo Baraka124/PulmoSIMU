@@ -153,6 +153,10 @@ def publish(ct_path,package,inference,manifest_sha):
         row["source_mask_sha256"]=sources[source].get("sha256")
         row["source_label"]=next((i for i,v in LOBES.items() if v==name),None)
     write(out/"surfaces"/"quality.json",{"schema":"pulmo.atlas-surfaces/1","ct_sha256":before,**mesh})
+    from r6_morphometry import report as morphometry_report
+    try:write(out/"morphometry-quality.json",morphometry_report(labels,a,lobar,networks,mesh,before,sources))
+    except (ValueError,RuntimeError,MemoryError):
+        write(out/"morphometry-quality.json",{"schema":"pulmo.atlas-morphometry/1","ct_sha256":before,"source_hashes":{k:v.get("sha256") for k,v in sources.items()},"state":"BLOCKED","reason":"METRIC_COMPUTATION_REJECTED","review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False})
     if sha(ct_path)!=before or any(sha(originals[k])!=s["sha256"] or sha(package/s["path"])!=s["sha256"] for k,s in sources.items() if s["state"]=="AVAILABLE"):
         raise ValueError("Atlas input identity changed")
     assets={p.relative_to(package).as_posix():{"sha256":sha(p),"bytes":p.stat().st_size} for p in out.rglob("*") if p.is_file()}
