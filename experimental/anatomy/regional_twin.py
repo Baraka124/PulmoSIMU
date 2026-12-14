@@ -85,6 +85,17 @@ def run(parent,out,p):
         result["delta_totals"]={k:result["totals"][k]-baseline["totals"][k] for k in baseline["totals"]}
         result["delta_lobes"]={l:{k:result["lobes"][l][k]-baseline["lobes"][l][k] for k in ("fresh_ventilation_L_min","blood_flow_L_min","V_Q")} for l in LOBES}
         scenarios.append({"scenario":s,**result})
+    from r6_structure_function import compare, SCHEMA as HYDRAULIC_SCHEMA
+    hydraulic_path=parent/"hydraulic-quality.json"
+    hydraulic=None; hydraulic_hash=None
+    if hydraulic_path.exists():
+        hydraulic_hash=sha(hydraulic_path);hydraulic=json.loads(hydraulic_path.read_text())
+        if hydraulic.get("schema")!=HYDRAULIC_SCHEMA or hydraulic.get("ct_sha256")!=atlas["ct_sha256"] or hydraulic.get("graph_sha256")!=sha(parent/"network-graph.json") or hydraulic.get("review")!="PENDING" or hydraulic.get("clinical_validation") is not False or hydraulic.get("clinical_navigation_allowed") is not False:raise ValueError("Hydraulic evidence lineage mismatch")
+        if sha(hydraulic_path)!=hydraulic_hash:raise ValueError("Hydraulic evidence changed")
+    comparison=compare(context,baseline,scenarios,hydraulic)
+    comparison["hydraulic_sha256"]=hydraulic_hash
+    comparison["model_inputs"]={k:p[k] for k in ("air_viscosity_Pa_s","airway_inlet_pressure_Pa","alveolar_pressure_Pa","arterial_pressure_Pa","venous_pressure_Pa","lobes")}
+    comparison["parameter_source"]=p["parameter_source"]
     if sha(source)!=identity:raise ValueError("Atlas changed")
     out.mkdir()
     def write(name,obj):
@@ -93,7 +104,7 @@ def run(parent,out,p):
     report={"schema":SCHEMA,"atlas_vascular_sha256":identity,"ct_sha256":atlas["ct_sha256"],"review":"PENDING","clinical_navigation_allowed":False,
         "parameter_source":p["parameter_source"],"model":"Five independent parallel lobar equivalent circuits with fixed boundary pressures",
         "stages":{"R4.10":"Steady equivalent airway Poiseuille resistance","R4.11":"Series arterial, microvascular, venous resistance","R4.12":"Shared-lobe ventilation/perfusion ratio","R4.13":"Independent parameter perturbations","R4.14":"Identity-bound integrated scenario report"},
-        "anatomical_context":context,"baseline":baseline,"scenarios":scenarios,"assets":assets,
+        "anatomical_context":context,"structure_function":comparison,"baseline":baseline,"scenarios":scenarios,"assets":assets,
         "limitations":["Effective parameters are explicit research assumptions, not CT-derived calibration","Steady fresh-ventilation proxy; no respiratory cycle or gas exchange","No vascular connection inferred from mask proximity","No autoregulation, compliance, shunt, collateral flow or clinical prediction","Fixed source pressures; no cardiac output or respiratory drive feedback"]}
     write("regional-twin-experiment.json",report)
     return report

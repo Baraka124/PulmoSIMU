@@ -157,6 +157,11 @@ def publish(ct_path,package,inference,manifest_sha):
     try:write(out/"morphometry-quality.json",morphometry_report(labels,a,lobar,networks,mesh,before,sources))
     except (ValueError,RuntimeError,MemoryError):
         write(out/"morphometry-quality.json",{"schema":"pulmo.atlas-morphometry/1","ct_sha256":before,"source_hashes":{k:v.get("sha256") for k,v in sources.items()},"state":"BLOCKED","reason":"METRIC_COMPUTATION_REJECTED","review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False})
+    from r6_structure_function import report as hydraulic_report, SCHEMA as hydraulic_schema
+    graph_hash=sha(out/"network-graph.json")
+    try:write(out/"hydraulic-quality.json",hydraulic_report(networks,before,sources,graph_hash))
+    except (ValueError,RuntimeError,MemoryError):
+        write(out/"hydraulic-quality.json",{"schema":hydraulic_schema,"ct_sha256":before,"graph_sha256":graph_hash,"source_hashes":{k:v.get("sha256") for k,v in sources.items()},"state":"BLOCKED","reason":"METRIC_COMPUTATION_REJECTED","review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False})
     if sha(ct_path)!=before or any(sha(originals[k])!=s["sha256"] or sha(package/s["path"])!=s["sha256"] for k,s in sources.items() if s["state"]=="AVAILABLE"):
         raise ValueError("Atlas input identity changed")
     assets={p.relative_to(package).as_posix():{"sha256":sha(p),"bytes":p.stat().st_size} for p in out.rglob("*") if p.is_file()}

@@ -249,6 +249,10 @@ def run_job(case,job):
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
             raise ValueError("Inputs changed")
         package=work/"package"
+        if req["mode"]=="regional_twin":
+            comparison=flow.read(package/"regional-twin-experiment.json").get("structure_function")
+            if not isinstance(comparison,dict) or comparison.get("hydraulic_sha256")!=summary["assets"].get("atlas/hydraulic-quality.json",{}).get("sha256"):
+                raise ValueError("Regional comparison lineage mismatch")
         flow.atomic(package/"publication.json",{"schema":"pulmo.hosted-publication/1",
             "experiment_id":job.name,"request":req,"assets":result_inventory(package)})
         verify_result(job,package)
@@ -280,7 +284,7 @@ def catalogue(case):
     receipt=case/"anatomy"/"anatomy-receipt.json"
     add("anatomy",case/"anatomy","anatomy-receipt.json",{"bytes":receipt.stat().st_size,"sha256":w().sha(receipt)})
     for rel,meta in summary["assets"].items():
-        if rel in ANATOMY_ASSETS or rel in {"atlas/quality.json","atlas/morphometry-quality.json","atlas/territories.json","atlas/vascular.json","atlas/network-graph.json","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","atlas/lobar-interfaces.nii.gz","atlas/terminal-territories.nii.gz","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb","atlas/surfaces/atlas-display.glb"} or re.fullmatch(r"atlas/surfaces/(LUL|LLL|RUL|RML|RLL|airway|artery|vein)\.stl",rel) or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
+        if rel in ANATOMY_ASSETS or rel in {"atlas/quality.json","atlas/morphometry-quality.json","atlas/hydraulic-quality.json","atlas/territories.json","atlas/vascular.json","atlas/network-graph.json","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","atlas/lobar-interfaces.nii.gz","atlas/terminal-territories.nii.gz","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb","atlas/surfaces/atlas-display.glb"} or re.fullmatch(r"atlas/surfaces/(LUL|LLL|RUL|RML|RLL|airway|artery|vein)\.stl",rel) or rel=="regions/index.json" or re.fullmatch(r"regions/(artery|vein|airway-wall)/(mask\.nii\.gz|region\.json|branches/(branch-analysis|branch-graph|branch-morphometry)\.json|domain/(domain\.json|surface\.npz|surface-quality\.json|volume-mesh\.npz|volume-quality\.json))",rel):
             add("anatomy",case/"anatomy",rel,meta)
     for job in list_jobs(case):
         if job["state"]!="RESULT_REVIEW_PENDING": continue

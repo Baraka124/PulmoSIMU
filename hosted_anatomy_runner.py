@@ -234,6 +234,9 @@ def verify_package(folder,expected):
             if "atlas/morphometry-quality.json" in actual:
                 m=w.read(folder/"atlas"/"morphometry-quality.json")
                 if m.get("schema")!="pulmo.atlas-morphometry/1" or m.get("ct_sha256")!=q["ct_sha256"] or m.get("source_hashes")!={k:v.get("sha256") for k,v in q["sources"].items()} or m.get("review")!="PENDING" or m.get("clinical_validation") is not False or m.get("clinical_navigation_allowed") is not False:raise ValueError("Morphometry lineage mismatch")
+            if "atlas/hydraulic-quality.json" in actual:
+                h=w.read(folder/"atlas"/"hydraulic-quality.json")
+                if h.get("schema")!="pulmo.atlas-hydraulic-quality/1" or h.get("ct_sha256")!=q["ct_sha256"] or h.get("graph_sha256")!=actual["atlas/network-graph.json"]["sha256"] or h.get("source_hashes")!={k:v.get("sha256") for k,v in q["sources"].items()} or h.get("state") not in ("REVIEW_PENDING","BLOCKED") or h.get("review")!="PENDING" or h.get("clinical_validation") is not False or h.get("clinical_navigation_allowed") is not False:raise ValueError("Hydraulic lineage mismatch")
             if q["stages"]["R4.5"]["cross_network_connectivity_inferred"] is not False or q["stages"]["R4.6"]["print_certified"] is not False:raise ValueError("Invalid atlas safety claims")
             if q["stages"]["R4.6"]["glb"] is not None and "atlas/surfaces/atlas.glb" not in actual:raise ValueError("Atlas GLB missing")
             display=q["stages"]["R4.6"].get("display_glb")
