@@ -28,6 +28,12 @@ class Preview(unittest.TestCase):
                 mask=case/"mask.nii.gz";nib.save(nib.Nifti1Image(np.ones(im.shape,dtype=np.uint8),im.affine),str(mask))
                 overlay=p.build(case,{},digest,[1,2,3],mask,{"asset_id":"test"})
                 self.assertTrue(all(x.get("mask_png_base64") for x in overlay["planes"]))
+                lobes=case/"lobes.nii.gz";nib.save(nib.Nifti1Image(np.full(im.shape,5,dtype=np.uint8),im.affine),str(lobes))
+                result=p.build(case,{},digest,[1,2,3],lobes,{"name":"lung-model/lobes.nii.gz"},40,350)
+                self.assertEqual(result["window_center_hu"],40)
+                self.assertEqual(result["window_width_hu"],350)
+                self.assertEqual(result["planes"][0]["mask_slice_metrics"][4]["area_mm2"],288.)
+                with self.assertRaises(ValueError): p.build(case,{},digest,window_width=0)
                 with self.assertRaises(ValueError): p.build(case,{},"0"*64)
 
 if __name__=="__main__": unittest.main()

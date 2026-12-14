@@ -120,13 +120,16 @@ async def preview_case(case_id: str,request: Request):
         if raw is not None and not re.fullmatch(r"[0-9]{1,4},[0-9]{1,4},[0-9]{1,4}",raw): raise ValueError("Invalid indices")
         indices=None if raw is None else [int(v) for v in raw.split(",")]
         mask_id=params.get("mask")
+        center_raw=params.get("wc","-600");width_raw=params.get("ww","1500")
+        if not re.fullmatch(r"-?[0-9]{1,4}",center_raw) or not re.fullmatch(r"[0-9]{1,4}",width_raw): raise ValueError("Invalid window")
+        center,width=int(center_raw),int(width_raw)
         def build_preview():
             mask_path=mask_meta=None
             if mask_id:
                 mask_path,mask_meta=experiments.asset(root/uid/case_id,mask_id)
-                if mask_meta.get("group")!="anatomy" or mask_meta.get("name") not in {"airway.nii.gz","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","regions/artery/mask.nii.gz","regions/vein/mask.nii.gz"}: raise ValueError("Unsupported mask")
+                if mask_meta.get("group")!="anatomy" or mask_meta.get("name") not in {"airway.nii.gz","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","regions/artery/mask.nii.gz","regions/vein/mask.nii.gz","lung-model/lobes.nii.gz"}: raise ValueError("Unsupported mask")
                 mask_meta={k:mask_meta[k] for k in ("asset_id","name","sha256")}
-            return hosted_preview.build(root/uid/case_id,receipt,expected,indices,mask_path,mask_meta)
+            return hosted_preview.build(root/uid/case_id,receipt,expected,indices,mask_path,mask_meta,center,width)
         return await asyncio.to_thread(build_preview)
     except (ValueError,KeyError,TypeError,OSError):
         cases.fail(409,"NORMALIZED_PREVIEW_UNAVAILABLE")
