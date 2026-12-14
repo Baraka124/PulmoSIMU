@@ -1,0 +1,11 @@
+# R6.F34–F36 — Dynamic regional respiratory research
+
+New hosted experiment: dynamic_respiration. Existing default and solvers are preserved. Select a verified atlas territories parent with quality and five-lobe mask assets. Explicit, reviewed JSON parameters describe pressure swing, time grid, shared resistance, and each lobe's gas reference volume, compliance, effort and resistance. Nothing is auto-populated from CT as a physiological measurement.
+
+F34: native mask voxel-center occupancy in twelve common RAS-superior slabs; regularized bounded fit of one continuous monotone map to modeled lobe volume fractions. Superior limit fixed; no independent lobe scaling or cracks in the shared mathematical map. Minimum/maximum Jacobian, requested-versus-achieved volume fraction and residual published. +/-0.35 axial strain is a model restriction, 0.02 absolute residual fraction is descriptive, not a medical threshold. Mapping is axial only, no lateral motion or actual deformed surface, no paired scan registration.
+
+F35: shared central airway resistance, five parallel linear pressure-volume compartments, implicit Euler, prescribed regional sinusoidal pressure effort. Explicit reference gas volume distinct from mask volume, pressures relative to reference; positive-volume guards and pressure/volume conservation. Reports last-cycle inspired/expired bulk volumes and drift, not assumed periodic or fresh alveolar ventilation.
+
+F36: synchronized orbitable source mask samples, frame scrubber, playback, flow and modeled gas-volume traces, lobe isolation, model-versus-mapped fraction table, fit limitations, input audit. No mechanics-to-resistance feedback, tissue stress or perfusion/gas exchange computed.
+
+Lineage binds CT, territories, atlas quality, lobar mask and immutable parameters. Source hashes are checked before/after computation and in hosted publication. No existing anatomy is mutated. Synthetic Python and JS tests cover implicit step solution, pressure/volume conservation, heterogeneous resistance, monotone map, oblique source grid, limitations, and source identity. The local publication test uses a stub mask loader because real NIfTI dependencies are not installed; provider, live hosted job, and actual browser paint remain unverified.

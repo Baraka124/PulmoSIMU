@@ -1,0 +1,14 @@
+.dynamic-respiration{min-width:0;display:grid;gap:10px;padding:12px;border:1px solid #284253;border-radius:12px;background:#101b25;color:#cadce7}
+.dynamic-respiration h3,.dynamic-respiration p{margin:0}
+.dynamic-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dynamic-controls input[type=range]{flex:1;min-width:130px;accent-color:#58bfd7}
+.dynamic-controls span{font-variant-numeric:tabular-nums;color:#a8c9d8}
+.dynamic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;min-width:0}
+.dynamic-canvas{display:block;width:100%;height:auto;max-height:58vh;object-fit:contain;background:#111a23;border:1px solid #263948;border-radius:8px}
+.dynamic-orbit{touch-action:none;cursor:grab}.dynamic-orbit:active{cursor:grabbing}
+.dynamic-metrics{overflow:auto;min-width:0;display:grid;gap:8px;font-variant-numeric:tabular-nums}
+.dynamic-metrics table{width:100%;font-size:.84rem;white-space:nowrap}
+.dynamic-inputs{max-height:230px;overflow:auto;white-space:pre-wrap}
+.dynamic-respiration details{border-top:1px solid #284253;padding-top:8px}
+.dynamic-respiration details p{margin:8px 0}
+.dynamic-lobe-0{color:#63c7e5}.dynamic-lobe-1{color:#497cbb}.dynamic-lobe-2{color:#e3bb6a}.dynamic-lobe-3{color:#cf806a}.dynamic-lobe-4{color:#bb8ecf}
