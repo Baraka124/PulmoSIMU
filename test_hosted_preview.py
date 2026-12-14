@@ -23,6 +23,11 @@ class Preview(unittest.TestCase):
                 self.assertEqual([x["shape"] for x in result["planes"]],[[6,8],[4,8],[4,6]])
                 for item in result["planes"]:
                     self.assertTrue(base64.b64decode(item["png_base64"]).startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual([x["index"] for x in p.build(case,{},digest,[1,2,3])["planes"]],[1,2,3])
+                with self.assertRaises(ValueError): p.build(case,{},digest,[4,2,3])
+                mask=case/"mask.nii.gz";nib.save(nib.Nifti1Image(np.ones(im.shape,dtype=np.uint8),im.affine),str(mask))
+                overlay=p.build(case,{},digest,[1,2,3],mask,{"asset_id":"test"})
+                self.assertTrue(all(x.get("mask_png_base64") for x in overlay["planes"]))
                 with self.assertRaises(ValueError): p.build(case,{},"0"*64)
 
 if __name__=="__main__": unittest.main()

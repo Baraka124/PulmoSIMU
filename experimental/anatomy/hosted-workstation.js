@@ -336,7 +336,9 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     }
     if(token!==epoch||id!==selected||!button.isConnected||!client.valid())return;
     if(useDisplay&&!frameAsset)throw Error("Verified display frame required");const prior=atlasViewer?.snapshotView?.();closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=frameAsset?[asset,chosen,frameAsset]:[asset,chosen];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
-    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,qualityLayers,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256},onPlaneChange:p=>selectCtLink(p?.axis??null)});
+    let pickedIJK=null;const jump=el("button","Inspect selected point in CT");jump.type="button";jump.disabled=true;
+    atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,qualityLayers,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256},onPlaneChange:p=>selectCtLink(p?.axis??null),onNativePick:ijk=>{pickedIJK=ijk;jump.disabled=!ijk;}});
+    view.querySelector(".atlas-tools").prepend(jump);jump.onclick=()=>action(async t=>{if(!pickedIJK||t!==epoch||id!==selected||!view.isConnected)return;await loadCt(t,pickedIJK);if(t===epoch&&id===selected)document.dispatchEvent(new Event("pulmo-open-ct"));});
     if(prior)atlasViewer.restoreView(prior);
     const link=currentCtLink();if(link){atlasViewer.setPlanes(link.planes);atlasViewer.selectPlane(link.axis,false);}
     if(display){const toggle=el("button",useDisplay?"Native scientific geometry":"Refined display geometry");toggle.type="button";toggle.className="atlas-representation";toggle.onclick=()=>action(t=>launch(t,!useDisplay));view.querySelector('.atlas-tools').prepend(toggle);}
@@ -768,23 +770,24 @@ function appendLinkedNetwork(host,planes,digest,run,id){
  });
 }
 
-$("inspect-ct").addEventListener("click",()=>action(async run=>{
+async function loadCt(run,indices=null,mask=null){
  const digest=record?.workflow?.normalized?.sha256;
- const data=await client.preview(selected,digest);
+ const data=await client.preview(selected,digest,indices,mask);
  if(run!==epoch)return;
  if(data.schema!=="pulmo.ct-preview/1"||data.normalized_sha256!==digest||!Array.isArray(data.planes)||data.planes.length!==3)throw Error("Invalid CT overview");
- const host=$("ct-overview"),panels=[];
+ const host=$("ct-overview"),panels=[];if(indices&&data.planes.some(p=>p.index!==indices[p.axis]))throw Error("Requested slice mismatch");if(mask&&(!assets.some(a=>a.asset_id===mask&&a.sha256===data.mask_asset?.sha256)||data.mask_asset?.asset_id!==mask))throw Error("Mask identity mismatch");
  for(const p of data.planes){
   if(!Number.isInteger(p.axis)||p.axis<0||p.axis>2||!Number.isInteger(p.index)||typeof p.png_base64!=="string"||p.png_base64.length>6*1024*1024||!Array.isArray(p.shape)||p.shape.length!==2||!p.shape.every(x=>Number.isInteger(x)&&x>0&&x<=2048)||!Array.isArray(p.spacing_mm)||p.spacing_mm.length!==2||!p.spacing_mm.every(x=>Number.isFinite(x)&&x>0))throw Error("Invalid CT plane");
-  const bytes=Uint8Array.from(atob(p.png_base64),c=>c.charCodeAt(0));
+  const source=mask?p.mask_png_base64:p.png_base64;if(typeof source!=="string"||source.length>24*1024*1024)throw Error("Invalid preview image");const bytes=Uint8Array.from(atob(source),c=>c.charCodeAt(0));
   const image=el("img");image.alt="Normalized native voxel plane "+p.axis;
   const url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
   image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
   const panel=el("figure");const linkButton=el("button","Highlight plane in 3D");linkButton.type="button";linkButton.dataset.ctAxis=String(p.axis);linkButton.setAttribute("aria-pressed","false");linkButton.onclick=()=>{selectCtLink(p.axis);status("Native plane "+["I","J","K"][p.axis]+" selected · open 3D anatomy to inspect its surface intersection band.");};panel.append(image,el("figcaption","Axis "+["I","J","K"][p.axis]+" · slice "+p.index+" · "+p.shape.join(" × ")),linkButton);panels.push(panel);
  }
- if(new Set(data.planes.map(p=>p.axis)).size!==3)throw Error("Duplicate CT axes");const prior=currentCtLink();ctLink={id:selected,digest,planes:data.planes.map(({axis,index})=>({axis,index})),axis:prior?.axis??null};host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),...panels);host.hidden=false;atlasViewer?.setPlanes(ctLink.planes);selectCtLink(ctLink.axis);appendLinkedNetwork(host,data.planes,digest,run,selected);
- status("Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
-}));
+ if(new Set(data.planes.map(p=>p.axis)).size!==3)throw Error("Duplicate CT axes");const prior=currentCtLink();ctLink={id:selected,digest,planes:data.planes.map(({axis,index})=>({axis,index})),axis:prior?.axis??null};const nav=el("div",undefined,"metric-grid");const sliders=[];if(Array.isArray(data.source_shape)&&data.source_shape.length===3&&data.source_shape.every(v=>Number.isInteger(v)&&v>=2&&v<=2048)){for(let i=0;i<3;i++){const label=el("label","Axis "+["I","J","K"][i]+" slice index"),input=el("input");input.type="number";input.min="0";input.max=String(data.source_shape[i]-1);input.step="1";input.value=String(data.planes.find(p=>p.axis===i).index);label.append(input);nav.append(label);sliders.push(input);}const masks=el("select");masks.setAttribute("aria-label","Verified segmentation overlay");const off=el("option","No segmentation overlay");off.value="";masks.append(off);for(const a of assets.filter(a=>a.group==="anatomy"&&["airway.nii.gz","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","regions/artery/mask.nii.gz","regions/vein/mask.nii.gz"].includes(a.name))){const o=el("option",a.name);o.value=a.asset_id;masks.append(o);}masks.value=mask||"";const apply=el("button","Load selected slices");apply.type="button";apply.onclick=()=>action(t=>loadCt(t,sliders.map(i=>Number(i.value)),masks.value||null));nav.append(masks,apply);}host.replaceChildren(el("h3","Normalized CT · native voxel planes · lung window"),nav,...panels);host.hidden=false;atlasViewer?.setPlanes(ctLink.planes);selectCtLink(ctLink.axis);appendLinkedNetwork(host,data.planes,digest,run,selected);
+ status(mask?"Verified binary segmentation overlay · native voxel planes.":"Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
+}
+$("inspect-ct").addEventListener("click",()=>action(run=>loadCt(run)));
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
 $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;$("anatomy-review").checked=false;status("Reconstruction request queued.");await refresh();}));
 $("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);await client.experiment(selected,{mode,parent_experiment_id:["transient_airway","linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;status("Experiment queued.");await refresh();}));
@@ -884,7 +887,7 @@ function open(name){
 for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["physiology","Physiology"],["experiments","Experiments"],["evidence","Evidence"],["workflow","Workflow"]]){
  const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>open(key);buttons[key]=btn;bar.append(btn);
 }
-close.onclick=()=>open("anatomy");
+document.addEventListener("pulmo-open-ct",()=>open("imaging"));close.onclick=()=>open("anatomy");
 $("toggle-workflow").hidden=true;
 $("toggle-focus").addEventListener("click",()=>{if(b.classList.contains("layout-focus"))open("anatomy");});
 $("show-atlas").addEventListener("click",()=>open("anatomy"));

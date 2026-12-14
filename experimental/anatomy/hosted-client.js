@@ -66,7 +66,7 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   });
  }
  return Object.freeze({configured,valid,clear,cancelPending,signIn,signOut,capabilities:()=>json(backend,"/v1/capabilities"),list:()=>api("/v1/cases"),case:id=>api(path(id)),upload,
-  preview:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/preview",{headers:{"X-Pulmo-Normalized-Sha256":digest},limit:60000});},
+  preview:(id,digest,indices=null,mask=null)=>{if(!hash.test(digest))throw Error("Normalized hash required");if(indices!==null&&(!Array.isArray(indices)||indices.length!==3||!indices.every(v=>Number.isInteger(v)&&v>=0&&v<2048)))throw Error("Invalid slice indices");if(mask!==null&&!hash.test(mask))throw Error("Invalid mask identity");const query=new URLSearchParams();if(indices)query.set("indices",indices.join(","));if(mask)query.set("mask",mask);return api(path(id)+"/preview"+(query.size?"?"+query:""),{headers:{"X-Pulmo-Normalized-Sha256":digest},limit:60000});},
   anatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
   evidence:id=>api(path(id)+"/evidence",{limit:120000}),
   retryAnatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy/retry",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
