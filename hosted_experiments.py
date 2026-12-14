@@ -24,6 +24,7 @@ MODES.update({"prepare_wall_domains":("","anatomy-receipt.json","coupled-prepara
     "hyperelastic_solid":("","coupled-preparation.json","hyperelastic-experiment.json","pulmo.hyperelastic-solid-experiment/1","preparation_sha256"),
     "coupled_fsi":("","coupled-preparation.json","fsi-experiment.json","pulmo.quasistatic-fsi/1","preparation_sha256")})
 MODES["fsi_sensitivity"]=("","coupled-preparation.json","sensitivity.json","pulmo.hosted-fsi-sensitivity/1","preparation_sha256")
+MODES["coupled_respiration"]=("atlas","territories.json","coupled-respiration-experiment.json","pulmo.coupled-respiration-experiment/1","territories_sha256")
 MODES["dynamic_respiration"]=("atlas","territories.json","dynamic-respiration-experiment.json","pulmo.dynamic-respiration-experiment/1","territories_sha256")
 MODES["regional_twin"]=("atlas","vascular.json","regional-twin-experiment.json","pulmo.regional-twin-experiment/1","atlas_vascular_sha256")
 MODES["spatial_twin"]=("atlas","network-graph.json","spatial-twin-experiment.json","pulmo.spatial-twin-experiment/1","graph_sha256")
@@ -158,6 +159,7 @@ def parent_for(case,mode,parent_id,summary):
         return folder,pub["assets"][index]["sha256"]
     if parent_id is not None:
         cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
+    if mode=="coupled_respiration" and not {"atlas/quality.json","lung-model/lobes.nii.gz","atlas/territories.json","atlas/surfaces/atlas.glb","atlas/surfaces/quality.json"}<=set(summary["assets"]):cases.fail(409,"NATIVE_LOBAR_SURFACE_REQUIRED")
     if mode=="dynamic_respiration" and not {"atlas/quality.json","lung-model/lobes.nii.gz","atlas/territories.json"}<=set(summary["assets"]):cases.fail(409,"LOBAR_GEOMETRY_REQUIRED")
     if mode=="spatial_twin" and "atlas/territories.json" not in summary["assets"]: cases.fail(409,"TERRITORY_ASSET_UNAVAILABLE")
     rel=sub+"/"+index
@@ -251,6 +253,11 @@ def run_job(case,job):
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
             raise ValueError("Inputs changed")
         package=work/"package"
+        if req["mode"]=="coupled_respiration":
+            coupled=flow.read(package/"coupled-respiration-experiment.json")
+            for key,rel in (("atlas_quality_sha256","atlas/quality.json"),("lobes_mask_sha256","lung-model/lobes.nii.gz"),("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")):
+                if coupled.get(key)!=summary["assets"][rel]["sha256"]:raise ValueError("Coupled respiratory source mismatch")
+            if coupled.get("parameters")!=req["parameters"]:raise ValueError("Coupled parameter mismatch")
         if req["mode"]=="dynamic_respiration":
             dynamic=flow.read(package/"dynamic-respiration-experiment.json")
             if dynamic.get("atlas_quality_sha256")!=summary["assets"]["atlas/quality.json"]["sha256"] or dynamic.get("lobes_mask_sha256")!=summary["assets"]["lung-model/lobes.nii.gz"]["sha256"] or dynamic.get("parameters")!=req["parameters"]:
