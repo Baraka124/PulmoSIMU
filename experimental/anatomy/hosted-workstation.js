@@ -223,10 +223,10 @@ function presentRespiratoryResult(host,id,required,caption){
  inspection={id,required};$("surface-pane").hidden=true;$("graph-pane").hidden=true;
  document.body.classList.add("experiment-open");document.body.classList.remove("ui-results-hidden");
  document.dispatchEvent(new Event("pulmo-open-result"));
- const close=el("button","Close result");close.type="button";close.className="experiment-close";close.onclick=()=>{resetView();controls();void refresh();};host.prepend(close);
+ const close=el("button","Close result");close.type="button";close.className="experiment-close";close.onclick=()=>{resetView();document.dispatchEvent(new Event("pulmo-open-experiments"));controls();void refresh();};(host.querySelector(".dynamic-result-heading")||host).append(close);
  status(caption+" · research result review pending.");
  const next=caption==="Regional respiratory model"?"coupled_respiration":caption==="Coupled 3D respiratory model"?"cardiopulmonary":null;
- if(next){const setup=el("button",next==="coupled_respiration"?"Set up coupled 3D breathing":"Set up perfusion and gas exchange");setup.type="button";setup.className="experiment-next";setup.onclick=()=>{resetView();$("mode").value=next;parentOptions();$("parameters").value="";$("experiment-review").checked=false;document.dispatchEvent(new Event("pulmo-open-experiments"));controls();void refresh();};host.prepend(setup);}
+ if(next){const setup=el("button",next==="coupled_respiration"?"Set up coupled 3D breathing":"Set up perfusion and gas exchange");setup.type="button";setup.className="experiment-next";setup.onclick=()=>{resetView();$("mode").value=next;parentOptions();$("parameters").value="";$("experiment-review").checked=false;document.dispatchEvent(new Event("pulmo-open-experiments"));controls();void refresh();};(host.querySelector(".dynamic-result-heading")||host).append(setup);}
 }
 async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
  const required=[asset,...needs.map(([name,sha])=>assets.find(x=>x.group==="anatomy"&&x.name===name&&x.sha256===sha))];
@@ -305,7 +305,7 @@ function render(){
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);r.dataset.assetGroup=a.group==="anatomy"?(a.name.startsWith("atlas/")?"atlas":"anatomy"):"experiment";r.dataset.assetName=a.name.toLowerCase();list.append(r);
  }
  const applyFilter=()=>{let n=0;for(const row of list.children){row.hidden=!(row.dataset.assetName.includes(search.value.trim().toLowerCase())&&(filter.value==="all"||row.dataset.assetGroup===filter.value));if(!row.hidden)n++;}count.textContent=n+" of "+assets.length+" listed artifacts";};search.oninput=filter.onchange=applyFilter;applyFilter();
- $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",(j.mode||"Experiment")+" · "+j.state+" · "+j.experiment_id.slice(0,8),"job");
+ $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",undefined,"job");row.dataset.state=j.state;const names={dynamic_respiration:"Regional breathing",coupled_respiration:"Coupled 3D breathing",cardiopulmonary:"Perfusion and gas exchange"};row.append(el("strong",names[j.mode]||String(j.mode||"Experiment").replaceAll("_"," ")),el("span",j.state.replaceAll("_"," ").toLowerCase(),"job-state"),el("small",j.experiment_id.slice(0,8),"job-id"));
  const result=resultForJob(j);
  if(result){const b=el("button","Open result");b.type="button";b.onclick=()=>action(run=>openResult(result,run));row.append(b);}
  if(j.reason)row.append(el("p",j.reason));
@@ -1017,32 +1017,54 @@ move(imaging,[$("inspect-ct"),$("ct-overview")]);imaging.classList.add("ui-ct-st
 const result=v.querySelector(".results");
 const resultToggle=make("button","");resultToggle.type="button";resultToggle.textContent="Results";resultToggle.setAttribute("aria-expanded","true");resultToggle.onclick=()=>{const hidden=b.classList.toggle("ui-results-hidden");resultToggle.setAttribute("aria-expanded",String(!hidden));};tools.append(resultToggle);
 move(stage,[$("immersive-pane"),$("surface-pane"),$("graph-pane"),result]);
-v.append(bar,stage,dock);
-const inspector=document.querySelector(".inspector"), sections=[...inspector.querySelectorAll(":scope > section")];
+v.append(bar,stage);stage.append(dock);
+const inspector=document.querySelector(".inspector"), navigator=document.querySelector(".navigator"), sections=[...inspector.querySelectorAll(":scope > section")];
 sections.forEach((s,i)=>s.dataset.uiGroup=i===0?"volume":i===sections.length-1?"experiments":"evidence");
+const task=make("section","ui-task"),experimentTask=make("div","ui-experiment-task"),evidenceTask=make("div","ui-evidence-task");
+task.hidden=true;experimentTask.hidden=true;evidenceTask.hidden=true;task.append(experimentTask,evidenceTask);stage.append(task);
+const ex=sections.at(-1),form=make("div","ui-setup-card"),history=make("div","ui-history-card"),formTitle=make("h2",""),historyTitle=make("h2","");
+formTitle.textContent="New experiment";historyTitle.textContent="Run history";form.append(formTitle);history.append(historyTitle,$("jobs"));
+const setupFields=make("div","ui-setup-fields"),presets=make("div","ui-presets"),advanced=make("details","ui-advanced"),advLabel=make("summary","");advLabel.textContent="Advanced solver parameters (JSON)";
+advanced.append(advLabel,$("parameters").closest("label"),$("parameter-hint"));
+move(setupFields,[$("mode").closest("label"),$("parent").closest("label"),$("parent-readiness")]);
+move(presets,[$("research-example"),$("parameter-template")]);setupFields.append(presets,$("coupled-timing"),advanced);
+const review=make("div","ui-run-review");review.append($("experiment-review").closest("label"),$("run"));
+const gates=make("details","ui-advanced ui-gates"),gateLabel=make("summary","");gateLabel.textContent="Queue prerequisites";gates.append(gateLabel,$("experiment-gate"));form.append(setupFields,gates,review);
+experimentTask.append(form,history);ex.remove();
+const evSections=sections.slice(1,-1),volumeSection=sections[0];
+const evidenceTitle=make("h2","");evidenceTitle.textContent="Case evidence";const evHeader=make("div","ui-evidence-header");evHeader.append(evidenceTitle);evidenceTask.append(evHeader);
+const evGrid=make("div","ui-evidence-grid");evidenceTask.append(evGrid);
+const uploadDetails=make("details","ui-new-case"),uploadSummary=make("summary","");uploadSummary.textContent="+ New research case";uploadDetails.append(uploadSummary);const upload=$("upload-panel");upload.querySelector("h3").hidden=true;upload.before(uploadDetails);uploadDetails.append(upload);
 const buttons={}; let mode="anatomy";
+function setPanel(key,visible){const node=$("toggle-"+key);if(b.classList.contains("layout-"+key)===visible)node.click();}
 function open(name){
+ if(name==="result"&&!b.classList.contains("experiment-open"))name="anatomy";
  mode=name;b.dataset.uiWorkspace=name;
- for(const [k,btn] of Object.entries(buttons))btn.setAttribute("aria-pressed",String(k===name));
+ for(const [k,btn] of Object.entries(buttons)){btn.setAttribute("aria-pressed",String(k===name));if(k==="result")btn.hidden=!b.classList.contains("experiment-open");}
  const isDock=["workflow","physiology"].includes(name);
  dock.hidden=!isDock;workflow.hidden=name!=="workflow";imaging.hidden=!["imaging","combined"].includes(name);physiology.hidden=name!=="physiology";
  label.textContent={workflow:"Case workflow",imaging:"CT source inspection",physiology:"Measured respiratory physiology"}[name]||"";
  if(name==="physiology")$("measured-physiology").open=true;
- if(name==="experiments"||name==="evidence"){
-  if(b.classList.contains("layout-focus"))$("toggle-focus").click();
-  if(b.classList.contains("layout-inspector"))$("toggle-inspector").click();
-  inspector.scrollTop=0;
- }
+ task.hidden=!["experiments","evidence"].includes(name);experimentTask.hidden=name!=="experiments";evidenceTask.hidden=name!=="evidence";for(const child of stage.children)child.inert=(!task.hidden&&child!==task)||(isDock&&child!==dock);
+ if(name==="evidence")evHeader.append($("export-evidence"));else if($("export-evidence").parentNode===evHeader)(volumeSection.querySelector(".ui-inspector-content")||volumeSection).append($("export-evidence"));
+ for(const sec of evSections){if(name==="evidence"){evGrid.append(sec);const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content){content.hidden=false;toggle.setAttribute("aria-expanded","true");}}else if(sec.parentNode!==inspector)inspector.append(sec);}
+ if(name==="result"||name==="experiments"||name==="evidence"||isDock){setPanel("cases",false);setPanel("inspector",false);}
  if(["imaging","combined"].includes(name)&&$("ct-overview").hidden&&!$("inspect-ct").disabled)$("inspect-ct").click();
  if(name==="workflow"&&b.classList.contains("layout-workflow"))$("toggle-workflow").click();
+ if(name==="experiments"&&!["dynamic_respiration","coupled_respiration","cardiopulmonary"].includes($("mode").value))advanced.open=true;
+ document.dispatchEvent(new CustomEvent("pulmo-workspace-change",{detail:name}));
  requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
 }
-for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["combined","CT + 3D"],["physiology","Physiology"],["experiments","Experiments"],["evidence","Evidence"],["workflow","Workflow"]]){
- const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>open(key);buttons[key]=btn;bar.append(btn);
+for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["combined","CT + 3D"],["experiments","Experiments"],["result","Simulation"],["physiology","Physiology"],["evidence","Evidence"],["workflow","Workflow"]]){
+ const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>{if(key==="anatomy"&&b.classList.contains("experiment-open")){v.querySelector(".experiment-close")?.click();}open(key);};buttons[key]=btn;bar.append(btn);
 }
-document.addEventListener("pulmo-open-result",()=>open("anatomy"));
+document.addEventListener("pulmo-open-result",()=>open("result"));
+$("mode").addEventListener("change",()=>{advanced.open=!["dynamic_respiration","coupled_respiration","cardiopulmonary"].includes($("mode").value);});
+$("parameter-template").addEventListener("click",()=>{advanced.open=true;});
+$("physio-draft").addEventListener("click",()=>{if($("parameters").value.trim()){open("experiments");advanced.open=true;}});
+evidenceTask.addEventListener("click",e=>{if(e.target instanceof HTMLButtonElement&&e.target.textContent==="Inspect")open("anatomy");});
 document.addEventListener("pulmo-open-experiments",()=>open("experiments"));
-document.addEventListener("pulmo-open-ct",()=>open("imaging"));close.onclick=()=>open("anatomy");
+document.addEventListener("pulmo-open-ct",()=>open("imaging"));close.onclick=()=>open(b.classList.contains("experiment-open")?"result":"anatomy");
 $("toggle-workflow").hidden=true;
 $("toggle-focus").addEventListener("click",()=>{if(b.classList.contains("layout-focus"))open("anatomy");});
 $("show-atlas").addEventListener("click",()=>open("anatomy"));
@@ -1064,7 +1086,7 @@ const master=make("div","ui-master-strip"),toggleTop=make("button",""),full=make
 toggleTop.type=full.type=exit.type=native.type="button";toggleTop.textContent="Collapse top";toggleTop.setAttribute("aria-expanded","true");full.textContent="Maximize canvas";full.setAttribute("aria-pressed","false");exit.textContent="Restore workspace";native.textContent="Browser fullscreen";restore.append(exit,native);master.append(toggleTop,full);tools.append(master);v.append(restore);
 const resize=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
 function setTop(on){b.classList.toggle("ui-top-collapsed",on);toggleTop.textContent=on?"Expand top":"Collapse top";toggleTop.setAttribute("aria-expanded",String(!on));resize();}
-function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){if(!["imaging","combined"].includes(b.dataset.uiWorkspace))open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
+function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){if(!["imaging","combined","result"].includes(b.dataset.uiWorkspace))open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
 toggleTop.onclick=()=>setTop(!b.classList.contains("ui-top-collapsed"));full.onclick=()=>setCanvas(true);exit.onclick=()=>setCanvas(false);
 native.onclick=async()=>{if(document.fullscreenElement===v){await document.exitFullscreen().catch(()=>{});return;}try{await v.requestFullscreen();}catch{native.textContent="Fullscreen unavailable · workspace maximized";}};
 document.addEventListener("fullscreenchange",()=>{native.textContent=document.fullscreenElement===v?"Exit browser fullscreen":"Browser fullscreen";resize();});
@@ -1075,15 +1097,15 @@ new MutationObserver(()=>{if(!$("signin").hidden){if(b.classList.contains("ui-ca
 
 /* T01C: consolidate the master area without duplicating scientific actions. */
 const layoutMenu=make("details","ui-layout-menu"),layoutSummary=make("summary","");layoutSummary.textContent="Layout";const layoutBody=make("div","ui-layout-menu-body");layoutMenu.append(layoutSummary,layoutBody);
-for(const id of ["toggle-cases","toggle-inspector","toggle-focus"])layoutBody.append($(id));layoutBody.append(resultToggle,toggleTop);
-tools.prepend(layoutMenu);master.prepend(toggleTop); // direct recovery remains accessible after top collapse
+layoutBody.append($("toggle-focus"));layoutBody.append(resultToggle,toggleTop);
+tools.prepend($("toggle-cases"),$("toggle-inspector"),layoutMenu); // direct recovery remains accessible after top collapse
 const caseStrip=make("div","ui-case-strip"),actionMenu=make("details","ui-action-menu"),actionSummary=make("summary",""),actionBody=make("div","ui-action-menu-body");actionSummary.textContent="Open anatomy";actionMenu.append(actionSummary,actionBody);
-const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,actionMenu);v.insertBefore(caseStrip,status);
-for(const button of actionBody.querySelectorAll("button"))button.addEventListener("click",()=>{actionMenu.open=false;});
+const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,actionMenu,tools);v.insertBefore(caseStrip,status);
+for(const button of actionBody.querySelectorAll("button"))button.addEventListener("click",()=>{actionMenu.open=false;});for(const button of layoutBody.querySelectorAll("button"))button.addEventListener("click",()=>{layoutMenu.open=false;});
 const layoutDismiss=e=>{if(!layoutMenu.contains(e.target))layoutMenu.open=false;if(!actionMenu.contains(e.target))actionMenu.open=false;};document.addEventListener("pointerdown",layoutDismiss);
 for(const pane of [document.querySelector(".navigator"),inspector]){const sizes=pane.querySelector(".ui-size"),menu=make("details","ui-panel-width"),summary=make("summary","");summary.textContent="Panel size";menu.append(summary,sizes);pane.prepend(menu);}
-for(const section of sections){const h=section.querySelector("h3");if(!h)continue;const content=make("div","ui-inspector-content"),toggle=make("button","ui-inspector-toggle");toggle.type="button";toggle.textContent=h.textContent;toggle.setAttribute("aria-expanded",String(section.dataset.uiGroup==="volume"));content.hidden=section.dataset.uiGroup!=="volume";for(const child of [...section.childNodes])if(child!==h)content.append(child);h.replaceChildren(toggle);section.append(content);toggle.onclick=()=>{content.hidden=!content.hidden;toggle.setAttribute("aria-expanded",String(!content.hidden));};}
-const inspectorModeObserver=new MutationObserver(()=>{const name=b.dataset.uiWorkspace;const group=name==="evidence"?"evidence":name==="experiments"?"experiments":"volume";for(const sec of sections){const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content&&toggle){content.hidden=sec.dataset.uiGroup!==group;toggle.setAttribute("aria-expanded",String(!content.hidden));}}});inspectorModeObserver.observe(b,{attributes:true,attributeFilter:["data-ui-workspace"]});
-
-b.classList.add("ui-docked");open("anatomy");
+for(const section of sections.slice(0,-1)){const h=section.querySelector("h3");if(!h)continue;const content=make("div","ui-inspector-content"),toggle=make("button","ui-inspector-toggle");toggle.type="button";toggle.textContent=h.textContent;toggle.setAttribute("aria-expanded",String(section.dataset.uiGroup==="volume"));content.hidden=section.dataset.uiGroup!=="volume";for(const child of [...section.childNodes])if(child!==h)content.append(child);h.replaceChildren(toggle);section.append(content);toggle.onclick=()=>{content.hidden=!content.hidden;toggle.setAttribute("aria-expanded",String(!content.hidden));};}
+const panelObserver=new MutationObserver(()=>{for(const key of ["cases","inspector"]){const node=$("toggle-"+key),hidden=b.classList.contains("layout-"+key);node.textContent=key==="cases"?"Cases":"Case details";node.setAttribute("aria-expanded",String(!hidden));node.setAttribute("title",(hidden?"Show ":"Hide ")+(key==="cases"?"case list":"case details"));}if(buttons.result){buttons.result.hidden=!b.classList.contains("experiment-open");if(mode==="result"&&buttons.result.hidden)open("anatomy");}});panelObserver.observe(b,{attributes:true,attributeFilter:["class"]});
+let lastSigned=$("signin").hidden;const signInObserver=new MutationObserver(()=>{const signed=$("signin").hidden;if(signed===lastSigned)return;lastSigned=signed;uploadDetails.hidden=!signed;if(!$("signin").hidden){setPanel("cases",true);setPanel("inspector",true);open("anatomy");}else{setPanel("cases",true);setPanel("inspector",false);}});signInObserver.observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
+b.classList.add("ui-docked","ui-workspace-v2");open("anatomy");uploadDetails.hidden=!$("signin").hidden;if($("signin").hidden)setPanel("inspector",false);
 })();
