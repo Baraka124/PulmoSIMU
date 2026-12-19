@@ -1,5 +1,6 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const api=require("../../experimental/anatomy/hosted-cardiopulmonary.js");
+let api;
+test.before(async()=>{const mod=await import("../../experimental/anatomy/hosted-cardiopulmonary.js");api=globalThis.PulmoHostedCardiopulmonary||mod.default;});
 function fixture(){
  const groups=["LUL","LLL","RUL","RML","RLL"],ct="a".repeat(64),parent={name:"coupled-respiration-experiment.json",group:"b".repeat(64),sha256:"c".repeat(64)},asset={name:"cardiopulmonary-experiment.json",group:"d".repeat(64),sha256:"e".repeat(64),bytes:500};
  const pub={schema:"pulmo.hosted-publication/1",experiment_id:asset.group,request:{mode:"cardiopulmonary",review_attested:true,parent_sha256:parent.sha256,parent_experiment_id:parent.group},assets:{[asset.name]:{sha256:asset.sha256,bytes:500}}};
