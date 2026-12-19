@@ -22,5 +22,7 @@ jobs:
           python3 -m venv .worker-venv
           .worker-venv/bin/python -m pip install --only-binary=:all: -r requirements-registration.txt
       - run: .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_inf*_*.py'
+      - name: R6 breathing and cardiopulmonary numerical regression
+        run: .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_r6_*respiration.py' && .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_r6_cardiopulmonary.py'
       - name: Cross-language physiological solver acceptance
         run: .worker-venv/bin/python tests/hosted/physiology_solver_bridge.py

@@ -20,6 +20,8 @@ jobs:
         run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest discover -s /app/experimental/anatomy -p 'test_airway_*evidence.py'
       - name: Voxel-union passage bounds regression
         run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest discover -s /app/experimental/anatomy -p test_airway_passage_bounds.py
+      - name: Cardiopulmonary experiment parent and publication acceptance
+        run: docker run --rm --entrypoint python pulmosimu-runtime -m unittest test_hosted_experiments.Experiments.test_cardiopulmonary_verified_parent_and_execution
       - name: HTTP acceptance
         run: |
           docker run -d --name pulmo-runtime -p 127.0.0.1:8001:8001 pulmosimu-runtime

@@ -63,6 +63,44 @@ class Experiments(unittest.TestCase):
             self.assertEqual(trace["times_s"],[0.,.1,.2])
             self.assertGreater(trace["edges"][0]["flow_m3_s"][1],trace["edges"][0]["flow_m3_s"][0])
 
+    def test_cardiopulmonary_verified_parent_and_execution(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).parent/"experimental"/"anatomy"))
+        try:
+            from test_r6_cardiopulmonary import params,source
+        finally:
+            sys.path.pop(0)
+        from fastapi import HTTPException
+        receipt=w.sha(self.case/"anatomy"/"anatomy-receipt.json")
+        req={"schema":"pulmo.hosted-experiment-request/1","mode":"coupled_respiration",
+             "parent_experiment_id":None,"parent_sha256":"a"*64,"parameters":{},
+             "review_attested":True,"anatomy_receipt_sha256":receipt}
+        parent=self.case/"experiments"/e.digest(req)
+        folder=parent/"result";folder.mkdir(parents=True)
+        w.atomic(parent/"request.json",req)
+        e.set_state(parent,"RESULT_REVIEW_PENDING",mode="coupled_respiration")
+        w.atomic(folder/"experiment.json",{})
+        manifest=source()
+        manifest["territories_sha256"]=req["parent_sha256"]
+        manifest["assets"]=e.result_inventory(folder)
+        w.atomic(folder/"coupled-respiration-experiment.json",manifest)
+        w.atomic(folder/"publication.json",{"schema":"pulmo.hosted-publication/1",
+            "experiment_id":parent.name,"request":req,"assets":e.result_inventory(folder)})
+        data={"mode":"cardiopulmonary","parent_experiment_id":parent.name,
+              "parent_sha256":w.sha(folder/"coupled-respiration-experiment.json"),
+              "review_attested":True,"parameters":params()}
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
+            with self.assertRaises(HTTPException):e.queue(self.case,{**data,"parent_sha256":"f"*64})
+            queued=e.queue(self.case,data);job=e.job_dir(self.case,queued["experiment_id"])
+            e.run_job(self.case,job)
+            self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            result=w.read(job/"result"/"cardiopulmonary-experiment.json")
+            self.assertEqual(result["parent_manifest_sha256"],data["parent_sha256"])
+            self.assertGreater(result["results"]["totals"]["O2_uptake_ml_min"],0)
+            self.assertIn("cardiopulmonary-experiment.json",e.verify_result(job)["assets"])
+            w.atomic(self.case/"anatomy"/"anatomy-receipt.json",{"changed":True})
+            with self.assertRaises(HTTPException):e.queue(self.case,data)
+
     def test_missing_review_and_hash(self):
         from fastapi import HTTPException
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
