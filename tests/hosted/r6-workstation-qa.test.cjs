@@ -48,3 +48,13 @@ test('motion display assets must belong to exact result group and match five aud
  assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
  q.layers.RML.volume_difference_fraction=.21;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/RML/);
 });
+
+test('loop eligibility checks each lobe, not just net total volume',async()=>{
+ await import('../../experimental/anatomy/hosted-dynamic.js');
+ const api=globalThis.PulmoHostedDynamic,frame=(v,q)=>({volume_ml:v,flow_L_s:q});
+ const first=frame([800,800,800,800,800],[0,0,0,0,0]);
+ const result=last=>({last_cycle:{frames:[first,last]}});
+ assert.equal(api.periodicity(result(frame([800.01,800,800,800,800],[.00001,0,0,0,0]))).periodic,true);
+ assert.equal(api.periodicity(result(frame([801,799,800,800,800],[0,0,0,0,0]))).periodic,false);
+ assert.equal(api.periodicity(result(frame(first.volume_ml,[.01,-.01,0,0,0]))).periodic,false);
+});

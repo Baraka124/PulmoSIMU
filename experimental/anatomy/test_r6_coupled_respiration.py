@@ -49,6 +49,18 @@ class CoupledTests(unittest.TestCase):
         self.assertAlmostEqual(s["LUL"]["inspired_ml"]-s["LUL"]["expired_ml"],s["LUL"]["net_volume_drift_ml"],places=7)
         p=copy.deepcopy(self.p);p["feedback"]={"radius_exponent":0,"length_exponent":0};fixed,_=mechanics(p,self.g)
         self.assertGreater(max(x["volume_ml"][0] for x in f),max(x["volume_ml"][0] for x in fixed))
+    def test_periodic_assessment_and_effort_timing(self):
+        from r6_coupled_respiration import cycle_evidence
+        f,_=mechanics(self.p,self.g)
+        self.assertEqual(cycle_evidence(f,self.p)["state"],"TRANSIENT")
+        p=copy.deepcopy(self.p);p["mechanics"].update(cycles=8,steps_per_cycle=100);p["inspiration_fraction"]=.4
+        f,s=mechanics(p,self.g);e=cycle_evidence(f,p)
+        self.assertEqual(e["state"],"PERIODIC_WITHIN_TOLERANCE")
+        self.assertEqual(e["simulated_duration_s"],32)
+        self.assertAlmostEqual(f[40]["pleural_pressure_Pa"][0],-250)
+        self.assertAlmostEqual(s["LUL"]["inspired_ml"]-s["LUL"]["expired_ml"],s["LUL"]["net_volume_drift_ml"],places=7)
+        p["inspiration_fraction"]=.99
+        with self.assertRaises(ValueError):validate(p)
     def test_parameter_rejection(self):
         p=copy.deepcopy(self.p);p["boundary"]["lateral_share"]=1
         with self.assertRaises(ValueError):validate(p)

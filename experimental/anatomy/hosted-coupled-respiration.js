@@ -51,7 +51,7 @@
   `);
   const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
    precision highp float;in vec3 normal;uniform vec3 color;out vec4 outColor;
-   void main(){vec3 n=normalize(normal);if(!gl_FrontFacing)n=-n;float d=max(0.,dot(n,normalize(vec3(-.4,.7,-1.))));float fill=max(0.,dot(n,normalize(vec3(.8,.2,-.6))));float rim=pow(1.-abs(n.z),2.);float spec=pow(max(0.,dot(n,normalize(vec3(-.2,.35,-1.)))),28.);outColor=vec4(color*(.44+.43*d+.13*fill)+vec3(.055,.065,.075)*rim+vec3(.10,.085,.075)*spec,1.);}
+   void main(){vec3 n=normalize(normal);float d=max(0.,dot(n,normalize(vec3(-.4,.7,-1.))));float fill=max(0.,dot(n,normalize(vec3(.8,.2,-.6))));float rim=pow(1.-abs(n.z),2.);float spec=pow(max(0.,dot(n,normalize(vec3(-.2,.35,-1.)))),28.);outColor=vec4(color*(.36+.55*d+.19*fill)+vec3(.045,.055,.065)*rim+vec3(.095,.075,.065)*spec,1.);}
   `);
   const pro=gl.createProgram();gl.attachShader(pro,vs);gl.attachShader(pro,fs);gl.linkProgram(pro);gl.deleteShader(vs);gl.deleteShader(fs);check(gl.getProgramParameter(pro,gl.LINK_STATUS),"Coupled motion shader link failed");
   const loc=Object.fromEntries(["knots[0]","u[0]","s0","amp","pivot","center","view","aspect","color"].map(n=>[n,gl.getUniformLocation(pro,n)])),pLoc=gl.getAttribLocation(pro,"p"),nLoc=gl.getAttribLocation(pro,"n");

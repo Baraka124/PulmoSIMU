@@ -12,10 +12,13 @@ from r6_dynamic_respiration import validate as validate_base,geometry,BINS,MAX_A
 SCHEMA="pulmo.coupled-respiration-experiment/1"
 MAX_ITER=32
 MAP_TOL=1e-8
+PERIODIC_VOLUME_TOL_ML=.1
+PERIODIC_FLOW_TOL_L_S=.0001
 
 def validate(p):
     display=p.get("surface_representation")
-    exact(p,("mechanics","boundary","feedback","surface_representation") if display is not None else ("mechanics","boundary","feedback"))
+    exact(p,("mechanics","boundary","feedback")+tuple(k for k in ("surface_representation","inspiration_fraction") if k in p))
+    number(p.get("inspiration_fraction",.5),.2,.8)
     if display is not None and display!="MASK_DERIVED_DISPLAY":raise ValueError("Unsupported surface representation")
     validate_base(p["mechanics"])
     if p["mechanics"]["cycles"]*p["mechanics"]["steps_per_cycle"]>1000:raise ValueError("Coupled step budget")
@@ -112,8 +115,12 @@ def mechanics(p,g):
     def flow(r,free,step):
         conductance=1/(r+(dt/c if step else 0))
         return conductance*(free-central*np.dot(conductance,free)/(1+central*conductance.sum()))
+    fraction=p.get("inspiration_fraction",.5)
     for i in range(b["cycles"]*steps+1):
-        pleural=-b["pleural_pressure_swing_Pa"]*(1-math.cos(2*math.pi*(i%steps)/steps))/2*effort
+        phase=(i%steps)/steps
+        # Smooth pressure effort, with independently configurable rise and fall durations.
+        angle=math.pi*(phase/fraction if phase<=fraction else 1+(phase-fraction)/(1-fraction))
+        pleural=-b["pleural_pressure_swing_Pa"]*(1-math.cos(angle))/2*effort
         prev=v.copy();guess=v.copy();free=opening-pleural-prev/c
         iterations=0
         if i:
@@ -146,6 +153,17 @@ def mechanics(p,g):
     summary={l:{"inspired_ml":float(inspired[i]),"expired_ml":float(expired[i]),"net_volume_drift_ml":float(drift[i]),"volume_excursion_ml":float(np.ptp(volumes[:,i])),
                 "resistance_ratio_min":float(rr[:,i].min()),"resistance_ratio_max":float(rr[:,i].max())} for i,l in enumerate(LOBES)}
     return frames,summary
+
+def cycle_evidence(frames,p):
+    first,last=frames[0],frames[-1]
+    volume=float(np.max(np.abs(np.asarray(last["volume_ml"])-first["volume_ml"])))
+    flow=float(np.max(np.abs(np.asarray(last["flow_L_s"])-first["flow_L_s"])))
+    b=p["mechanics"]
+    return {"state":"PERIODIC_WITHIN_TOLERANCE" if volume<=PERIODIC_VOLUME_TOL_ML and flow<=PERIODIC_FLOW_TOL_L_S else "TRANSIENT",
+            "max_lobar_volume_drift_ml":volume,"max_lobar_flow_difference_L_s":flow,
+            "volume_tolerance_ml":PERIODIC_VOLUME_TOL_ML,"flow_tolerance_L_s":PERIODIC_FLOW_TOL_L_S,
+            "simulated_cycles":b["cycles"],"simulated_duration_s":b["cycles"]*b["period_s"],
+            "displayed_cycle":b["cycles"],"effort_inspiration_fraction":p.get("inspiration_fraction",.5)}
 
 def run(parent,out,p):
     validate(p);parent=Path(parent);out=Path(out)
@@ -186,11 +204,12 @@ def run(parent,out,p):
             "source_geometry":{"frame":"RAS_MM","knots_superior_mm":g["knots"].tolist(),"voxel_center_slab_weights":g["weights"].tolist(),"transverse_pivot_RA_mm":g["pivot"].tolist(),
             "acquisition_half_extent_RA_mm":g["half"].tolist(),"model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),
             "source_mask_samples_ras_mm":dict(zip(LOBES,g["samples"])),"voxel_counts":dict(zip(LOBES,map(int,g["counts"])))},
+            "cycle_evidence":cycle_evidence(frames,p),
             "last_cycle":{"frames":frames,"summary":summary,"total_inspired_ml":sum(x["inspired_ml"] for x in summary.values()),"total_expired_ml":sum(x["expired_ml"] for x in summary.values()),"net_volume_drift_ml":sum(x["net_volume_drift_ml"] for x in summary.values()),"limited_frame_count":sum(f["deformation"]["fit_state"]=="LIMITED" for f in frames)},
             "assets":assets,"limitations":[("Independently derived, smoothed lobar display surfaces follow the native-voxel-derived continuous motion map. Display geometry does not feed the solver or replace original masks." if display else "Source-native triangle geometry is rendered through a continuous 3D kinematic map; original meshes are unchanged. Linear interpolation of deformed triangle vertices approximates the analytic field."),
             "Superior-anchored axial displacement and tapered transverse scaling use explicit conservative acquisition-box motion envelopes, not measured chest wall contact or diaphragm mechanics.",
             "Jacobian bounds describe the analytic map; mesh self-intersections, sliding interfaces, stress and tissue properties are not clinically validated.",
             "The mapped voxel-center lobe volume fractions feed an explicitly assumed isotropic effective airway radius/length power law; this is not airway-specific CFD or calibrated mechanics.",
-            "Pressure driven five-compartment linear compliance, implicit time integration with bounded nonlinear iteration. Unconverged solutions are rejected; final cycle need not be periodic.",
+            "Pressure driven five-compartment linear compliance, implicit time integration with bounded nonlinear iteration. Unconverged nonlinear steps are rejected. Final-cycle endpoint volume and flow are independently assessed for descriptive periodicity; transient results are retained and cannot be looped.",
             "Gas reference volume differs from anatomical mask volume; no perfusion dynamics, dead space, gas exchange, or clinical prediction."]}
     write("coupled-respiration-experiment.json",report);return report

@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as td:
  w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":w.sha(mask)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{"atlas/territories.json":{"sha256":w.sha(t)}}})
  w.atomic(a.parent/"anatomy-receipt.json",{})
  summary={"assets":{str(p.relative_to(a.parent)):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask)}}
- p=config();p["surface_representation"]="MASK_DERIVED_DISPLAY";p["boundary"].update(max_radial_wall_displacement_mm=15,max_diaphragm_displacement_mm=20)
+ p=config();p["mechanics"].update(cycles=8,steps_per_cycle=100);p["inspiration_fraction"]=.4;p["surface_representation"]="MASK_DERIVED_DISPLAY";p["boundary"].update(max_radial_wall_displacement_mm=15,max_diaphragm_displacement_mm=20)
  with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
   j=e.queue(case,{"mode":"coupled_respiration","parent_experiment_id":None,"parent_sha256":w.sha(t),"review_attested":True,"parameters":p});job=e.job_dir(case,j["experiment_id"]);e.run_job(case,job);assert e.job_status(job)["state"]=="RESULT_REVIEW_PENDING"
   c=e.queue(case,{"mode":"cardiopulmonary","parent_experiment_id":j["experiment_id"],"parent_sha256":w.sha(job/"result"/"coupled-respiration-experiment.json"),"review_attested":True,"parameters":params()});child=e.job_dir(case,c["experiment_id"]);e.run_job(case,child);assert e.job_status(child)["state"]=="RESULT_REVIEW_PENDING"
