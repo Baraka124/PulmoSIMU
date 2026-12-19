@@ -14,11 +14,11 @@ function env(){
  return {c,nodes};
 }
 const artifact=(name,group='anatomy')=>({name,group,asset_id:group+name});
-test('regional parent selectable, coupled reports exactly absent native artifacts',()=>{
+test('regional and coupled parents selectable from immutable labels, missing mask diagnosed',()=>{
  const {c,nodes}=env();c.assets=['atlas/territories.json','atlas/quality.json','lung-model/lobes.nii.gz'].map(n=>artifact(n));
  nodes.mode.value='dynamic_respiration';c.parentOptions();assert.equal(nodes.parent.value,'anatomyatlas/territories.json');assert.equal(nodes.parent.disabled,false);assert.equal(nodes['parent-readiness'].hidden,true);
- nodes.mode.value='coupled_respiration';c.parentOptions();assert.equal(nodes.parent.disabled,true);const list=nodes['parent-readiness'].children.find(x=>x.tag==='ul');assert.deepEqual(list.children.map(x=>x.textContent),['atlas/surfaces/atlas.glb','atlas/surfaces/quality.json']);
- c.assets.push(artifact('atlas/surfaces/atlas.glb'),artifact('atlas/surfaces/quality.json'));c.parentOptions();assert.equal(nodes.parent.disabled,false);
+ nodes.mode.value='coupled_respiration';c.parentOptions();assert.equal(nodes.parent.disabled,false);
+ c.assets=c.assets.filter(x=>x.name!=='lung-model/lobes.nii.gz');c.parentOptions();assert.equal(nodes.parent.disabled,true);const list=nodes['parent-readiness'].children.find(x=>x.tag==='ul');assert.deepEqual(list.children.map(x=>x.textContent),['lung-model/lobes.nii.gz']);
 });
 test('cardiopulmonary does not accept a regional result; job links stay in exact experiment group',()=>{
  const {c,nodes}=env();c.assets=[artifact('dynamic-respiration-experiment.json','job-a')];nodes.mode.value='cardiopulmonary';c.parentOptions();assert.equal(nodes.parent.disabled,true);
@@ -34,4 +34,17 @@ test('published result requires source identity, matching publication and active
  c.campusAccess={revalidate:async()=>true};
  const read=()=>c.respiratoryEvidence(a,{territories_sha256:'territories'},'case-a',7,[[t.name,t.sha256]]);
  assert.equal((await read()).length,3);c.epoch=8;assert.equal(await read(),null);c.epoch=7;c.campusAccess.revalidate=async()=>false;await assert.rejects(read,/authorization/);c.assets=[a,p];await assert.rejects(read,/unavailable/);
+});
+
+test('motion display assets must belong to exact result group and match five audited lobes',async()=>{
+ await import('../../experimental/anatomy/hosted-coupled-respiration.js');
+ const api=globalThis.PulmoHostedCoupledRespiration;
+ const names=['LUL','LLL','RUL','RML','RLL'],matrix=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],mesh={name:'motion-display.glb',group:'job',bytes:123,sha256:'mesh'},quality={name:'motion-display-quality.json',group:'job',sha256:'quality',bytes:321};
+ const d={ct_sha256:'ct',lobes_mask_sha256:'mask',display_surface_sha256:'mesh',display_quality_sha256:'quality',assets:{[mesh.name]:mesh,[quality.name]:quality},source_geometry:{model_from_ras_mm:matrix,ras_from_model:matrix,voxel_counts:Object.fromEntries(names.map(l=>[l,100]))}};
+ assert.equal(api.displayArtifacts(d,[mesh,quality],'job').surface,mesh);
+ assert.throws(()=>api.displayArtifacts(d,[mesh,{...quality,group:'other'}],'job'),/identity/);
+ const q={schema:'pulmo.motion-display/1',ct_sha256:'ct',lobes_mask_sha256:'mask',display_sha256:'mesh',display_only:true,review:'PENDING',clinical_navigation_allowed:false,model_from_ras_mm:matrix,ras_from_model:matrix,triangles:5,layers:Object.fromEntries(names.map(l=>[l,{source_voxels:100,volume_difference_fraction:.02,closed_edges:true,display_triangles:1,display_vertices:3}]))};
+ const parsed={triangles:5,layers:names.map(name=>({name,idx:[0,1,2],pos:Array(9).fill(0)}))};
+ assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
+ q.layers.RML.volume_difference_fraction=.21;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/RML/);
 });

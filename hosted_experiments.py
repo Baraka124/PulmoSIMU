@@ -169,7 +169,7 @@ def parent_for(case,mode,parent_id,summary):
         return folder,pub["assets"][index]["sha256"]
     if parent_id is not None:
         cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
-    if mode=="coupled_respiration" and not {"atlas/quality.json","lung-model/lobes.nii.gz","atlas/territories.json","atlas/surfaces/atlas.glb","atlas/surfaces/quality.json"}<=set(summary["assets"]):cases.fail(409,"NATIVE_LOBAR_SURFACE_REQUIRED")
+    if mode=="coupled_respiration" and not {"atlas/quality.json","lung-model/lobes.nii.gz","atlas/territories.json"}<=set(summary["assets"]):cases.fail(409,"LOBAR_GEOMETRY_REQUIRED")
     if mode=="dynamic_respiration" and not {"atlas/quality.json","lung-model/lobes.nii.gz","atlas/territories.json"}<=set(summary["assets"]):cases.fail(409,"LOBAR_GEOMETRY_REQUIRED")
     if mode=="spatial_twin" and "atlas/territories.json" not in summary["assets"]: cases.fail(409,"TERRITORY_ASSET_UNAVAILABLE")
     rel=sub+"/"+index
@@ -192,6 +192,7 @@ def queue(case,data):
             cases.fail(413,"EXPERIMENT_REQUEST_BUDGET")
         summary=verified_anatomy(case)
         _,actual=parent_for(case,mode,data["parent_experiment_id"],summary)
+        if mode=="coupled_respiration" and data["parameters"].get("surface_representation")!="MASK_DERIVED_DISPLAY" and not {"atlas/surfaces/atlas.glb","atlas/surfaces/quality.json"}<=set(summary["assets"]):cases.fail(409,"NATIVE_LOBAR_SURFACE_REQUIRED")
         if actual!=data["parent_sha256"]:
             cases.fail(409,"PARENT_HASH_MISMATCH")
         req={"schema":"pulmo.hosted-experiment-request/1",**data,
@@ -270,7 +271,14 @@ def run_job(case,job):
                 raise ValueError("Cardiopulmonary source mismatch")
         if req["mode"]=="coupled_respiration":
             coupled=flow.read(package/"coupled-respiration-experiment.json")
-            for key,rel in (("atlas_quality_sha256","atlas/quality.json"),("lobes_mask_sha256","lung-model/lobes.nii.gz"),("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")):
+            needed=[("atlas_quality_sha256","atlas/quality.json"),("lobes_mask_sha256","lung-model/lobes.nii.gz")]
+            if req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
+                display=flow.read(package/"motion-display-quality.json")
+                if coupled.get("surface_representation")!="MASK_DERIVED_DISPLAY" or display.get("schema")!="pulmo.motion-display/1" or display.get("display_only") is not True or display.get("ct_sha256")!=coupled.get("ct_sha256") or display.get("lobes_mask_sha256")!=coupled.get("lobes_mask_sha256") or display.get("display_sha256")!=coupled.get("display_surface_sha256") or set(display.get("layers",{}))!={"LUL","LLL","RUL","RML","RLL"}:raise ValueError("Motion display lineage mismatch")
+                for key,rel in (("display_surface_sha256","motion-display.glb"),("display_quality_sha256","motion-display-quality.json")):
+                    if coupled.get(key)!=flow.sha(package/rel) or coupled.get("assets",{}).get(rel,{}).get("sha256")!=coupled.get(key):raise ValueError("Motion display asset mismatch")
+            else:needed.extend([("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")])
+            for key,rel in needed:
                 if coupled.get(key)!=summary["assets"][rel]["sha256"]:raise ValueError("Coupled respiratory source mismatch")
             if coupled.get("parameters")!=req["parameters"]:raise ValueError("Coupled parameter mismatch")
         if req["mode"]=="dynamic_respiration":

@@ -177,6 +177,7 @@ function controls(){
  $("anatomy").disabled=!signed||busy||!caps?.anatomy_configured||wf?.state!=="NORMALIZED_REVIEW_PENDING"||labelLikeInput(wf)||!$("anatomy-review").checked;
  $("anatomy-review").disabled=!signed||labelLikeInput(wf)||wf?.state!=="NORMALIZED_REVIEW_PENDING";
  $("run").disabled=!signed||busy||!caps?.physiology_configured||!$("parent").value||!$("experiment-review").checked||!$("parameters").value.trim();
+ const example=$("research-example");example.hidden=!respiratoryResults[$("mode").value];example.disabled=!signed||busy||!selected;
  const gate=$("experiment-gate");if(gate){const checks=[["Authorized session",signed],["Solver configuration",!!caps?.physiology_configured],["Parent selected",!!$("parent").value],["Explicit parameters present",!!$("parameters").value.trim()],["Research review attested",$("experiment-review").checked]];gate.replaceChildren(...checks.map(([name,ok])=>el("div",(ok?"✓ ":"○ ")+name)));}
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
@@ -208,7 +209,7 @@ function stages(state){
 }
 const respiratoryResults={dynamic_respiration:"dynamic-respiration-experiment.json",coupled_respiration:"coupled-respiration-experiment.json",cardiopulmonary:"cardiopulmonary-experiment.json"};
 const regionalRequirements=["atlas/territories.json","atlas/quality.json","lung-model/lobes.nii.gz"];
-const coupledRequirements=[...regionalRequirements,"atlas/surfaces/atlas.glb","atlas/surfaces/quality.json"];
+const coupledRequirements=regionalRequirements;
 function resultForJob(j){return j.state==="RESULT_REVIEW_PENDING"?assets.find(a=>a.group===j.experiment_id&&Object.values(respiratoryResults).includes(a.name)):null;}
 async function openResult(a,run){
  const id=selected;const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,a)));
@@ -221,22 +222,43 @@ function presentRespiratoryResult(host,id,required,caption){
  document.dispatchEvent(new Event("pulmo-open-result"));
  const close=el("button","Close result");close.type="button";close.className="experiment-close";close.onclick=()=>{resetView();controls();void refresh();};host.prepend(close);
  status(caption+" · research result review pending.");
+ const next=caption==="Regional respiratory model"?"coupled_respiration":caption==="Coupled 3D respiratory model"?"cardiopulmonary":null;
+ if(next){const setup=el("button",next==="coupled_respiration"?"Set up coupled 3D breathing":"Set up perfusion and gas exchange");setup.type="button";setup.className="experiment-next";setup.onclick=()=>{resetView();$("mode").value=next;parentOptions();$("parameters").value="";$("experiment-review").checked=false;document.dispatchEvent(new Event("pulmo-open-experiments"));controls();void refresh();};host.prepend(setup);}
 }
-async function respiratoryEvidence(asset,data,id,run,needs){
+async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
  const required=[asset,...needs.map(([name,sha])=>assets.find(x=>x.group==="anatomy"&&x.name===name&&x.sha256===sha))];
  const pub=assets.find(x=>x.group===asset.group&&x.name==="publication.json");
  if(!pub||required.some(x=>!x))throw Error("Verified respiratory source or publication unavailable");
- required.push(pub);
+ required.push(pub,...extras);
  const publication=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,pub)));
  const manifest=publication?.assets?.[asset.name],mode=Object.keys(respiratoryResults).find(k=>respiratoryResults[k]===asset.name);
- if(publication?.schema!=="pulmo.hosted-publication/1"||publication.experiment_id!==asset.group||publication.request?.mode!==mode||publication.request?.review_attested!==true||publication.request?.parent_sha256!==data.territories_sha256||manifest?.sha256!==asset.sha256||manifest?.bytes!==asset.bytes)throw Error("Respiratory publication identity mismatch");
+ if(publication?.schema!=="pulmo.hosted-publication/1"||publication.experiment_id!==asset.group||publication.request?.mode!==mode||publication.request?.review_attested!==true||publication.request?.parent_sha256!==data.territories_sha256||manifest?.sha256!==asset.sha256||manifest?.bytes!==asset.bytes||extras.some(a=>publication.assets?.[a.name]?.sha256!==a.sha256||publication.assets?.[a.name]?.bytes!==a.bytes))throw Error("Respiratory publication identity mismatch");
  if(run!==epoch||id!==selected||!client.valid())return null;
  if(!await campusAccess.revalidate(id,required))throw Error("Respiratory source authorization changed");
  return run===epoch&&id===selected&&client.valid()?required:null;
 }
+async function loadCoupledView(asset,data,id,run){
+ PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
+ const needs=regionalRequirements.map((n,i)=>[n,[data.territories_sha256,data.atlas_quality_sha256,data.lobes_mask_sha256][i]]);
+ let surface,quality,extras=[];
+ if(data.surface_representation==="MASK_DERIVED_DISPLAY"){
+  ({surface,quality}=PulmoHostedCoupledRespiration.displayArtifacts(data,assets,asset.group));extras=[surface,quality];
+ }else{
+  surface=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb"&&a.sha256===data.native_surface_sha256);
+  needs.push(["atlas/surfaces/atlas.glb",data.native_surface_sha256],["atlas/surfaces/quality.json",data.surface_quality_sha256]);
+ }
+ const required=await respiratoryEvidence(asset,data,id,run,needs,extras);if(!required)return null;
+ const bytes=await client.asset(id,surface);if(run!==epoch||id!==selected||!client.valid())return null;
+ const parsed=PulmoHostedAtlas.parse(bytes);
+ if(quality){const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,quality)));PulmoHostedCoupledRespiration.validateDisplayQuality(data,q,parsed);}
+ if(run!==epoch||id!==selected||!client.valid())return null;
+ if(!await campusAccess.revalidate(id,required))throw Error("Motion source authorization changed");
+ if(run!==epoch||id!==selected||!client.valid())return null;
+ return {parsed,required};
+}
 function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
- const list=assets.filter(a=>mode==="cardiopulmonary"?a.group!=="anatomy"&&a.name==="coupled-respiration-experiment.json":mode==="coupled_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&["atlas/quality.json","lung-model/lobes.nii.gz","atlas/surfaces/atlas.glb","atlas/surfaces/quality.json"].every(n=>assets.some(x=>x.group==="anatomy"&&x.name===n)):mode==="dynamic_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&assets.some(x=>x.group==="anatomy"&&x.name==="lung-model/lobes.nii.gz")&&assets.some(x=>x.group==="anatomy"&&x.name==="atlas/quality.json"):mode==="spatial_twin"?a.name==="atlas/network-graph.json"&&a.group==="anatomy":mode==="regional_twin"?a.name==="atlas/vascular.json"&&a.group==="anatomy":mode==="prepare_wall_domains"?a.name==="anatomy-receipt.json"&&assets.some(x=>x.name==="regions/airway-wall/mask.nii.gz"):["linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.name==="coupled-preparation.json"&&a.group!=="anatomy":mode==="steady_airway"?a.name==="branches/branch-analysis.json":(mode==="fluid_fem"||mode==="transient_fem")?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:mode==="arterial_haemodynamics"?a.name==="regions/artery/branches/branch-analysis.json":mode==="venous_haemodynamics"?a.name==="regions/vein/branches/branch-analysis.json":a.name==="flow-experiment.json"&&a.group!=="anatomy");
+ const list=assets.filter(a=>mode==="cardiopulmonary"?a.group!=="anatomy"&&a.name==="coupled-respiration-experiment.json":mode==="coupled_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&coupledRequirements.every(n=>assets.some(x=>x.group==="anatomy"&&x.name===n)):mode==="dynamic_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&assets.some(x=>x.group==="anatomy"&&x.name==="lung-model/lobes.nii.gz")&&assets.some(x=>x.group==="anatomy"&&x.name==="atlas/quality.json"):mode==="spatial_twin"?a.name==="atlas/network-graph.json"&&a.group==="anatomy":mode==="regional_twin"?a.name==="atlas/vascular.json"&&a.group==="anatomy":mode==="prepare_wall_domains"?a.name==="anatomy-receipt.json"&&assets.some(x=>x.name==="regions/airway-wall/mask.nii.gz"):["linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.name==="coupled-preparation.json"&&a.group!=="anatomy":mode==="steady_airway"?a.name==="branches/branch-analysis.json":(mode==="fluid_fem"||mode==="transient_fem")?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:mode==="arterial_haemodynamics"?a.name==="regions/artery/branches/branch-analysis.json":mode==="venous_haemodynamics"?a.name==="regions/vein/branches/branch-analysis.json":a.name==="flow-experiment.json"&&a.group!=="anatomy");
  $("parent").replaceChildren(el("option","Select verified parent"));$("parent").firstChild.value="";
  for(const a of list){const op=el("option",a.name+(a.group==="anatomy"?"":" · "+a.group.slice(0,8)));op.value=a.asset_id;$("parent").append(op);}
  if(list.some(a=>a.asset_id===previous))$("parent").value=previous;
@@ -248,11 +270,11 @@ function parentOptions(){
  readiness.replaceChildren();
  if(!list.length){readiness.append(el("strong",selected?"No eligible parent in this case":"Select an authorized case"));
  if(selected&&missing.length){readiness.append(el("p","Missing verified artifacts:"));const ul=el("ul");for(const n of missing)ul.append(el("li",n));readiness.append(ul);
- if(mode==="coupled_respiration")readiness.append(el("p","Use regional breathing if available. Coupled motion needs a reviewed native five-lobe atlas; older cases may require a separate reconstruction. Existing results are preserved."));}
+ if(mode==="coupled_respiration")readiness.append(el("p","Coupled motion requires all five native labels and matching source evidence. Missing scientific input cannot be replaced with invented geometry."));}
  else if(selected&&mode==="cardiopulmonary")readiness.append(el("p","Complete and publish a coupled 3D breathing experiment first."));
  else if(selected)readiness.append(el("p","Inspect the selected case's workflow and derived evidence."));}
  readiness.hidden=!!list.length;
- $("parameter-hint").textContent=mode==="cardiopulmonary"?"Select an immutable coupled respiration result. Explicit pulmonary pressures, vascular resistances, fresh ventilation fractions and venous gas assumptions; open-loop research only.":mode==="coupled_respiration"?"Explicit pressure-volume mechanics, radial and axial motion envelopes, transverse shares and effective resistance exponents. Native five-lobe surfaces required.":mode==="dynamic_respiration"?"Explicit pressure swing, shared airway resistance, period and time steps; all five lobes require reference gas volumes, compliance, resistance and regional effort. No automatic CT calibration.":mode==="spatial_twin"?"Select explicit root node IDs, unique same-lobe non-seam terminal triples, viscosities, pressures, microvascular resistance. All unselected terminals assumed sealed.":mode==="regional_twin"?"Explicit effective airway dimensions, pressures, fresh ventilation fractions and vascular resistances for all five lobes. Assumed research only.":mode==="prepare_wall_domains"?"Explicit half-open native voxel ROI [[i0,i1],[j0,j1],[k0,k1]]; review wall candidate and source hashes.":mode==="fsi_sensitivity"?"Three explicit FSI runs: lower, baseline, upper. No uncertainty certification.":mode==="coupled_fsi"?"Review exact interface pairs, both mesh identities, fluid patches, solid supports and material parameters.":mode.endsWith("_solid")?"Review solid mesh, material constants, nodal constraints and face loads.":mode==="transient_fem"?"Mesh-bound pressure waveforms, equal initial patch pressures, explicit time grid.":mode.endsWith("_haemodynamics")?"Select reviewed vascular branches, one inlet waveform, explicit RCR parameters for every other terminal.":mode==="steady_airway"?"selected_branch_ids, viscosity_Pa_s, density_kg_m3, max_gap_mm, pressures_Pa, injections_m3_s, operator_selection_attested":mode==="transient_airway"?"times_s, pressure_waveforms_Pa, compliances_m3_Pa, initial_pressures_Pa, quadratic_losses_Pa_s2_m6, injection_waveforms_m3_s, operator_parameters_attested":"mesh_asset, mesh_sha256, patches, viscosity_Pa_s, density_kg_m3, operator_boundary_attested; optional flow_model";
+ $("parameter-hint").textContent=mode==="cardiopulmonary"?"Select an immutable coupled respiration result. Explicit pulmonary pressures, vascular resistances, fresh ventilation fractions and venous gas assumptions; open-loop research only.":mode==="coupled_respiration"?"Explicit pressure-volume mechanics, radial and axial motion envelopes, transverse shares and effective resistance exponents. Five source lobar masks required; the research template derives a separately audited motion-display surface without changing the existing atlas.":mode==="dynamic_respiration"?"Explicit pressure swing, shared airway resistance, period and time steps; all five lobes require reference gas volumes, compliance, resistance and regional effort. No automatic CT calibration.":mode==="spatial_twin"?"Select explicit root node IDs, unique same-lobe non-seam terminal triples, viscosities, pressures, microvascular resistance. All unselected terminals assumed sealed.":mode==="regional_twin"?"Explicit effective airway dimensions, pressures, fresh ventilation fractions and vascular resistances for all five lobes. Assumed research only.":mode==="prepare_wall_domains"?"Explicit half-open native voxel ROI [[i0,i1],[j0,j1],[k0,k1]]; review wall candidate and source hashes.":mode==="fsi_sensitivity"?"Three explicit FSI runs: lower, baseline, upper. No uncertainty certification.":mode==="coupled_fsi"?"Review exact interface pairs, both mesh identities, fluid patches, solid supports and material parameters.":mode.endsWith("_solid")?"Review solid mesh, material constants, nodal constraints and face loads.":mode==="transient_fem"?"Mesh-bound pressure waveforms, equal initial patch pressures, explicit time grid.":mode.endsWith("_haemodynamics")?"Select reviewed vascular branches, one inlet waveform, explicit RCR parameters for every other terminal.":mode==="steady_airway"?"selected_branch_ids, viscosity_Pa_s, density_kg_m3, max_gap_mm, pressures_Pa, injections_m3_s, operator_selection_attested":mode==="transient_airway"?"times_s, pressure_waveforms_Pa, compliances_m3_Pa, initial_pressures_Pa, quadratic_losses_Pa_s2_m6, injection_waveforms_m3_s, operator_parameters_attested":"mesh_asset, mesh_sha256, patches, viscosity_Pa_s, density_kg_m3, operator_boundary_attested; optional flow_model";
 }
 function render(){
  const wf=record?.workflow;
@@ -411,7 +433,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
     if(display){const toggle=el("button",useDisplay?"Native scientific geometry":"Refined display geometry");toggle.type="button";toggle.className="atlas-representation";toggle.onclick=()=>action(t=>launch(t,!useDisplay));view.querySelector('.atlas-tools').prepend(toggle);}
     host.querySelector(".atlas-deviation")?.remove();if(qualityLayers){const section=el("details",undefined,"atlas-deviation");section.append(el("summary","Sampled reconstruction deviation · RAS projection"));const picker=el("select"),plot=el("canvas"),legend=el("p");plot.width=520;plot.height=300;plot.style.maxWidth="100%";plot.setAttribute("aria-label","Coronal projection of sampled native-to-display upper-bound distances");for(const [name,q] of Object.entries(qualityLayers)){if(q?.triangle_comparison?.sample_map?.frame!=="RAS_MM")continue;const o=el("option",name);o.value=name;picker.append(o);}const paint=()=>{const points=(qualityLayers[picker.value]?.triangle_comparison?.sample_map?.points??[]).slice(0,128).filter(p=>Array.isArray(p.ras_mm)&&p.ras_mm.length===3&&p.ras_mm.every(Number.isFinite)&&Number.isFinite(p.upper_mm)&&p.upper_mm>=0);const c=plot.getContext("2d");c.fillStyle="#101820";c.fillRect(0,0,520,300);if(!points.length){legend.textContent="No spatial samples published for this layer.";return;}const x=points.map(p=>p.ras_mm[0]),z=points.map(p=>p.ras_mm[2]),xmin=Math.min(...x),zmin=Math.min(...z),scale=Math.min(480/Math.max(1,Math.max(...x)-xmin),260/Math.max(1,Math.max(...z)-zmin)),max=Math.max(.001,...points.map(p=>p.upper_mm));for(const p of points){c.fillStyle="hsl("+Math.round(210*(1-p.upper_mm/max))+" 75% 55%)";c.beginPath();c.arc(20+(p.ras_mm[0]-xmin)*scale,280-(p.ras_mm[2]-zmin)*scale,3,0,Math.PI*2);c.fill();}legend.textContent=points.length+" native surface samples · blue 0 mm to red "+max.toFixed(2)+" mm · upper-bound estimates, not clinical thresholds."};picker.onchange=paint;section.append(picker,plot,legend);paint();host.append(section);}
     const report=host.querySelector(".atlas-report")||el("details",undefined,"atlas-report");if(!report.firstChild)report.append(el("summary","Scientific atlas report · expand for geometry and quality metrics"));for(const child of [...host.children])if(child!==view&&child!==button&&child!==host.firstElementChild&&child!==report)report.append(child);host.append(report);host.classList.add("atlas-result");document.body.classList.add("atlas-open");requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
-   };button.onclick=()=>action(launch);if(openImmediately)await launch(run);
+   };const openPreferred=async t=>{if(display){try{await launch(t,true);return;}catch(e){if(t!==epoch||!client.valid())return;button.disabled=false;status("Refined display unavailable; opening verified native atlas.");}}await launch(t,false);};button.onclick=()=>action(openPreferred);if(openImmediately)await openPreferred(run);
   }else host.append(el("p","No verified combined GLB is available for this case."));return;
  }
  if(data.schema==="pulmo.atlas-territories/1"){
@@ -436,17 +458,18 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
   const parent=PulmoHostedCardiopulmonary.validate(data,pub,asset,assets,record?.workflow?.normalized?.sha256);
   if(!await campusAccess.revalidate(id,[asset,pubAsset,parent]))throw Error("Cardiopulmonary authorization changed");
   if(run!==epoch||id!==selected||!client.valid())return;
-  PulmoHostedCardiopulmonary.mount(host,data);presentRespiratoryResult(host,id,[asset,pubAsset,parent],"Cardiopulmonary model");return;
+  const breathing=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,parent)));
+  const view=await loadCoupledView(parent,breathing,id,run);if(!view)return;
+  if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
+  if(run!==epoch||id!==selected||!client.valid())return;
+  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data});
+  const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);
+  presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
  if(data.schema==="pulmo.coupled-respiration-experiment/1"){
-  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic);
-  const native=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb"&&a.sha256===data.native_surface_sha256),id=selected;
-  const bytes=await client.asset(id,native);if(run!==epoch||id!==selected||!client.valid())return;
-  const required=await respiratoryEvidence(asset,data,id,run,[[regionalRequirements[0],data.territories_sha256],[regionalRequirements[1],data.atlas_quality_sha256],[regionalRequirements[2],data.lobes_mask_sha256],[coupledRequirements[3],data.native_surface_sha256],[coupledRequirements[4],data.surface_quality_sha256]]);
-  if(!required)return;
-  const parsed=PulmoHostedAtlas.parse(bytes);
-  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,parsed,data)});
-  presentRespiratoryResult(host,id,required,"Coupled 3D respiratory model");
+  const id=selected,view=await loadCoupledView(asset,data,id,run);if(!view)return;
+  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,data)});
+  presentRespiratoryResult(host,id,view.required,"Coupled 3D respiratory model");
   return;
  }
  if(data.schema==="pulmo.dynamic-respiration-experiment/1"){
@@ -903,6 +926,16 @@ $("inspect-ct").addEventListener("click",()=>action(run=>loadCt(run)));
 $("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
 $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;$("anatomy-review").checked=false;status("Reconstruction request queued.");await refresh();}));
 $("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);const queued=await client.experiment(selected,{mode,parent_experiment_id:["cardiopulmonary","transient_airway","linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;if(respiratoryResults[mode]&&typeof (queued?.experiment_id??queued?.experiment?.experiment_id)==="string"){pendingResult={caseId:selected,experimentId:queued.experiment_id??queued.experiment.experiment_id};if(inspection)resetView();document.dispatchEvent(new Event("pulmo-open-experiments"));}status("Experiment queued.");await refresh();}));
+$("research-example").addEventListener("click",()=>{
+ const mode=$("mode").value;if(!respiratoryResults[mode])return;
+ if($("parameters").value.trim()&&!window.confirm("Replace parameter draft with the assumed research example?"))return;
+ const lobes=["LUL","LLL","RUL","RML","RLL"],each=x=>Object.fromEntries(lobes.map(l=>[l,{...x}]));
+ const mechanics={operator_parameters_attested:true,parameter_source:"ASSUMED_RESEARCH",period_s:4,cycles:3,steps_per_cycle:100,airway_opening_pressure_Pa:0,pleural_pressure_swing_Pa:250,central_resistance_Pa_s_m3:200000,lobes:each({reference_gas_volume_ml:800,compliance_ml_Pa:.5,resistance_Pa_s_m3:800000,regional_effort_factor:1})};
+ const coupled={surface_representation:"MASK_DERIVED_DISPLAY",mechanics:{...mechanics,cycles:1,steps_per_cycle:50},boundary:{max_radial_wall_displacement_mm:15,max_diaphragm_displacement_mm:20,lateral_share:.25,anterior_share:.25},feedback:{radius_exponent:1/3,length_exponent:1/3}};
+ const cardio={operator_parameters_attested:true,parameter_source:"ASSUMED_RESEARCH",pulmonary_arterial_pressure_Pa:2000,pulmonary_venous_pressure_Pa:600,dry_gas_pressure_mmHg:713,fresh_gas_STPD_per_source_L:.83,inspired_O2_fraction:.21,hemoglobin_g_dL:15,venous_PO2_mmHg:40,venous_PCO2_mmHg:46,venous_CO2_content_ml_dL:52,CO2_slope_ml_dL_mmHg:.6,P50_mmHg:26.8,hill_exponent:2.7,lobes:each({reference_vascular_resistance_Pa_s_m3:84000000,volume_resistance_coefficient:2,fresh_fraction:.7})};
+ $("parameters").value=JSON.stringify(mode==="coupled_respiration"?coupled:mode==="cardiopulmonary"?cardio:mechanics,null,2);$("experiment-review").checked=false;controls();
+ status("Assumed research example loaded. Review parameters before attesting; not calibrated to the CT.");
+});
 $("parameter-template").addEventListener("click",()=>{
  const mode=$("mode").value,a=assets.find(x=>x.asset_id===$("parent").value),mesh=assets.find(x=>x.name==="domain/volume-mesh.npz");
  const vascular={selected_branch_ids:[],viscosity_Pa_s:null,density_kg_m3:null,max_gap_mm:null,times_s:[],inlet_node:null,pressure_waveform_Pa:null,flow_waveform_m3_s:null,outlets:{},quadratic_losses_Pa_s2_m6:{},operator_parameters_attested:false};
@@ -911,7 +944,7 @@ $("parameter-template").addEventListener("click",()=>{
  fluid_fem:{mesh_asset:"volume-mesh.npz",mesh_sha256:mesh?.sha256||null,patches:[{name:"",role:"inlet",face_ids:[],pressure_Pa:null},{name:"",role:"outlet",face_ids:[],pressure_Pa:null}],viscosity_Pa_s:null,density_kg_m3:null,operator_boundary_attested:false}};
  templates.dynamic_respiration={operator_parameters_attested:false,parameter_source:"ASSUMED_RESEARCH",period_s:null,cycles:null,steps_per_cycle:null,airway_opening_pressure_Pa:null,pleural_pressure_swing_Pa:null,central_resistance_Pa_s_m3:null,lobes:Object.fromEntries(["LUL","LLL","RUL","RML","RLL"].map(l=>[l,{reference_gas_volume_ml:null,compliance_ml_Pa:null,resistance_Pa_s_m3:null,regional_effort_factor:null}]))};
  templates.cardiopulmonary=PulmoHostedCardiopulmonary.template();
- templates.coupled_respiration={mechanics:templates.dynamic_respiration,boundary:{max_radial_wall_displacement_mm:null,max_diaphragm_displacement_mm:null,lateral_share:null,anterior_share:null},feedback:{radius_exponent:null,length_exponent:null}};
+ templates.coupled_respiration={surface_representation:"MASK_DERIVED_DISPLAY",mechanics:templates.dynamic_respiration,boundary:{max_radial_wall_displacement_mm:null,max_diaphragm_displacement_mm:null,lateral_share:null,anterior_share:null},feedback:{radius_exponent:null,length_exponent:null}};
  templates.spatial_twin={operator_parameters_attested:false,parameter_source:"ASSUMED_RESEARCH",air_viscosity_Pa_s:null,blood_viscosity_Pa_s:null,airway_inlet_pressure_Pa:null,alveolar_pressure_Pa:null,arterial_pressure_Pa:null,venous_pressure_Pa:null,roots:{airway:null,artery:null,vein:null},terminal_pairs:[{airway:null,artery:null,vein:null,microvascular_resistance_Pa_s_m3:null,fresh_fraction:null}],scenarios:[]};
  templates.regional_twin={operator_parameters_attested:false,parameter_source:"ASSUMED_RESEARCH",air_viscosity_Pa_s:null,airway_inlet_pressure_Pa:null,alveolar_pressure_Pa:null,arterial_pressure_Pa:null,venous_pressure_Pa:null,lobes:Object.fromEntries(["LUL","LLL","RUL","RML","RLL"].map(l=>[l,{airway_length_mm:null,airway_radius_mm:null,fresh_fraction:null,arterial_resistance_Pa_s_m3:null,microvascular_resistance_Pa_s_m3:null,venous_resistance_Pa_s_m3:null}])),perturbations:[]};
  const wall=assets.find(x=>x.name==="regions/airway-wall/mask.nii.gz"),air=assets.find(x=>x.name==="airway.nii.gz");

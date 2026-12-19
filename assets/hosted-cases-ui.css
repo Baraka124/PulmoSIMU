@@ -320,3 +320,7 @@ body.shell-cases{
 .shell-cases .parent-readiness ul{padding-left:17px}
 .shell-cases .job button{margin-top:7px}
 .shell-cases.ui-docked.experiment-open.ui-canvas-max .ui-stage>.results{padding-top:58px}
+.shell-cases.ui-docked.experiment-open .experiment-next{float:left;display:block;margin:0 10px 8px 0}
+.shell-cases.ui-docked.experiment-open .dynamic-respiration{clear:both}
+/* Explicit placement: hidden header/footer must not auto-place main into the zero-height row. */
+.shell-cases.ui-docked.ui-canvas-max main{grid-row:2;min-height:0}

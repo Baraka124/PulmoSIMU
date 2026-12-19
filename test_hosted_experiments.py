@@ -101,6 +101,39 @@ class Experiments(unittest.TestCase):
             w.atomic(self.case/"anatomy"/"anatomy-receipt.json",{"changed":True})
             with self.assertRaises(HTTPException):e.queue(self.case,data)
 
+    def test_mask_derived_coupled_job_without_native_glb(self):
+        import sys
+        import numpy as np
+        import nibabel as nib
+        sys.path.insert(0,str(Path(__file__).parent/"experimental"/"anatomy"))
+        try:from test_r6_coupled_respiration import config,LOBES
+        finally:sys.path.pop(0)
+        a=self.case/"anatomy"/"atlas";a.mkdir();lm=self.case/"anatomy"/"lung-model";lm.mkdir()
+        # Distinct bounded lobar ellipsoids; manufactured, not patient data.
+        x,y,z=np.ogrid[:56,:48,:64];lab=np.zeros((56,48,64),dtype=np.uint8)
+        for i,(cx,cz) in enumerate([(14,45),(14,17),(42,49),(42,32),(42,13)],1):
+            lab[((x-cx)/10)**2+((y-24)/14)**2+((z-cz)/7)**2<=1]=i
+        aff=np.diag([1.,1.,2.,1.]);image=nib.Nifti1Image(lab,aff);image.header.set_xyzt_units("mm");image.set_sform(aff,code=1);image.set_qform(None,code=0)
+        mask=lm/"lobes.nii.gz";nib.save(image,str(mask))
+        t=a/"territories.json";w.atomic(t,{"schema":"pulmo.atlas-territories/1","ct_sha256":"a"*64,"source_lobes_sha256":w.sha(mask),"lobar_geometry":{"lobes":{l:{"voxels":int(np.count_nonzero(lab==i))} for i,l in enumerate(LOBES,1)}}})
+        q=a/"quality.json";w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":w.sha(mask)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{"atlas/territories.json":{"sha256":w.sha(t)}}})
+        summary={"assets":{str(p.relative_to(self.case/"anatomy")):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask)}}
+        params=config();params["surface_representation"]="MASK_DERIVED_DISPLAY"
+        data={"mode":"coupled_respiration","parent_experiment_id":None,"parent_sha256":w.sha(t),"review_attested":True,"parameters":params}
+        from fastapi import HTTPException
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
+            with self.assertRaises(HTTPException):e.queue(self.case,{**data,"parameters":config()})
+            queued=e.queue(self.case,data);job=e.job_dir(self.case,queued["experiment_id"]);e.run_job(self.case,job)
+            self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            pub=e.verify_result(job);self.assertIn("motion-display.glb",pub["assets"])
+            self.assertIn("motion-display-quality.json",pub["assets"])
+            self.assertFalse((a/"surfaces").exists())
+            items=e.catalogue(self.case)
+            g=next(k for k,v in items.items() if v[0]["name"]=="motion-display.glb")
+            path,_=e.asset(self.case,g);self.assertEqual(w.sha(path),pub["assets"]["motion-display.glb"]["sha256"])
+            path.write_bytes(b"tampered")
+            with self.assertRaises(ValueError):e.verify_result(job)
+
     def test_missing_review_and_hash(self):
         from fastapi import HTTPException
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):

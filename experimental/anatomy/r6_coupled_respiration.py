@@ -14,7 +14,9 @@ MAX_ITER=32
 MAP_TOL=1e-8
 
 def validate(p):
-    exact(p,("mechanics","boundary","feedback"))
+    display=p.get("surface_representation")
+    exact(p,("mechanics","boundary","feedback","surface_representation") if display is not None else ("mechanics","boundary","feedback"))
+    if display is not None and display!="MASK_DERIVED_DISPLAY":raise ValueError("Unsupported surface representation")
     validate_base(p["mechanics"])
     if p["mechanics"]["cycles"]*p["mechanics"]["steps_per_cycle"]>1000:raise ValueError("Coupled step budget")
     b=p["boundary"];exact(b,("max_radial_wall_displacement_mm","max_diaphragm_displacement_mm","lateral_share","anterior_share"))
@@ -147,19 +149,24 @@ def mechanics(p,g):
 
 def run(parent,out,p):
     validate(p);parent=Path(parent);out=Path(out)
-    paths={"territories_sha256":parent/"territories.json","atlas_quality_sha256":parent/"quality.json","lobes_mask_sha256":parent.parent/"lung-model/lobes.nii.gz",
-           "native_surface_sha256":parent/"surfaces/atlas.glb","surface_quality_sha256":parent/"surfaces/quality.json"}
+    display=p.get("surface_representation")=="MASK_DERIVED_DISPLAY"
+    paths={"territories_sha256":parent/"territories.json","atlas_quality_sha256":parent/"quality.json","lobes_mask_sha256":parent.parent/"lung-model/lobes.nii.gz"}
+    if not display:paths.update(native_surface_sha256=parent/"surfaces/atlas.glb",surface_quality_sha256=parent/"surfaces/quality.json")
     hashes={k:sha(v) for k,v in paths.items()}
-    t=json.loads(paths["territories_sha256"].read_text());q=json.loads(paths["atlas_quality_sha256"].read_text());sq=json.loads(paths["surface_quality_sha256"].read_text())
-    if t.get("schema")!="pulmo.atlas-territories/1" or q.get("schema")!="pulmo.computational-atlas/1" or sq.get("schema")!="pulmo.atlas-surfaces/1" or q.get("ct_sha256")!=t.get("ct_sha256") or q.get("ct_sha256")!=sq.get("ct_sha256") or q.get("clinical_navigation_allowed") is not False or t.get("source_lobes_sha256")!=hashes["lobes_mask_sha256"] or q.get("sources",{}).get("lobes",{}).get("sha256")!=hashes["lobes_mask_sha256"]:
+    t=json.loads(paths["territories_sha256"].read_text());q=json.loads(paths["atlas_quality_sha256"].read_text())
+    if t.get("schema")!="pulmo.atlas-territories/1" or q.get("schema")!="pulmo.computational-atlas/1" or q.get("ct_sha256")!=t.get("ct_sha256") or q.get("clinical_navigation_allowed") is not False or t.get("source_lobes_sha256")!=hashes["lobes_mask_sha256"] or q.get("sources",{}).get("lobes",{}).get("sha256")!=hashes["lobes_mask_sha256"]:
         raise ValueError("Atlas source mismatch")
-    for key,rel in (("territories_sha256","atlas/territories.json"),("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")):
-        if q.get("assets",{}).get(rel,{}).get("sha256")!=hashes[key]:raise ValueError("Atlas inventory mismatch")
-    if sq.get("glb")!="atlas.glb" or sq.get("glb_units")!="m" or any(sq.get("layers",{}).get(l,{}).get("state")!="SURFACE_REVIEW_PENDING" or sq["layers"][l].get("source_mask_sha256")!=hashes["lobes_mask_sha256"] for l in LOBES):raise ValueError("Five source native surface layers required")
+    if q.get("assets",{}).get("atlas/territories.json",{}).get("sha256")!=hashes["territories_sha256"]:raise ValueError("Territory inventory mismatch")
     from atlas_pipeline import load_mask
     from atlas_mesh import frame
     a=np.asarray(q["voxel_to_ras_mm"],dtype=float);shape=tuple(q["source_shape"]);transform=frame(shape,a)
-    if not np.allclose(sq["model_from_ras_mm"],transform,atol=1e-8,rtol=0) or not np.allclose(sq["ras_from_model"],np.linalg.inv(transform),atol=1e-6,rtol=0):raise ValueError("Surface coordinate mismatch")
+    if not display:
+        sq=json.loads(paths["surface_quality_sha256"].read_text())
+        if sq.get("schema")!="pulmo.atlas-surfaces/1" or sq.get("ct_sha256")!=q["ct_sha256"]:raise ValueError("Surface source mismatch")
+        for key,rel in (("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")):
+            if q.get("assets",{}).get(rel,{}).get("sha256")!=hashes[key]:raise ValueError("Atlas inventory mismatch")
+        if sq.get("glb")!="atlas.glb" or sq.get("glb_units")!="m" or any(sq.get("layers",{}).get(l,{}).get("state")!="SURFACE_REVIEW_PENDING" or sq["layers"][l].get("source_mask_sha256")!=hashes["lobes_mask_sha256"] for l in LOBES):raise ValueError("Five source native surface layers required")
+        if not np.allclose(sq["model_from_ras_mm"],transform,atol=1e-8,rtol=0) or not np.allclose(sq["ras_from_model"],np.linalg.inv(transform),atol=1e-6,rtol=0):raise ValueError("Surface coordinate mismatch")
     labels=load_mask(paths["lobes_mask_sha256"],shape,a,True);g=geometry3(labels,a)
     for i,l in enumerate(LOBES):
         if t["lobar_geometry"]["lobes"][l]["voxels"]!=int(g["counts"][i]):raise ValueError("Lobar occupancy mismatch")
@@ -169,13 +176,18 @@ def run(parent,out,p):
     def write(name,obj):
         path=out/name;path.write_text(json.dumps(obj,allow_nan=False,separators=(",",":"))+"\n");return {"sha256":sha(path),"bytes":path.stat().st_size}
     assets={"experiment.json":write("experiment.json",p)}
+    if display:
+        from r6_motion_surface import build
+        assets.update(build(labels,a,out,q["ct_sha256"],hashes["lobes_mask_sha256"]))
+        hashes.update(display_surface_sha256=assets["motion-display.glb"]["sha256"],display_quality_sha256=assets["motion-display-quality.json"]["sha256"],surface_representation="MASK_DERIVED_DISPLAY")
+    if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during surface derivation")
     report={"schema":SCHEMA,**hashes,"ct_sha256":q["ct_sha256"],"review":"PENDING","clinical_navigation_allowed":False,"lobes":list(LOBES),"parameters":p,
             "model":"Implicit nonlinear reduced-order resistance/volume feedback with continuous 3D kinematic map",
             "source_geometry":{"frame":"RAS_MM","knots_superior_mm":g["knots"].tolist(),"voxel_center_slab_weights":g["weights"].tolist(),"transverse_pivot_RA_mm":g["pivot"].tolist(),
             "acquisition_half_extent_RA_mm":g["half"].tolist(),"model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),
             "source_mask_samples_ras_mm":dict(zip(LOBES,g["samples"])),"voxel_counts":dict(zip(LOBES,map(int,g["counts"])))},
             "last_cycle":{"frames":frames,"summary":summary,"total_inspired_ml":sum(x["inspired_ml"] for x in summary.values()),"total_expired_ml":sum(x["expired_ml"] for x in summary.values()),"net_volume_drift_ml":sum(x["net_volume_drift_ml"] for x in summary.values()),"limited_frame_count":sum(f["deformation"]["fit_state"]=="LIMITED" for f in frames)},
-            "assets":assets,"limitations":["Source-native triangle geometry is rendered through a continuous 3D kinematic map; original meshes are unchanged. Linear interpolation of deformed triangle vertices approximates the analytic field.",
+            "assets":assets,"limitations":[("Independently derived, smoothed lobar display surfaces follow the native-voxel-derived continuous motion map. Display geometry does not feed the solver or replace original masks." if display else "Source-native triangle geometry is rendered through a continuous 3D kinematic map; original meshes are unchanged. Linear interpolation of deformed triangle vertices approximates the analytic field."),
             "Superior-anchored axial displacement and tapered transverse scaling use explicit conservative acquisition-box motion envelopes, not measured chest wall contact or diaphragm mechanics.",
             "Jacobian bounds describe the analytic map; mesh self-intersections, sliding interfaces, stress and tissue properties are not clinically validated.",
             "The mapped voxel-center lobe volume fractions feed an explicitly assumed isotropic effective airway radius/length power law; this is not airway-specific CFD or calibrated mechanics.",

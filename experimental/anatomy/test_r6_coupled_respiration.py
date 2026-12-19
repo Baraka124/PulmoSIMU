@@ -68,4 +68,38 @@ class CoupledTests(unittest.TestCase):
                 surface.write_bytes(b"tampered")
                 with self.assertRaises(ValueError):run(a,root/"bad",self.p)
 
+    def test_mask_derived_display_without_atlas_surfaces(self):
+        import struct
+        # Manufactured five-lobe labels with anisotropic acquisition spacing.
+        x,y,z=np.ogrid[:96,:80,:80];lab=np.zeros((96,80,80),dtype=np.uint8)
+        for i,(cx,cy,cz,rx,ry,rz) in enumerate([(24,40,52,15,23,19),(24,40,20,17,25,17),(70,40,59,15,22,14),(70,30,38,13,16,8),(70,44,17,17,23,14)],1):
+            m=((x-cx)/rx)**2+((y-cy)/ry)**2+((z-cz)/rz)**2<=1
+            lab[m]=i
+        aff=np.diag([.8,1.1,2.4,1.]);p=copy.deepcopy(self.p);p["surface_representation"]="MASK_DERIVED_DISPLAY"
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);a=root/"atlas";a.mkdir();(root/"lung-model").mkdir()
+            m=root/"lung-model/lobes.nii.gz";m.write_bytes(b"fixture");counts=np.bincount(lab.ravel(),minlength=6)[1:]
+            t=a/"territories.json";t.write_text(json.dumps({"schema":"pulmo.atlas-territories/1","ct_sha256":"a"*64,"source_lobes_sha256":sha(m),"lobar_geometry":{"lobes":{l:{"voxels":int(n)} for l,n in zip(LOBES,counts)}}}))
+            q=a/"quality.json";q.write_text(json.dumps({"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":sha(m)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{"atlas/territories.json":{"sha256":sha(t)}}}))
+            before={str(f):sha(f) for f in (m,t,q)}
+            with patch.dict(sys.modules,{"atlas_pipeline":types.SimpleNamespace(load_mask=lambda *a:lab)}):
+                r=run(a,root/"out",p)
+                self.assertEqual(r["surface_representation"],"MASK_DERIVED_DISPLAY")
+                self.assertNotIn("native_surface_sha256",r)
+                self.assertEqual(r["display_surface_sha256"],sha(root/"out"/"motion-display.glb"))
+                quality=json.loads((root/"out"/"motion-display-quality.json").read_text())
+                self.assertEqual(set(quality["layers"]),set(LOBES));self.assertTrue(quality["display_only"])
+                self.assertTrue(all(v["closed_edges"] and abs(v["volume_difference_fraction"])<=.20 for v in quality["layers"].values()))
+                raw=(root/"out"/"motion-display.glb").read_bytes()
+                j=struct.unpack_from("<I",raw,12)[0];doc=json.loads(raw[20:20+j])
+                self.assertEqual([n["name"] for n in doc["nodes"]],list(LOBES))
+                self.assertLessEqual(quality["triangles"],1500000)
+                self.assertEqual(before,{str(f):sha(f) for f in (m,t,q)})
+                self.assertFalse((a/"surfaces").exists())
+                # Mechanics is invariant to selecting a display representation.
+                frames,_=mechanics(self.p,geometry3(lab,aff))
+                self.assertEqual(frames,r["last_cycle"]["frames"])
+                lab[lab==4]=0
+                with self.assertRaises(ValueError):run(a,root/"rejected",p)
+
 if __name__=="__main__":unittest.main()
