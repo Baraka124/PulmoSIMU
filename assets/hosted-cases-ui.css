@@ -304,3 +304,19 @@ body.shell-cases{
 .shell-cases.ui-docked[data-ui-workspace="combined"] #ct-overview .linked-network{display:none}
 .shell-cases.ui-docked[data-ui-workspace="combined"] .ui-stage>.results:has(#result:empty){display:flex;background:#111c26}
 @media(max-width:820px){.shell-cases.ui-docked[data-ui-workspace="combined"] .ui-stage>.ui-ct-stage:not([hidden]){inset:0 0 50% 0}.shell-cases.ui-docked[data-ui-workspace="combined"] .ui-stage>.results{inset:50% 0 0 0}}
+
+
+/* R6 QA.01: respiratory evidence owns the master stage, not the bottom drawer. */
+.shell-cases.ui-docked.experiment-open:not([data-ui-workspace="imaging"]):not([data-ui-workspace="combined"]) .ui-stage>.results,
+.shell-cases.ui-docked.experiment-open.ui-canvas-max .ui-stage>.results:not(:has(.atlas-viewer)){
+  inset:0;max-height:none;display:block!important;overflow:auto;padding:12px;background:#101b25;
+}
+.shell-cases.ui-docked.experiment-open[data-ui-workspace="combined"]:not(.ui-canvas-max) .ui-stage>.results{display:block!important;overflow:auto}
+.shell-cases.ui-docked.experiment-open .results>h3{display:none}
+.shell-cases.ui-docked.experiment-open #result{display:block;min-width:0}
+.shell-cases.ui-docked.experiment-open .experiment-close{display:block;margin:0 0 8px auto}
+.shell-cases .parent-readiness{border:1px solid #695841;background:#30281e;padding:9px;border-radius:6px;color:#edcf9f;font-size:12px;overflow-wrap:anywhere}
+.shell-cases .parent-readiness p,.shell-cases .parent-readiness ul{margin:6px 0}
+.shell-cases .parent-readiness ul{padding-left:17px}
+.shell-cases .job button{margin-top:7px}
+.shell-cases.ui-docked.experiment-open.ui-canvas-max .ui-stage>.results{padding-top:58px}

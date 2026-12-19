@@ -12,3 +12,10 @@
 .dynamic-respiration details{border-top:1px solid #284253;padding-top:8px}
 .dynamic-respiration details p{margin:8px 0}
 .dynamic-lobe-0{color:#63c7e5}.dynamic-lobe-1{color:#497cbb}.dynamic-lobe-2{color:#e3bb6a}.dynamic-lobe-3{color:#cf806a}.dynamic-lobe-4{color:#bb8ecf}
+
+
+.experiment-open .dynamic-respiration{border:0;padding:4px;gap:12px}
+.experiment-open .dynamic-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.experiment-open .dynamic-canvas{max-height:none;min-width:0}
+.experiment-open .dynamic-controls{position:sticky;top:0;background:#101b25;z-index:3;padding:6px 0}
+@media(max-width:900px){.experiment-open .dynamic-grid{grid-template-columns:1fr}}
