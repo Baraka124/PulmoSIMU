@@ -10,9 +10,12 @@ from test_r6_cardiopulmonary import params
 p = config()
 p["mechanics"].update(cycles=2, steps_per_cycle=50)
 p["inspiration_fraction"] = .4
-frames, summary = mechanics(p, geometry3(mask(), np.eye(4)))
+g = geometry3(mask(), np.eye(4))
+frames, summary = mechanics(p, g)
 b = dict(schema="pulmo.coupled-respiration-experiment/1", review="PENDING",
          clinical_navigation_allowed=False, lobes=list(LOBES), ct_sha256="a"*64,
+         lobes_mask_sha256="b"*64, source_geometry=dict(frame="RAS_MM", knots_superior_mm=g["knots"].tolist(),
+         transverse_pivot_RA_mm=g["pivot"].tolist(), acquisition_half_extent_RA_mm=g["half"].tolist()),
          parameters=p, last_cycle=dict(frames=frames, summary=summary,
          total_inspired_ml=sum(x["inspired_ml"] for x in summary.values()),
          total_expired_ml=sum(x["expired_ml"] for x in summary.values()),
