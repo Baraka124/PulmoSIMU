@@ -132,3 +132,17 @@ test('AR11-12 verifies source identity, contact budgets, map probes and exact fr
   const m=structuredClone(d);alter(m);assert.throws(()=>api.validateInterfaceEvidence(m));
  }
 });
+
+test('AR13–14 independent browser audit checks both grids and rejects tampering',()=>{
+ const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync('experimental/anatomy/hosted-temporal-audit.js','utf8'),ctx);
+ const api=ctx.PulmoHostedTemporalAudit,lobes=['LUL','LLL','RUL','RML','RLL'];
+ const vec=v=>Array(5).fill(v),m={steps_per_cycle:40,cycles:1,period_s:4,pleural_pressure_swing_Pa:0,airway_opening_pressure_Pa:0,central_resistance_Pa_s_m3:200000,lobes:Object.fromEntries(lobes.map(l=>[l,{reference_gas_volume_ml:800,compliance_ml_Pa:.5,resistance_Pa_s_m3:800000,regional_effort_factor:1}]))};
+ const p={mechanics:m,feedback:{radius_exponent:1/3,length_exponent:1/3}},rows=n=>Array.from({length:n+1},(_,i)=>({time_s:i*4/n,total_flow_L_s:0,pressure_trachea_Pa:0,pressure_balance_residual_Pa:0,volume_ml:vec(800),flow_L_s:vec(0),pleural_pressure_Pa:vec(0),alveolar_pressure_Pa:vec(0),effective_resistance_Pa_s_m3:vec(800000),mapped_fraction:vec(0)}));
+ const primary=rows(40),alternate=rows(80),frames=primary.map(({mapped_fraction,...f})=>({...f,volume_change_fraction:vec(0),deformation:{achieved_voxel_center_volume_fraction:mapped_fraction,target_volume_fraction:vec(0),residual_fraction:vec(0),max_abs_residual_fraction:0}}));
+ const a={profile:'AR13-14/1',lobes_mask_sha256:'a'.repeat(64),primary_steps_per_cycle:40,alternate_steps_per_cycle:80,simulated_cycles:1,period_s:4,primary_solution_replaced:false,clinical_validation:false,thresholds:{volume_reference_fraction:.01,flow_peak_fraction:.1,mapped_volume_fraction:.01,tracheal_pressure_scale_fraction:.05},primary_balance:api.balance(primary,p,40),alternate_balance:api.balance(alternate,p,80),alternate_frames:alternate,comparison:api.comparison(primary,alternate,p),state:'WITHIN_DESCRIPTIVE_TOLERANCE'};
+ const d={parameters:p,lobes_mask_sha256:a.lobes_mask_sha256,last_cycle:{frames,summary:Object.fromEntries(lobes.map(l=>[l,{inspired_ml:0,expired_ml:0}]))},temporal_audit:a};
+ assert.equal(api.validate(d),true);assert.equal(api.alternateSteps(p),80);
+ for(const key of ['volume_ml','flow_L_s','mapped_fraction','effective_resistance_Pa_s_m3']){const bad=structuredClone(d);bad.temporal_audit.alternate_frames[2][key][0]+=1;assert.throws(()=>api.validate(bad));}
+ const bad=structuredClone(d);bad.temporal_audit.comparison.lobes.LUL.max_volume_difference_ml=1;assert.throws(()=>api.validate(bad));
+ const unavailable=structuredClone(d);Object.assign(unavailable.temporal_audit,{state:'ALTERNATE_RUN_UNAVAILABLE',reason:'ALTERNATE_SOLVER_REJECTED'});for(const k of ['alternate_frames','alternate_balance','comparison'])delete unavailable.temporal_audit[k];assert.equal(api.validate(unavailable),true);
+});

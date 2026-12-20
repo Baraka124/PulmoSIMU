@@ -54,7 +54,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  assert.ok(await page.locator('#toggle-inspector').evaluate(e=>e===document.activeElement));
  await page.setViewportSize({width:1100,height:768});await page.waitForFunction(()=>matchMedia("(max-width:1279px)").matches);await page.locator('#toggle-cases').click();await page.locator('#toggle-inspector').click();
  await page.waitForFunction(()=>document.body.classList.contains("layout-cases"),null,{timeout:3000});assert.equal(await page.locator('.navigator').isVisible(),false);assert.ok(await page.locator('.inspector').isVisible());await disjoint();
- await page.setViewportSize({width:390,height:844});await page.waitForTimeout(100);
+ await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>matchMedia("(max-width:839px)").matches);
  assert.equal(await page.locator('.viewport').isVisible(),false);assert.ok(await page.locator('.inspector').isVisible());
  const stripBox=await page.locator(".ui-case-strip").boundingBox(),panelBox=await page.locator(".inspector").boundingBox();assert.ok(stripBox.width>=380&&panelBox.width>=380,"compact dock and command strip must occupy full width");assert.ok(stripBox.y+stripBox.height<=panelBox.y+1,"compact dock must not intersect commands");await page.screenshot({path:"/tmp/pulmo-ui15-phone-panel.png"});assert.ok(await page.locator('#toggle-cases').isVisible());await page.locator('#toggle-cases').click();assert.ok(await page.locator('.navigator').isVisible());assert.equal(await page.locator('.inspector').isVisible(),false);
  await page.keyboard.press('Escape');assert.equal(await page.locator('.navigator').isVisible(),false);assert.ok(await page.locator('.viewport').isVisible());
@@ -142,6 +142,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await network.selectOption("source");await page.getByRole("button",{name:"Play cycle"}).click();assert.equal(await network.inputValue(),"coupled");await network.selectOption("source");assert.ok(await page.getByRole("button",{name:"Play cycle"}).isVisible());await network.selectOption("coupled");
   await stablePlayback(1366,768,"anatomy",2800);
   await page.setViewportSize({width:1920,height:1000});await view.selectOption("compare");await page.getByLabel("Playback speed").selectOption("1");await frame.fill("20");await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");assert.ok(!(await network.isVisible()));
+  const evidence=page.locator(".dynamic-evidence");await evidence.locator(":scope > summary").click();
   const networkReview=page.locator(".dynamic-network-review");await networkReview.locator("summary").click();
   if(fixture.assets.some(a=>a.name==="coupled-respiration-experiment.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).network_motion)){
    assert.ok(await networkReview.getByText(/Source graph ·/).isVisible());assert.ok(await networkReview.getByText("Effective area Δ %",{exact:true}).isVisible());
@@ -154,7 +155,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    const before=await iReview.locator("table").last().innerText();await frame.fill("50");assert.notEqual(await iReview.locator("table").last().innerText(),before);
    await frame.fill("20");await page.getByLabel("Selected lobe").selectOption("0");assert.equal(await iReview.locator("table").last().locator("tr").count(),2);await page.getByLabel("Selected lobe").selectOption("-1");
   }else assert.ok(await iReview.getByText(/predates AR.11–12/).isVisible());
-  await iReview.locator("summary").click();
+  const temporalReview=page.locator(".dynamic-temporal-review");await temporalReview.locator("summary").click();
+  await page.waitForFunction(()=>!document.querySelector(".dynamic-interface-review").open);
+  if(fixture.assets.some(a=>a.name==="coupled-respiration-experiment.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).temporal_audit)){
+   assert.ok(await temporalReview.getByText("Discrete volume (mL)",{exact:true}).isVisible());
+   assert.ok(await temporalReview.getByText(/primary \/ .*alternate steps per breath/).isVisible());
+  }else assert.ok(await temporalReview.getByText(/predates AR.13–14/).isVisible());
+  await evidence.locator(":scope > summary").click();
+  await page.waitForFunction(()=>!document.querySelector(".dynamic-temporal-review").open);
  }else assert.ok(await context.isDisabled());
  assert.equal(await frame.inputValue(),"20");await page.getByRole("button",{name:"Reset view"}).click();
  await page.screenshot({path:'/tmp/pulmo-qa-coupled.png'});
@@ -162,12 +170,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await fit();await page.setViewportSize({width:1366,height:768});await page.waitForTimeout(300);await fit();await page.screenshot({path:'/tmp/pulmo-ui14-compact.png'});
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);assert.ok(await page.locator('.dynamic-respiration').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));assert.ok(await page.locator('.ui-workspaces').evaluate(nav=>{const boxes=[...nav.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect());return boxes.every((r,i)=>!i||r.left>=boxes[i-1].right-1)}));assert.ok((await page.locator(".ui-case-strip>.pane-head").boundingBox()).width>350);assert.ok((await page.locator("#case-state").boundingBox()).height<60);await page.screenshot({path:'/tmp/pulmo-ui14-mobile.png'});
  await page.setViewportSize({width:1920,height:1000});await page.waitForTimeout(300);
+ const evidenceGroup=page.locator(".dynamic-evidence");await evidenceGroup.locator(":scope > summary").click();
  const anatomyReview=page.locator(".dynamic-anatomy-review");await anatomyReview.locator("summary").click();assert.ok(await anatomyReview.getByText(/Source spacing:/).isVisible());assert.ok(await anatomyReview.getByText(/0 overlapping \/ 0 unassigned \/ 0 outside samples/).isVisible());assert.ok(await anatomyReview.getByText(/LUL · source components 1/).isVisible());await anatomyReview.locator("summary").click();
  if(fixture.assets.some(a=>a.name==="motion-display-quality.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).refinement.profile==="AR07/1")){
   await anatomyReview.locator("summary").click();assert.ok(await anatomyReview.getByText("Mesh → mask P95 (mm)",{exact:true}).isVisible());await anatomyReview.locator("summary").click();
   const boundaryReview=page.locator(".dynamic-boundary-review");await boundaryReview.locator("summary").click();assert.ok(await boundaryReview.getByText("Apical slab strain",{exact:true}).isVisible());await boundaryReview.locator("summary").click();
  }
 
+ await evidenceGroup.locator(':scope > summary').click();
  await page.getByRole('button',{name:'Maximize canvas'}).click();await page.getByRole('button',{name:'Restore workspace'}).click();
  await page.locator(".ui-layout-menu>summary").click();await page.getByRole("button",{name:"Collapse top"}).click();assert.ok(await page.locator(".ui-workspaces").isVisible());await page.locator(".ui-layout-menu>summary").click();await page.getByRole("button",{name:"Reset layout"}).click();
  await page.getByRole('button',{name:'Set up perfusion and gas exchange'}).click();

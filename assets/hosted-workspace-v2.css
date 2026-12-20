@@ -221,7 +221,7 @@ body.shell-cases.ui-workspace-v2{
  .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.ui-case-strip{padding:7px 10px;gap:6px;flex-wrap:wrap}
  .shell-cases.ui-workspace-v2 .ui-case-strip>.pane-head{flex:1 1 100%;min-height:0}
  .shell-cases.ui-workspace-v2 .ui-case-strip .workspace-layout-tools{flex:1 1 auto;justify-content:flex-start;flex-wrap:wrap}
- .shell-cases.ui-workspace-v2:has(#signin[hidden]).ui-compact-panel main>.viewport{display:none}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.ui-canvas-max):is(:not(.layout-cases),:not(.layout-inspector)) main>.viewport{display:none}
  .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>aside{grid-area:stage;border:0!important}
  .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.viewport{min-height:0;height:100%;padding:0 6px 6px}
  .shell-cases.ui-workspace-v2 .ui-case-strip .ui-layout-menu-body{left:0;right:auto}
@@ -338,3 +338,14 @@ body.shell-cases.ui-workspace-v2{
 .shell-cases.ui-workspace-v2 #coupled-boundary fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;border:0;padding:8px 0;margin:0}
 .shell-cases.ui-workspace-v2 #coupled-boundary small{grid-column:1/-1}
 .shell-cases.ui-workspace-v2 #coupled-boundary input{width:100%;min-width:0}
+
+/* AR.14: consolidated, progressively disclosed scientific evidence. */
+.shell-cases.ui-workspace-v2 .dynamic-evidence{min-width:0;margin-top:8px}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:7px;margin:10px 0}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-overview>div{min-width:0;padding:7px 9px;background:#172330;border-radius:4px}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-overview dt{color:#aabbd0;font-size:11px}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-overview dd{margin:3px 0 0;color:#e3eaf5;font-size:12px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-panels{display:grid;gap:5px;min-width:0}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-panels>details{min-width:0;max-width:100%;margin:0}
+.shell-cases.ui-workspace-v2 .dynamic-evidence-panels>details>summary{font-size:12px;overflow-wrap:anywhere}
+.shell-cases.ui-workspace-v2 .dynamic-temporal-review .dynamic-metrics{max-width:100%;overflow-x:auto}

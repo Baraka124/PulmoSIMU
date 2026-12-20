@@ -279,4 +279,11 @@ def run(parent,out,p):
         report["limitations"].append("AR11–12: native label contact areas and prescribed local tangential marker sensitivity, not physical sliding or a mesh contact solve; independent numerical map probes and nested voxel-center sample checks.")
     elif interface_profile!="LEGACY":raise ValueError("Unknown interface motion profile")
     if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during interface motion")
+    from r6_temporal_audit import PROFILE as TEMPORAL_PROFILE, derive as derive_temporal, validate_evidence as verify_temporal
+    temporal_profile=os.environ.get("PULMO_TEMPORAL_AUDIT_PROFILE",TEMPORAL_PROFILE)
+    if temporal_profile==TEMPORAL_PROFILE:
+        evidence=derive_temporal(report,g);verify_temporal(evidence,report);report["temporal_audit"]=evidence
+        report["limitations"].append("AR13–14: independently reconstructed discrete conservation and two-grid temporal sensitivity; the published primary solution is unchanged. Not an asymptotic convergence proof or clinical validation.")
+    elif temporal_profile!="LEGACY":raise ValueError("Unknown temporal audit profile")
+    if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during temporal audit")
     write("coupled-respiration-experiment.json",report);return report

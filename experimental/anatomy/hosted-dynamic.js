@@ -93,6 +93,39 @@
    }else interfaceReview.append(e("p","This result predates AR.11–12. Run a new coupled experiment to publish the label-contact and independent deformation audit."));
    wrap.insertBefore(interfaceReview,metricDetails);
   }
+  // AR.14: keep detailed research instruments in one dock below the stable playback stage.
+  const temporal=d.temporal_audit;
+  if(surfaceFactory){
+   const review=e("details");review.className="dynamic-temporal-review";
+   review.append(e("summary","Temporal sensitivity & conservation · AR.13–14"));
+   if(!temporal)review.append(e("p","This result predates AR.13–14. Run a new coupled experiment to publish the two-grid audit."));
+   else{
+    const status=temporal.state==="WITHIN_DESCRIPTIVE_TOLERANCE"?"Within descriptive tolerance":temporal.state==="TIME_GRID_REVIEW_REQUIRED"?"Time-grid review required":"Alternate run unavailable";
+    review.append(e("p",status+" · "+temporal.primary_steps_per_cycle+" primary / "+temporal.alternate_steps_per_cycle+" alternate steps per breath · "+temporal.simulated_cycles+" breaths × "+temporal.period_s+" s"));
+    const balance=e("table"),bh=e("tr");for(const h of ["Numerical balance","Primary","Alternate"])bh.append(e("th",h));balance.append(bh);
+    for(const [label,key] of [["Discrete volume (mL)","max_discrete_volume_error_ml"],["Flow sum (L/s)","max_flow_sum_error_L_s"],["Pressure (Pa)","max_pressure_balance_error_Pa"],["Cycle volume (mL)","max_cycle_balance_error_ml"]]){
+     const tr=e("tr");for(const v of [label,temporal.primary_balance[key].toExponential(3),temporal.alternate_balance?.[key]?.toExponential(3)??"Unavailable"])tr.append(e("td",v));balance.append(tr);
+    }
+    const bs=e("div");bs.className="dynamic-metrics";bs.append(balance);review.append(bs);
+    if(temporal.comparison){
+     const c=temporal.comparison,table=e("table"),head=e("tr");for(const h of ["Lobe","Gas Δ (mL)","Reference (%)","Flow Δ (L/s)","Peak (%)","Mapped Δ (pp)"])head.append(e("th",h));table.append(head);
+     for(const l of lobes){const x=c.lobes[l],tr=e("tr");for(const v of [l,x.max_volume_difference_ml.toFixed(3),(100*x.volume_reference_fraction).toFixed(3),x.max_flow_difference_L_s.toFixed(5),(100*x.flow_peak_fraction).toFixed(3),(100*x.mapped_volume_fraction).toFixed(3)])tr.append(e("td",v));table.append(tr);}
+     const scroller=e("div");scroller.className="dynamic-metrics";scroller.append(table);review.append(scroller,e("p","Max tracheal pressure difference: "+c.max_tracheal_pressure_difference_Pa.toFixed(3)+" Pa ("+(100*c.tracheal_pressure_scale_fraction).toFixed(3)+"% of pressure scale). Compared "+c.sample_count+" time samples."),e("p","Descriptive comparison limits: gas 1% of reference, flow 10% of peak scale, mapped volume 1 percentage point, tracheal pressure 5% of pressure scale."));
+    }else review.append(e("p","The alternate solver rejected its configuration or numerical result. Primary balance remains available; no two-grid agreement can be inferred."));
+    review.append(...temporal.limitations.map(x=>e("p",x)),e("p","The primary published solution is unchanged. Clinical validation is not established."));
+   }
+   wrap.insertBefore(review,metricDetails);
+  }
+  const panels=[...wrap.querySelectorAll(":scope > details")],evidence=e("details"),overview=e("dl"),panelGroup=e("div");
+  evidence.className="dynamic-evidence";overview.className="dynamic-evidence-overview";panelGroup.className="dynamic-evidence-panels";
+  const statusText=s=>s?String(s).replaceAll("_"," ").toLowerCase():"Not published";
+  const evidenceRows=[["Cycle",cycle.periodic?"Periodic within tolerance":"Transient"]];
+  if(surfaceFactory)evidenceRows.push(["Anatomy display",statusText(displayQuality?.refinement?.partition?.state)],["Motion limits",d.boundary_evidence?"Assumed envelope checked":"Not published"],["Source network",statusText(d.network_motion?.state)],["Lobar interfaces",d.interface_motion?"Geometric audit published":"Not published"],["Time grid",temporal?statusText(temporal.state):"Legacy — not published"]);
+  evidenceRows.push(["Clinical validation","Not established"]);
+  for(const [k,v] of evidenceRows){const cell=e("div");cell.append(e("dt",k),e("dd",v));overview.append(cell);}
+  evidence.append(e("summary","Scientific evidence & numerical verification"),overview,panelGroup);
+  wrap.insertBefore(evidence,panels[0]);for(const panel of panels){panelGroup.append(panel);panel.addEventListener("toggle",()=>{if(panel.open)for(const other of panels)if(other!==panel)other.open=false;});}
+  evidence.addEventListener("toggle",()=>{if(!evidence.open)for(const panel of panels)panel.open=false;});
   const frames=d.last_cycle.frames,knots=d.source_geometry.knots_superior_mm,samples=d.source_geometry.source_mask_samples_ras_mm;
   const points=lobes.flatMap((l,i)=>samples[l].map(p=>({p,i}))),center=[0,1,2].map(j=>(Math.min(...points.map(q=>q.p[j]))+Math.max(...points.map(q=>q.p[j])))/2);
   const radius=Math.max(1,...points.map(q=>Math.hypot(...q.p.map((x,j)=>x-center[j]))))+Math.max(...frames.flatMap(f=>f.deformation.axial_displacement_mm.map(Math.abs)));

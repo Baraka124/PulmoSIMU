@@ -52,6 +52,7 @@
   if(p.constraint_profile!==undefined)validateBoundaryEvidence(d);
   if(d.network_motion!==undefined)validateNetworkEvidence(d,assets);
   if(d.interface_motion!==undefined)validateInterfaceEvidence(d);
+  if(d.temporal_audit!==undefined){if(!globalThis.PulmoHostedTemporalAudit)throw Error("Temporal audit verifier unavailable");globalThis.PulmoHostedTemporalAudit.validate(d);}
   for(const f of d.last_cycle.frames){const x=f.deformation,a=x.transverse_R_amplitude,b=x.transverse_A_amplitude;
    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>.350001||Math.abs(b)>.350001||Math.hypot(a*g.acquisition_half_extent_RA_mm[0],b*g.acquisition_half_extent_RA_mm[1])>p.max_radial_wall_displacement_mm+1e-6||Math.max(...x.axial_displacement_mm.map(Math.abs))>p.max_diaphragm_displacement_mm+1e-6||!finite(f.resistance_ratio,5)||f.resistance_ratio.some(v=>v<=0)||!finite(f.effective_resistance_Pa_s_m3,5)||f.effective_resistance_Pa_s_m3.some(v=>v<=0)||!Number.isInteger(f.coupling_iterations)||f.coupling_iterations<0||f.coupling_iterations>32)throw Error("Coupled boundary or resistance violation");
    const lower=Math.min(1,1+a)*Math.min(1,1+b)*(1+Math.min(...x.axial_strain));if(Math.abs(lower-x.jacobian_min)>1e-6)throw Error("Inconsistent Jacobian bound");

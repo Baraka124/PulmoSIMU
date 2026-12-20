@@ -204,6 +204,7 @@ def queue(case,data):
         if mode=="coupled_respiration":
             req["network_motion_profile"]="AR09-10/1"
             req["interface_motion_profile"]="AR11-12/1"
+            req["temporal_audit_profile"]="AR13-14/1"
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
@@ -270,6 +271,7 @@ def run_job(case,job):
         if req["mode"]=="coupled_respiration":
             env["PULMO_NETWORK_MOTION_PROFILE"]=req.get("network_motion_profile","LEGACY")
             env["PULMO_INTERFACE_MOTION_PROFILE"]=req.get("interface_motion_profile","LEGACY")
+            env["PULMO_TEMPORAL_AUDIT_PROFILE"]=req.get("temporal_audit_profile","LEGACY")
         anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
         summary=verified_anatomy(case)
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
@@ -339,6 +341,10 @@ def run_job(case,job):
                         original=source_contacts.get(key,{})
                         if original.get("faces")!=row["source_faces_by_axis"] or abs(original.get("area_mm2",-1)-row["source_area_mm2"])>1e-6*max(1.,row["source_area_mm2"]):raise ValueError("Interface source contact mismatch")
             elif "interface_motion" in coupled:raise ValueError("Unexpected interface motion profile")
+            if req.get("temporal_audit_profile")=="AR13-14/1":
+                from r6_temporal_audit import validate_evidence
+                validate_evidence(coupled["temporal_audit"],coupled)
+            elif "temporal_audit" in coupled:raise ValueError("Unexpected temporal audit profile")
         if req["mode"]=="dynamic_respiration":
             dynamic=flow.read(package/"dynamic-respiration-experiment.json")
             if dynamic.get("atlas_quality_sha256")!=summary["assets"]["atlas/quality.json"]["sha256"] or dynamic.get("lobes_mask_sha256")!=summary["assets"]["lung-model/lobes.nii.gz"]["sha256"] or dynamic.get("parameters")!=req["parameters"]:
