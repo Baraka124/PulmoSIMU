@@ -42,5 +42,6 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --prefix "$RUNNER_TEMP/pulmo-browser" --no-save --ignore-scripts playwright@1.62.1
-      - run: "$RUNNER_TEMP/pulmo-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: |
+          "$RUNNER_TEMP/pulmo-browser/node_modules/.bin/playwright" install --with-deps chromium
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/ll-mechanics-browser.cjs
