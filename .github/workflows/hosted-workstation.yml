@@ -14,6 +14,9 @@ on:
       - 'tests/hosted/r6-workstation-qa.test.cjs'
       - 'tests/hosted/ll-mechanics-browser.cjs'
       - 'tests/hosted/ll-functional-*.cjs'
+      - 'tests/hosted/ll-multiscale*.cjs'
+      - 'experimental/acinar-laboratory.html'
+      - 'assets/hosted-multiscale.css'
       - 'tests/hosted/ll-thoracic-mechanics.test.cjs'
       - 'tests/hosted/ll-thoracic-browser.cjs'
       - 'experimental/thoracic-mechanics.html'
@@ -37,7 +40,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node --check experimental/anatomy/hosted-client.js && node --check experimental/anatomy/hosted-workstation.js && node --check experimental/anatomy/hosted-surface.js && node --check experimental/anatomy/hosted-physiology-ui.js && node --check experimental/anatomy/hosted-cardiopulmonary.js && node --check experimental/anatomy/hosted-temporal-audit.js && node --test tests/hosted/r6-workstation-qa.test.cjs tests/hosted/r6-cardiopulmonary.test.cjs tests/hosted/transport.test.cjs tests/hosted/surface.test.cjs tests/hosted/physiology-import.test.cjs tests/hosted/physiology-analysis.test.cjs tests/hosted/physiology-comparison.test.cjs tests/hosted/physiology-timeline.test.cjs tests/hosted/ll-thoracic-mechanics.test.cjs tests/hosted/ll-functional-physiology.test.cjs
+      - run: node --check experimental/anatomy/hosted-client.js && node --check experimental/anatomy/hosted-workstation.js && node --check experimental/anatomy/hosted-surface.js && node --check experimental/anatomy/hosted-physiology-ui.js && node --check experimental/anatomy/hosted-cardiopulmonary.js && node --check experimental/anatomy/hosted-temporal-audit.js && node --test tests/hosted/r6-workstation-qa.test.cjs tests/hosted/r6-cardiopulmonary.test.cjs tests/hosted/transport.test.cjs tests/hosted/surface.test.cjs tests/hosted/physiology-import.test.cjs tests/hosted/physiology-analysis.test.cjs tests/hosted/physiology-comparison.test.cjs tests/hosted/physiology-timeline.test.cjs tests/hosted/ll-thoracic-mechanics.test.cjs tests/hosted/ll-functional-physiology.test.cjs tests/hosted/ll-multiscale.test.cjs
 
   living-mechanics-browser:
     runs-on: ubuntu-latest
@@ -52,3 +55,4 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/ll-mechanics-browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/ll-thoracic-browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/ll-functional-browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/ll-multiscale-browser.cjs

@@ -21,7 +21,7 @@
   const frames=d.last_cycle.frames,a=frames[0],b=frames.at(-1),v=Math.max(...a.volume_ml.map((x,i)=>Math.abs(x-b.volume_ml[i]))),q=Math.max(...a.flow_L_s.map((x,i)=>Math.abs(x-b.flow_L_s[i])));
   return {periodic:v<=.1&&q<=.0001,volumeDrift:v,flowDifference:q};
  }
- function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,displayQuality=null,loadContext=null}={}){
+ function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,displayQuality=null,loadContext=null}={}){
   const e=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
   const wrap=e("section");wrap.className="dynamic-respiration";host.append(wrap);
   const isDisplay=d.surface_representation==="MASK_DERIVED_DISPLAY",living=surfaceFactory?globalThis.PulmoLivingMechanics:null;
@@ -125,7 +125,7 @@
    }
    wrap.insertBefore(review,metricDetails);
   }
-  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional);else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
+  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional,{acinarSource,valid});else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
   const panels=[...wrap.querySelectorAll(":scope > details")],evidence=e("details"),overview=e("dl"),panelGroup=e("div");
   evidence.className="dynamic-evidence";overview.className="dynamic-evidence-overview";panelGroup.className="dynamic-evidence-panels";
   const statusText=s=>s?String(s).replaceAll("_"," ").toLowerCase():"Not published";

@@ -1,0 +1,28 @@
+/* Phase 4 local workspace: bounded inspection stage and independent task panels. */
+.ms-explorer,.ms-acinar{display:grid;gap:12px;min-width:0;color:#d4e1eb}
+.ms-explorer h2,.ms-explorer h3,.ms-explorer h4,.ms-acinar h3{margin:0;color:#e3edf3;font-family:inherit}
+.ms-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ms-note{font-size:.84rem;line-height:1.55;color:#a8bccb;margin:4px 0}
+.ms-tabs,.ms-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end;min-width:0}.ms-tabs{border-bottom:1px solid #293d4d;padding-bottom:8px}.ms-tabs button[aria-pressed=true]{background:#21435a;border-color:#79bed0;color:#e5f7fb}
+.ms-tools label,.ms-card label{display:grid;gap:4px;min-width:0;font-size:.81rem;color:#c0d0dc}
+.ms-tools select,.ms-card select,.ms-card input,.ms-card textarea,.ms-explorer>section input{max-width:100%;min-width:0}
+.ms-tools label{flex:1 1 125px}.ms-tools label:has(input){max-width:130px}
+.ms-explorer button,.ms-acinar button,.ms-acinar input,.ms-acinar select,.ms-explorer input,.ms-explorer select,.ms-explorer textarea{font:inherit;font-size:.85rem;color:#e4edf5;background:#162431;border:1px solid #385266;border-radius:6px;padding:8px;max-width:100%;box-sizing:border-box}
+.ms-explorer button,.ms-acinar button{cursor:pointer}.ms-explorer button:disabled,.ms-acinar button:disabled{opacity:.48;cursor:default}
+.ms-explorer button:hover:not(:disabled),.ms-acinar button:hover:not(:disabled){background:#244153}
+.ms-graph-layout,.ms-model-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;min-width:0;align-items:start;margin-top:10px}
+.ms-model-layout{grid-template-columns:minmax(0,.82fr) minmax(0,1.2fr)}
+.ms-card{min-width:0;border:1px solid #2a4050;border-radius:10px;padding:12px;background:#131e29;display:grid;gap:10px;overflow:hidden}
+.ms-graph-canvas,.ms-acinar-canvas{display:block;width:100%;height:auto;min-width:0;border:1px solid #2a4050;border-radius:6px;object-fit:contain;background:#101922}
+.ms-graph-canvas{touch-action:none;cursor:grab}.ms-graph-canvas:active{cursor:grabbing}
+.ms-scroll{overflow:auto;min-width:0;max-width:100%;font-size:.79rem;line-height:1.35}.ms-scroll table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.ms-scroll td,.ms-scroll th{padding:7px;text-align:left;border-bottom:1px solid #2a3c4b;white-space:nowrap}.ms-scroll th{color:#d8e6ef;background:#1a2934}
+.ms-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ms-status{font-size:.84rem;color:#a2d5da;line-height:1.35;margin:3px 0;overflow-wrap:anywhere}
+.ms-card input[type=checkbox]{justify-self:start;margin:0}.ms-card textarea{resize:vertical;min-height:56px}
+.ms-card details p{font-size:.82rem;line-height:1.45;color:#afc2d0}
+.ms-reference-list{max-height:58vh;overflow:auto}.ms-explorer section>p{margin:8px 0}
+@media(max-width:850px){.ms-graph-layout,.ms-model-layout{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:780px){.ms-graph-layout,.ms-model-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){.ms-inputs{grid-template-columns:1fr}.ms-card{padding:9px}.ms-tools label{flex-basis:100%}}
+.ms-standalone{background:#101820;margin:0;color:#d4e1eb;font:15px system-ui,sans-serif;min-height:100vh}
+.ms-standalone header{display:flex;align-items:center;gap:18px;border-bottom:1px solid #2a4050;padding:16px 3vw;background:#142332;flex-wrap:wrap}.ms-standalone header img{width:205px;max-width:58vw}.ms-standalone a{color:#97c9dc;text-decoration:none}.ms-standalone main{max-width:1440px;margin:auto;padding:24px 3vw}.ms-standalone h1{font-size:clamp(23px,3vw,34px);margin:0 0 12px;color:#e3edf3}

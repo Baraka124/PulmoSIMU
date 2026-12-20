@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),client=PulmoHostedClient.create();
 const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegistry.create();
 let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,ctLink=null,inspection=null,inspectionRecheck=false,pendingResult=null;
 let llRegistry=null,llRegistryGeneration=0;
-function clearAnatomyRegistry(){llRegistryGeneration++;llRegistry=null;const host=$("ll-registry-host");if(host)host.replaceChildren();}
+function clearAnatomyRegistry(){clearMultiscale();llRegistryGeneration++;llRegistry=null;const host=$("ll-registry-host");if(host)host.replaceChildren();}
 function refreshAnatomyRegistry(force=false){
  const host=$("ll-registry-host");if(!host||document.body.dataset.uiWorkspace!=="anatomy-registry"||!client.valid())return;
  const api=PulmoAnatomyRegistry,id=selected,ct=record?.workflow?.normalized?.sha256||null,inv=[...assets],key=api.inventoryKey(id,ct,inv);
@@ -40,6 +40,27 @@ function refreshAnatomyRegistry(force=false){
  }catch(e){if(active())render(api.referenceOnly(id,ct,"Case-specific registry unavailable: "+(e.name==="AbortError"?"transfer timed out":e.message)+". Retry evidence loading."));}})();
 }
 document.addEventListener("pulmo-workspace-change",e=>{if(e.detail==="anatomy-registry")refreshAnatomyRegistry();});
+/* LL.16–20: case-bound, read-only multiscale explorer. No clinical navigation. */
+let msState=null,msGeneration=0;
+function clearMultiscale(){msGeneration++;msState=null;$("ll-multiscale-host")?.replaceChildren();}
+function refreshMultiscale(force=false){
+ const host=$("ll-multiscale-host");if(!host||document.body.dataset.uiWorkspace!=="multiscale"||!client.valid()||!globalThis.PulmoMultiscaleUI)return;
+ const api=PulmoMultiscale,id=selected,ct=record?.workflow?.normalized?.sha256||null,inv=[...assets],key=PulmoAnatomyRegistry.inventoryKey(id,ct,inv);
+ if(!force&&msState?.key===key)return;
+ const generation=++msGeneration,run=epoch;msState={generation,key};
+ const active=()=>msState?.generation===generation&&epoch===run&&selected===id&&client.valid()&&PulmoAnatomyRegistry.inventoryKey(selected,record?.workflow?.normalized?.sha256||null,assets)===key;
+ const render=(model,reason="")=>{if(!active())return;PulmoMultiscaleUI.mountExplorer(host,model,{registry:PulmoAnatomyRegistry,reason,valid:active,onReload:()=>refreshMultiscale(true),onCT:model?ijk=>{if(!active()||busy||refreshing)return;action(async t=>{if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale source authorization changed");await loadCt(t,ijk);if(active())document.dispatchEvent(new Event("pulmo-open-ct"));});}:null,onExport:model?async()=>active()&&await campusAccess.revalidate(id,model.required)&&active():null});};
+ const atlasMeta=api.meta(inv,"atlas/quality.json"),graphMeta=api.meta(inv,"atlas/network-graph.json");
+ if(!id||!ct||!atlasMeta||!graphMeta){render(null,"Select a case with its published computational atlas and network graph. Reference and assumed acinar model remain available.");return;}
+ host.replaceChildren(el("h2","Multiscale anatomy"),el("p","Checking the published source graph, territory and vascular evidence…"));
+ const read=async(meta,limit)=>{if(!meta||meta.bytes>limit)throw Error("Source metadata exceeds inspection budget");const bytes=await client.asset(id,meta);if(!active())throw Error("Case changed");return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));};
+ void(async()=>{try{const atlas=await read(atlasMeta,2*1024*1024);if(!api.matches(atlas,graphMeta)||atlas.ct_sha256!==ct)throw Error("Source graph is not bound to current atlas");const graph=await read(graphMeta,64*1024*1024);
+ const optional=async(name)=>{const a=api.meta(inv,name);if(!api.matches(atlas,a))return null;try{return await read(a,8*1024*1024);}catch{return null;}};
+ const territories=await optional("atlas/territories.json"),vascular=await optional("atlas/vascular.json");if(!active())return;
+ const model=api.contract({caseId:id,ct,inventory:inv,atlas,graph,territories,vascular});if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale evidence authorization changed");render(model);
+ }catch(e){if(active())render(null,"Source multiscale inspection unavailable: "+e.message);}})();
+}
+document.addEventListener("pulmo-workspace-change",e=>{if(e.detail==="multiscale")refreshMultiscale();});
 function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
 function currentCtLink(){return ctLink&&ctLink.id===selected&&ctLink.digest===record?.workflow?.normalized?.sha256?ctLink:null;}
 function selectCtLink(axis){const link=currentCtLink();if(!link)return;link.axis=axis;for(const b of $("ct-overview").querySelectorAll("[data-ct-axis]"))b.setAttribute("aria-pressed",String(axis!==null&&Number(b.dataset.ctAxis)===axis));atlasViewer?.selectPlane(axis,false);}
@@ -198,7 +219,7 @@ function reconstructionMessage(wf,configured){
  return "Normalized volume ready · "+(configured?"Reconstruction available":"Reconstruction unavailable");
 }
 function controls(){
- refreshAnatomyRegistry();
+ refreshAnatomyRegistry();refreshMultiscale();
  const signed=client.valid(),wf=record?.workflow,release=caps?.release_features||[];renderCampusAccess();renderRegistry();renderDiagnostics();
  $("export-evidence").disabled=!signed||busy||!selected||!release.includes("evidence");
  $("retry-anatomy").hidden=!(signed&&release.includes("bounded_retry")&&wf?.state==="ANATOMY_FAILED"&&!labelLikeInput(wf)&&["EXECUTION_TIMEOUT","PROVIDER_OR_GEOMETRY_FAILURE"].includes(wf?.reason)&&(wf?.manual_retries||0)<2);
@@ -612,7 +633,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   const view=await loadCoupledView(parent,breathing,id,run);if(!view)return;
   if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
   if(run!==epoch||id!==selected||!client.valid())return;
-  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run)});
+  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,acinarSource:{ct_sha256:data.ct_sha256,cardiopulmonary_sha256:asset.sha256,respiration_sha256:parent.sha256,review:"PENDING"},displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run)});
   if(!globalThis.PulmoFunctionalPhysiology){const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);}
   presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
@@ -1169,8 +1190,8 @@ move(stage,[$("immersive-pane"),$("surface-pane"),$("graph-pane"),result]);
 v.append(bar,stage);stage.append(dock);
 const inspector=document.querySelector(".inspector"), navigator=document.querySelector(".navigator"), sections=[...inspector.querySelectorAll(":scope > section")];
 sections.forEach((s,i)=>s.dataset.uiGroup=i===0?"volume":i===sections.length-1?"experiments":"evidence");
-const task=make("section","ui-task"),experimentTask=make("div","ui-experiment-task"),evidenceTask=make("div","ui-evidence-task"),anatomyRegistryTask=make("div","ui-anatomy-registry-task");anatomyRegistryTask.id="ll-registry-host";anatomyRegistryTask.hidden=true;
-task.hidden=true;experimentTask.hidden=true;evidenceTask.hidden=true;task.append(experimentTask,evidenceTask,anatomyRegistryTask);stage.append(task);
+const task=make("section","ui-task"),experimentTask=make("div","ui-experiment-task"),evidenceTask=make("div","ui-evidence-task"),anatomyRegistryTask=make("div","ui-anatomy-registry-task"),multiscaleTask=make("div","ui-multiscale-task");anatomyRegistryTask.id="ll-registry-host";anatomyRegistryTask.hidden=true;multiscaleTask.id="ll-multiscale-host";multiscaleTask.hidden=true;
+task.hidden=true;experimentTask.hidden=true;evidenceTask.hidden=true;task.append(experimentTask,evidenceTask,anatomyRegistryTask,multiscaleTask);stage.append(task);
 const ex=sections.at(-1),form=make("div","ui-setup-card"),history=make("div","ui-history-card"),formTitle=make("h2",""),historyTitle=make("h2","");
 formTitle.textContent="New experiment";historyTitle.textContent="Run history";form.append(formTitle);history.append(historyTitle,$("jobs"));
 const setupFields=make("div","ui-setup-fields"),presets=make("div","ui-presets"),advanced=make("details","ui-advanced"),advLabel=make("summary","");advLabel.textContent="Advanced solver parameters (JSON)";
@@ -1199,7 +1220,7 @@ function open(name){
  dock.hidden=!isDock;workflow.hidden=name!=="workflow";imaging.hidden=!["imaging","combined"].includes(name);physiology.hidden=name!=="physiology";
  label.textContent={workflow:"Case workflow",imaging:"CT source inspection",physiology:"Measured respiratory physiology"}[name]||"";
  if(name==="physiology")$("measured-physiology").open=true;
- task.hidden=!["experiments","evidence","anatomy-registry"].includes(name);experimentTask.hidden=name!=="experiments";evidenceTask.hidden=name!=="evidence";anatomyRegistryTask.hidden=name!=="anatomy-registry";for(const child of stage.children)child.inert=(!task.hidden&&child!==task)||(isDock&&child!==dock);
+ task.hidden=!["experiments","evidence","anatomy-registry","multiscale"].includes(name);experimentTask.hidden=name!=="experiments";evidenceTask.hidden=name!=="evidence";anatomyRegistryTask.hidden=name!=="anatomy-registry";multiscaleTask.hidden=name!=="multiscale";for(const child of stage.children)child.inert=(!task.hidden&&child!==task)||(isDock&&child!==dock);
  if(name==="evidence")evHeader.append($("export-evidence"));else if($("export-evidence").parentNode===evHeader)(volumeSection.querySelector(".ui-inspector-content")||volumeSection).append($("export-evidence"));
  for(const sec of evSections){if(name==="evidence"){evGrid.append(sec);const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content){content.hidden=false;toggle.setAttribute("aria-expanded","true");}}else if(sec.parentNode!==inspector)inspector.append(sec);}
  if(previous!==name){
@@ -1214,7 +1235,7 @@ function open(name){
 }
 function revealTab(){const active=buttons[mode];if(!active||!bar.clientWidth||bar.scrollWidth<=bar.clientWidth)return;const r=active.getBoundingClientRect(),nav=bar.getBoundingClientRect();if(r.left<nav.left)bar.scrollLeft-=nav.left-r.left;else if(r.right>nav.right)bar.scrollLeft+=r.right-nav.right;}
 if(typeof ResizeObserver==="function")new ResizeObserver(revealTab).observe(bar);
-for(const [key,name] of [["anatomy","3D anatomy"],["anatomy-registry","Anatomy registry"],["imaging","CT imaging"],["combined","CT + 3D"],["experiments","Experiments"],["result","Simulation"],["physiology","Physiology"],["evidence","Evidence"],["workflow","Workflow"]]){
+for(const [key,name] of [["anatomy","3D anatomy"],["anatomy-registry","Anatomy registry"],["multiscale","Multiscale"],["imaging","CT imaging"],["combined","CT + 3D"],["experiments","Experiments"],["result","Simulation"],["physiology","Physiology"],["evidence","Evidence"],["workflow","Workflow"]]){
  const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>{if(key==="anatomy"&&b.classList.contains("experiment-open")){v.querySelector(".experiment-close")?.click();}open(key);};buttons[key]=btn;bar.append(btn);
 }
 document.addEventListener("pulmo-open-result",()=>open("result"));
