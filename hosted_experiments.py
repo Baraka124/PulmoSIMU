@@ -201,7 +201,9 @@ def queue(case,data):
         # and permit the same physical parameters to produce a new display.
         if mode=="coupled_respiration" and data["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
             req["display_refinement_profile"]="AR07/1"
-        if mode=="coupled_respiration":req["network_motion_profile"]="AR09-10/1"
+        if mode=="coupled_respiration":
+            req["network_motion_profile"]="AR09-10/1"
+            req["interface_motion_profile"]="AR11-12/1"
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
@@ -265,7 +267,9 @@ def run_job(case,job):
         env={"PATH":os.defpath,"HOME":str(work),"TMPDIR":str(work),"OPENBLAS_NUM_THREADS":"1",
              "OMP_NUM_THREADS":"1","MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1"}
         if req["mode"]=="coupled_respiration" and req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":env["PULMO_MOTION_DISPLAY_PROFILE"]=req.get("display_refinement_profile","AR01-03/1")
-        if req["mode"]=="coupled_respiration":env["PULMO_NETWORK_MOTION_PROFILE"]=req.get("network_motion_profile","LEGACY")
+        if req["mode"]=="coupled_respiration":
+            env["PULMO_NETWORK_MOTION_PROFILE"]=req.get("network_motion_profile","LEGACY")
+            env["PULMO_INTERFACE_MOTION_PROFILE"]=req.get("interface_motion_profile","LEGACY")
         anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
         summary=verified_anatomy(case)
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
@@ -326,6 +330,15 @@ def run_job(case,job):
                 from r6_network_motion import validate_evidence
                 validate_evidence(coupled["network_motion"],coupled["last_cycle"]["frames"],summary["assets"].get("atlas/network-graph.json",{}).get("sha256"))
             elif "network_motion" in coupled:raise ValueError("Unexpected network motion profile")
+            if req.get("interface_motion_profile")=="AR11-12/1":
+                from r6_interface_motion import validate_evidence
+                validate_evidence(coupled["interface_motion"],coupled)
+                if req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
+                    source_contacts=partition.get("source_interfaces",{})
+                    for key,row in coupled["interface_motion"]["contacts"].items():
+                        original=source_contacts.get(key,{})
+                        if original.get("faces")!=row["source_faces_by_axis"] or abs(original.get("area_mm2",-1)-row["source_area_mm2"])>1e-6*max(1.,row["source_area_mm2"]):raise ValueError("Interface source contact mismatch")
+            elif "interface_motion" in coupled:raise ValueError("Unexpected interface motion profile")
         if req["mode"]=="dynamic_respiration":
             dynamic=flow.read(package/"dynamic-respiration-experiment.json")
             if dynamic.get("atlas_quality_sha256")!=summary["assets"]["atlas/quality.json"]["sha256"] or dynamic.get("lobes_mask_sha256")!=summary["assets"]["lung-model/lobes.nii.gz"]["sha256"] or dynamic.get("parameters")!=req["parameters"]:

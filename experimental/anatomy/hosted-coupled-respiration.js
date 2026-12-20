@@ -30,6 +30,7 @@
     if((f.state==="WITHIN_DESCRIPTIVE_GUARD")!==(Math.max(...dirs.map(k=>f[k].p95_mm))<=f.candidate_p95_limit_mm))throw Error("Motion fidelity state mismatch: "+l);
     if(p.state==="SHARED_PARTITION"&&(f.state!=="WITHIN_DESCRIPTIVE_GUARD"||!dirs.every(k=>["rms_mm","p95_mm"].every(m=>nonnegative(f.unfaired_candidate?.[k]?.[m])&&f[k][m]<=f.unfaired_candidate[k][m]+.1500001))))throw Error("Motion fairing fidelity guard mismatch: "+l);
    }
+   if(d.interface_motion)for(const [key,row] of Object.entries(d.interface_motion.contacts)){const original=p.source_interfaces?.[key];if(!original||!same(original.faces,row.source_faces_by_axis)||!Number.isFinite(original.area_mm2)||Math.abs(original.area_mm2-row.source_area_mm2)>1e-6*Math.max(1,row.source_area_mm2))throw Error("Interface source contact mismatch");}
    if(p.state==="SHARED_PARTITION"){
     if(!["overlap_samples","unassigned_inside_samples","outside_samples"].every(k=>p[k]===0)||!Array.isArray(p.new_contact_pairs)||p.new_contact_pairs.length)throw Error("Motion shared partition guard mismatch");
     for(const l of lobes){const f=q.layers[l].fairing;if(!f||!nonnegative(f.max_shift_mm)||f.max_shift_mm>.85||!nonnegative(f.free_vertex_laplacian_rms_before_mm)||!nonnegative(f.free_vertex_laplacian_rms_after_mm)||f.free_vertex_laplacian_rms_after_mm>f.free_vertex_laplacian_rms_before_mm+1e-10||f.triangle_orientation_guard_passed!==true)throw Error("Motion exterior fairing guard mismatch: "+l);}
@@ -50,6 +51,7 @@
   for(let i=0;i<4;i++)for(let j=0;j<4;j++)if(Math.abs(m[i].reduce((s,v,l)=>s+v*r[l][j],0)-(i===j?1:0))>1e-6)throw Error("Inconsistent surface transform");
   if(p.constraint_profile!==undefined)validateBoundaryEvidence(d);
   if(d.network_motion!==undefined)validateNetworkEvidence(d,assets);
+  if(d.interface_motion!==undefined)validateInterfaceEvidence(d);
   for(const f of d.last_cycle.frames){const x=f.deformation,a=x.transverse_R_amplitude,b=x.transverse_A_amplitude;
    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>.350001||Math.abs(b)>.350001||Math.hypot(a*g.acquisition_half_extent_RA_mm[0],b*g.acquisition_half_extent_RA_mm[1])>p.max_radial_wall_displacement_mm+1e-6||Math.max(...x.axial_displacement_mm.map(Math.abs))>p.max_diaphragm_displacement_mm+1e-6||!finite(f.resistance_ratio,5)||f.resistance_ratio.some(v=>v<=0)||!finite(f.effective_resistance_Pa_s_m3,5)||f.effective_resistance_Pa_s_m3.some(v=>v<=0)||!Number.isInteger(f.coupling_iterations)||f.coupling_iterations<0||f.coupling_iterations>32)throw Error("Coupled boundary or resistance violation");
    const lower=Math.min(1,1+a)*Math.min(1,1+b)*(1+Math.min(...x.axial_strain));if(Math.abs(lower-x.jacobian_min)>1e-6)throw Error("Inconsistent Jacobian bound");
@@ -79,6 +81,18 @@
    for(const [i,row] of q.frames.entries()){if(row.time_s!==d.last_cycle.frames[i].time_s||!metric(row.total)||!keys(row.lobes,lobes)||!lobes.every(l=>q.lobes[l].sampled_edges?metric(row.lobes[l]):row.lobes[l]===null))throw Error("Invalid network motion frame");}
   }
   const state=ready.length===3&&ready.every(s=>s==="REVIEW_PENDING")?"REVIEW_PENDING":ready.length?"PARTIAL_REVIEW_PENDING":"UNAVAILABLE";if(n.state!==state)throw Error("Network motion state mismatch");return true;
+ }
+ function validateInterfaceEvidence(d){
+  const q=d.interface_motion,cap=512,vox=1024,tol=2e-6,pairs=lobes.flatMap((a,i)=>lobes.slice(i+1).map((b,j)=>({k:a+":"+b,cross:i<2&&i+j+1>=2}))),keys=(x,ks)=>x&&typeof x==="object"&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k)),count=x=>Number.isInteger(x)&&x>=0,finite=Number.isFinite,require=x=>{if(!x)throw Error("Invalid interface/deformation evidence");};
+  require(q?.profile==="AR11-12/1"&&q.lobes_mask_sha256===d.lobes_mask_sha256&&q.geometry_only===true&&q.feedback_applied===false&&q.sliding_mechanics_solved===false&&q.slip_model==="DIFFERENTIAL_ISOTROPIC_TARGET_STRETCH/1"&&q.native_patch_fraction===.9&&q.face_cap_per_pair_axis===cap&&q.voxel_cap_per_lobe===vox&&q.probe_count===56&&keys(q.contacts,pairs.map(x=>x.k))&&keys(q.voxel_samples,lobes)&&keys(q.sampled_lobe_centroids_ras_mm,lobes)&&lobes.every(l=>Array.isArray(q.sampled_lobe_centroids_ras_mm[l])&&q.sampled_lobe_centroids_ras_mm[l].length===3&&q.sampled_lobe_centroids_ras_mm[l].every(finite))&&Array.isArray(q.frames)&&q.frames.length===d.last_cycle.frames.length);
+  for(const l of lobes){const s=q.voxel_samples[l],n=d.source_geometry.voxel_counts[l];require(s.source_voxels===n&&s.fine===Math.min(n,vox)&&s.coarse===Math.ceil(s.fine/4));}
+  for(const {k,cross} of pairs){const c=q.contacts[k],n=c.source_faces_by_axis;require(Array.isArray(n)&&n.length===3&&n.every(count)&&finite(c.source_area_mm2)&&c.source_area_mm2>=0&&n.some(x=>x>0)===(c.source_area_mm2>0)&&c.sampled_faces===n.reduce((a,x)=>a+Math.min(x,cap),0)&&c.state===(c.sampled_faces?(cross?"CROSS_LUNG_CONTACT_REVIEW":"LABEL_CONTACT_REVIEW_PENDING"):"NO_SOURCE_CONTACT"));}
+  let worst=0;
+  for(const [i,row] of q.frames.entries()){const f=d.last_cycle.frames[i],m=f.deformation,v=row.verification;require(row.time_s===f.time_s&&keys(row.interfaces,pairs.map(x=>x.k))&&keys(v?.lobes,lobes)&&[v.minimum_probe_jacobian,v.maximum_probe_jacobian,v.max_determinant_error,v.max_inverse_error_mm].every(finite)&&v.minimum_probe_jacobian>0&&v.minimum_probe_jacobian<=v.maximum_probe_jacobian&&v.minimum_probe_jacobian>=m.jacobian_min-tol&&v.maximum_probe_jacobian<=m.jacobian_max+tol&&v.max_determinant_error>=0&&v.max_determinant_error<=tol&&v.max_inverse_error_mm>=0&&v.max_inverse_error_mm<=tol);
+   for(const [j,l] of lobes.entries()){const a=v.lobes[l];require([a.fine_fraction,a.coarse_fraction,a.sampling_delta_fraction,a.published_delta_fraction].every(finite)&&[a.fine_fraction,a.coarse_fraction].every(x=>x>=m.jacobian_min-1-tol&&x<=m.jacobian_max-1+tol)&&Math.abs(a.sampling_delta_fraction-Math.abs(a.fine_fraction-a.coarse_fraction))<1e-9&&Math.abs(a.published_delta_fraction-Math.abs(a.fine_fraction-m.achieved_voxel_center_volume_fraction[j]))<1e-9);worst=Math.max(worst,a.sampling_delta_fraction,a.published_delta_fraction);}
+   for(const {k,cross} of pairs){const a=row.interfaces[k],n=q.contacts[k].sampled_faces;if(!n){require(a===null);continue;}require(a&&[a.mapped_area_ratio,a.rms_marker_slip_mm,a.max_sample_marker_slip_mm].every(finite)&&a.mapped_area_ratio>0&&a.rms_marker_slip_mm>=0&&a.rms_marker_slip_mm<=a.max_sample_marker_slip_mm+1e-8&&[a.clipped_samples,a.directional_samples].every(x=>count(x)&&x<=n)&&a.clipped_samples<=a.directional_samples&&(!cross||(a.max_sample_marker_slip_mm===0&&a.clipped_samples===0)));}
+  }
+  require(q.state===(worst>.02?"SAMPLING_REVIEW_REQUIRED":"WITHIN_DESCRIPTIVE_TOLERANCE"));return true;
  }
  // Display-only interpolation: never interpolate the numerical tables or mutate a frame.
  function interpolateMotion(a,b,t){
@@ -153,5 +167,5 @@
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};
  }
- return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,validateNetworkEvidence,interpolateMotion,cameraViews,contextLayers,create};
+ return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,validateNetworkEvidence,validateInterfaceEvidence,interpolateMotion,cameraViews,contextLayers,create};
 });

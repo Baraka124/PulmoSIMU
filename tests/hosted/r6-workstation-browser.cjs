@@ -147,6 +147,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    assert.ok(await networkReview.getByText(/Source graph ·/).isVisible());assert.ok(await networkReview.getByText("Effective area Δ %",{exact:true}).isVisible());
   }else assert.ok(await networkReview.getByText(/predates published network-motion evidence/).isVisible());
   await networkReview.locator("summary").click();
+  const iReview=page.locator(".dynamic-interface-review");await iReview.locator("summary").click();
+  if(fixture.assets.some(a=>a.name==="coupled-respiration-experiment.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).interface_motion)){
+   assert.ok(await iReview.getByText("Native contact",{exact:true}).isVisible());assert.ok(await iReview.getByText("Fine–published (pp)",{exact:true}).isVisible());
+   assert.ok(await iReview.getByText(/Interior probe Jacobian/).isVisible());
+   const before=await iReview.locator("table").last().innerText();await frame.fill("50");assert.notEqual(await iReview.locator("table").last().innerText(),before);
+   await frame.fill("20");await page.getByLabel("Selected lobe").selectOption("0");assert.equal(await iReview.locator("table").last().locator("tr").count(),2);await page.getByLabel("Selected lobe").selectOption("-1");
+  }else assert.ok(await iReview.getByText(/predates AR.11–12/).isVisible());
+  await iReview.locator("summary").click();
  }else assert.ok(await context.isDisabled());
  assert.equal(await frame.inputValue(),"20");await page.getByRole("button",{name:"Reset view"}).click();
  await page.screenshot({path:'/tmp/pulmo-qa-coupled.png'});

@@ -271,4 +271,12 @@ def run(parent,out,p):
         report["limitations"].append("AR09–10: network geometry follows the same lung kinematic map; graph metrics are descriptive and not used for airway or vascular resistance feedback.")
     elif profile!="LEGACY":raise ValueError("Unknown network motion profile")
     if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during network motion")
+    from r6_interface_motion import PROFILE as INTERFACE_PROFILE, derive as derive_interfaces, validate_evidence as verify_interfaces
+    interface_profile=os.environ.get("PULMO_INTERFACE_MOTION_PROFILE",INTERFACE_PROFILE)
+    if interface_profile==INTERFACE_PROFILE:
+        evidence=derive_interfaces(labels,a,g,frames,hashes["lobes_mask_sha256"])
+        verify_interfaces(evidence,report);report["interface_motion"]=evidence
+        report["limitations"].append("AR11–12: native label contact areas and prescribed local tangential marker sensitivity, not physical sliding or a mesh contact solve; independent numerical map probes and nested voxel-center sample checks.")
+    elif interface_profile!="LEGACY":raise ValueError("Unknown interface motion profile")
+    if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during interface motion")
     write("coupled-respiration-experiment.json",report);return report

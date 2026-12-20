@@ -117,3 +117,18 @@ test('AR09-10 network evidence ties exact regional metrics to source graph and f
   const altered=structuredClone(d);mutate(altered);assert.throws(()=>api.validateNetworkEvidence(altered,assets));
  }
 });
+
+test('AR11-12 verifies source identity, contact budgets, map probes and exact frame',async()=>{
+ await import('../../experimental/anatomy/hosted-coupled-respiration.js');
+ const api=globalThis.PulmoHostedCoupledRespiration,names=['LUL','LLL','RUL','RML','RLL'];
+ const pairs=names.flatMap((l,i)=>names.slice(i+1).map(r=>l+':'+r));
+ const contacts=Object.fromEntries(pairs.map(k=>[k,{state:'NO_SOURCE_CONTACT',source_faces_by_axis:[0,0,0],source_area_mm2:0,sampled_faces:0}]));
+ contacts['LUL:LLL']={state:'LABEL_CONTACT_REVIEW_PENDING',source_faces_by_axis:[600,0,0],source_area_mm2:600,sampled_faces:512};
+ const interfaces=Object.fromEntries(pairs.map(k=>[k,k==='LUL:LLL'?{mapped_area_ratio:1.04,rms_marker_slip_mm:.1,max_sample_marker_slip_mm:.2,clipped_samples:0,directional_samples:512}:null]));
+ const regions=Object.fromEntries(names.map(l=>[l,{fine_fraction:.04,coarse_fraction:.03,sampling_delta_fraction:.01,published_delta_fraction:0}]));
+ const d={lobes_mask_sha256:'mask',source_geometry:{voxel_counts:Object.fromEntries(names.map(l=>[l,1000]))},last_cycle:{frames:[{time_s:0,deformation:{jacobian_min:1,jacobian_max:1.1,achieved_voxel_center_volume_fraction:names.map(()=>.04)}}]},interface_motion:{profile:'AR11-12/1',lobes_mask_sha256:'mask',geometry_only:true,feedback_applied:false,sliding_mechanics_solved:false,slip_model:"DIFFERENTIAL_ISOTROPIC_TARGET_STRETCH/1",sampled_lobe_centroids_ras_mm:Object.fromEntries(names.map(l=>[l,[0,0,0]])),native_patch_fraction:.9,face_cap_per_pair_axis:512,voxel_cap_per_lobe:1024,probe_count:56,voxel_samples:Object.fromEntries(names.map(l=>[l,{source_voxels:1000,fine:1000,coarse:250}])),contacts,frames:[{time_s:0,interfaces,verification:{minimum_probe_jacobian:1,maximum_probe_jacobian:1.1,max_determinant_error:1e-10,max_inverse_error_mm:1e-10,lobes:regions}}],state:'WITHIN_DESCRIPTIVE_TOLERANCE'}};
+ assert.equal(api.validateInterfaceEvidence(d),true);
+ for(const alter of [x=>x.lobes_mask_sha256='wrong',x=>x.interface_motion.contacts['LUL:LLL'].sampled_faces=513,x=>x.interface_motion.frames[0].time_s=1,x=>x.interface_motion.frames[0].verification.max_inverse_error_mm=.1,x=>x.interface_motion.frames[0].verification.lobes.LUL.published_delta_fraction=.3,x=>x.interface_motion.sliding_mechanics_solved=true]){
+  const m=structuredClone(d);alter(m);assert.throws(()=>api.validateInterfaceEvidence(m));
+ }
+});
