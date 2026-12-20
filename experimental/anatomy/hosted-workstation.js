@@ -36,6 +36,7 @@ function refreshAnatomyRegistry(force=false){
   if(report.rows.some(r=>r.geometry))sourceNames.add("atlas/surfaces/atlas.glb");
   llRegistry.required=[atlas,...(matches?[qual]:[]),...inv.filter(x=>x.group==="anatomy"&&sourceNames.has(x.name))];llRegistry.atlas=a;
   if(inspection?.id===id)for(const item of llRegistry.required)if(!inspection.required.some(x=>x.asset_id===item.asset_id))inspection.required.push(item);
+  if(!await campusAccess.revalidate(id,llRegistry.required)||!active())throw Error("Registry source authorization changed");
   render(report);
  }catch(e){if(active())render(api.referenceOnly(id,ct,"Case-specific registry unavailable: "+(e.name==="AbortError"?"transfer timed out":e.message)+". Retry evidence loading."));}})();
 }
@@ -49,7 +50,7 @@ function refreshMultiscale(force=false){
  if(!force&&msState?.key===key)return;
  const generation=++msGeneration,run=epoch;msState={generation,key};
  const active=()=>msState?.generation===generation&&epoch===run&&selected===id&&client.valid()&&PulmoAnatomyRegistry.inventoryKey(selected,record?.workflow?.normalized?.sha256||null,assets)===key;
- const render=(model,reason="")=>{if(!active())return;PulmoMultiscaleUI.mountExplorer(host,model,{registry:PulmoAnatomyRegistry,reason,valid:active,onReload:()=>refreshMultiscale(true),onCT:model?ijk=>{if(!active()||busy||refreshing)return;action(async t=>{if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale source authorization changed");await loadCt(t,ijk);if(active())document.dispatchEvent(new Event("pulmo-open-ct"));});}:null,onExport:model?async()=>active()&&await campusAccess.revalidate(id,model.required)&&active():null});};
+ const render=(model,reason="")=>{if(!active())return;PulmoMultiscaleUI.mountExplorer(host,model,{registry:PulmoAnatomyRegistry,reason,valid:active,onReload:()=>refreshMultiscale(true),onCT:model?ijk=>{if(!active())return;if(busy||refreshing){status("Another case operation is active. Try again shortly.");return;}action(async t=>{if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale source authorization changed");await loadCt(t,ijk);if(active())document.dispatchEvent(new Event("pulmo-open-ct"));});}:null,onExport:model?async()=>active()&&await campusAccess.revalidate(id,model.required)&&active():null});};
  const atlasMeta=api.meta(inv,"atlas/quality.json"),graphMeta=api.meta(inv,"atlas/network-graph.json");
  if(!id||!ct||!atlasMeta||!graphMeta){render(null,"Select a case with its published computational atlas and network graph. Reference and assumed acinar model remain available.");return;}
  host.replaceChildren(el("h2","Multiscale anatomy"),el("p","Checking the published source graph, territory and vascular evidence…"));
@@ -57,7 +58,9 @@ function refreshMultiscale(force=false){
  void(async()=>{try{const atlas=await read(atlasMeta,2*1024*1024);if(!api.matches(atlas,graphMeta)||atlas.ct_sha256!==ct)throw Error("Source graph is not bound to current atlas");const graph=await read(graphMeta,64*1024*1024);
  const optional=async(name)=>{const a=api.meta(inv,name);if(!api.matches(atlas,a))return null;try{return await read(a,8*1024*1024);}catch{return null;}};
  const territories=await optional("atlas/territories.json"),vascular=await optional("atlas/vascular.json");if(!active())return;
- const model=api.contract({caseId:id,ct,inventory:inv,atlas,graph,territories,vascular});if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale evidence authorization changed");render(model);
+ const model=api.contract({caseId:id,ct,inventory:inv,atlas,graph,territories,vascular});
+ if(globalThis.PulmoAnatomyFidelity){try{const q=await optional("atlas/surfaces/quality.json");if(!active())return;const audit=PulmoAnatomyFidelity.surfaceRows(model,q,atlas,inv);model.surfaceAudit=audit.rows;for(const m of audit.required)if(!model.required.some(x=>x.asset_id===m.asset_id))model.required.push(m);}catch(e){model.surfaceAuditError=e.message;}}
+ if(!await campusAccess.revalidate(id,model.required)||!active())throw Error("Multiscale evidence authorization changed");render(model);
  }catch(e){if(active())render(null,"Source multiscale inspection unavailable: "+e.message);}})();
 }
 document.addEventListener("pulmo-workspace-change",e=>{if(e.detail==="multiscale")refreshMultiscale();});
@@ -495,7 +498,7 @@ async function refresh(){
     else if(job){status("Experiment "+job.state.toLowerCase().replaceAll("_"," ")+" · result opens when verified.");}
    }
   }
- }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else{clearAnatomyRegistry();campusAccess.clear();registry.clear();$("report-downloads").replaceChildren();status("Case refresh unavailable: "+e.message);}}}
+ }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else{clearAnatomyRegistry();campusAccess.clear();registry.clear();record=null;ctLink=null;assets=[];jobs=[];resetView();$("report-downloads").replaceChildren();render();status("Case refresh unavailable · stale artifacts withheld: "+e.message);}}}
  finally{if(run===epoch){refreshing=false;controls();}}
 }
 function scientificSummary(host,title,rows){

@@ -86,7 +86,12 @@ const hash=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 function unique(inv,name){const all=inv.filter(x=>x.group==="anatomy"&&x.name===name);return all.length===1&&hash(all[0].sha256)&&Number.isSafeInteger(all[0].bytes)&&all[0].bytes>0?all[0]:null;}
 function same(a,b){return !!a&&!!b&&a.sha256===b.sha256&&a.bytes===b.bytes&&hash(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>0;}
 function requireThat(ok,msg){if(!ok)throw Error(msg);}
-function inventoryKey(id,ct,inv){return [id||"",ct||"",...["atlas/quality.json","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb",...Object.values(SOURCE),"atlas/terminal-territories.nii.gz","atlas/network-graph.json"].map(n=>{const a=unique(inv,n);return a?a.sha256+":"+a.bytes:"-";})].join("|");}
+function inventoryKey(id,ct,inv){
+ // Bind every consumed anatomy artifact, including optional territory/vascular and
+ // display evidence, to its exact scoped identity. Order-only changes are harmless.
+ const relevant=new Set(["atlas/quality.json","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb","atlas/surfaces/atlas-display.glb",...Object.values(SOURCE),"atlas/terminal-territories.nii.gz","atlas/network-graph.json","atlas/territories.json","atlas/vascular.json","atlas/morphometry-quality.json"]);
+ return JSON.stringify([id||"",ct||"",...inv.filter(a=>a.group==="anatomy"&&relevant.has(a.name)).map(a=>[a.name,a.asset_id??null,a.sha256??null,a.bytes??null]).map(a=>JSON.stringify(a)).sort()]);
+}
 function referenceOnly(caseId=null,ct=null,reason="Case-specific geometry evidence not loaded."){
  return {schema:VERSION,caseId,ct,atlasSha:null,clinical_validation:false,clinical_navigation_allowed:false,reason,rows:taxonomy.map(n=>({...n,status:n.layer||n.kind==="estimate"?UNRESOLVED:REFERENCE,geometry:false,caseEvidence:null,reason:n.layer||n.kind==="estimate"?reason:"Reference anatomy · not individually localized in this case."}))};
 }

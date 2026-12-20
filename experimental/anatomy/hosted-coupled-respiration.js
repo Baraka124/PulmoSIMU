@@ -157,7 +157,8 @@
   const fits={lungs:fitLayers(layers)};
   const zero=Array(13).fill(0);
   function motion(d,baseline){gl.uniform1fv(loc["u[0]"],baseline?zero:d.axial_displacement_mm);gl.uniform2f(loc.amp,baseline?0:d.transverse_R_amplitude,baseline?0:d.transverse_A_amplitude);}
-  function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[1]);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
+  function normalBuffer(x,soft){if(!soft||!globalThis.PulmoAnatomyFidelity)return x.b[1];if(x.softChecked)return x.soft||x.b[1];x.softChecked=true;let b=null;try{const f=PulmoAnatomyFidelity.softNormals(x.l);if(f?.audit.changed){b=gl.createBuffer();if(b){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,f.normals,gl.STATIC_DRAW);if(gl.getError()===gl.NO_ERROR){x.soft=b;return b;}gl.deleteBuffer(b);b=null;}}}catch{if(b)gl.deleteBuffer(b);}return x.b[1];}
+  function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1,soft=false){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,normalBuffer(x,soft));gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
   // Actual acquisition-frame extents; no generated diaphragm/chest-wall surface.
   const y=(g.knots_superior_mm[0]-r[2][3])*.001,top=(g.knots_superior_mm.at(-1)-r[2][3])*.001,spanX=g.acquisition_half_extent_RA_mm[0]*.001,spanZ=g.acquisition_half_extent_RA_mm[1]*.001;
   const guide=upload({name:"source-envelope-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]+spanZ]),nor:new Float32Array(Array.from({length:8},()=>[0,1,0]).flat()),idx:new Uint32Array([0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7])});
@@ -177,7 +178,7 @@
    function pass(x0,width,fixed,record){
     gl.viewport(x0,0,width,h);gl.uniform2f(loc.aspect,Math.min(1,h/width),Math.min(1,width/h));motion(d,fixed);
     if(scene==="cutaway"){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;const style=material==="displacement"?4:material==="expansion"?5:material==="tissue"?0:1;draw(x,options.physiologyColors?(fixed?[.72,.76,.78]:options.physiologyColors[i]):material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],style,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);if(record)drawn.push(x.l.name);}
+    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;const style=material==="displacement"?4:material==="expansion"?5:["tissue","native-tissue"].includes(material)?0:1;draw(x,options.physiologyColors?(fixed?[.72,.76,.78]:options.physiologyColors[i]):material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],style,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1,material==="tissue"&&!options.physiologyColors);if(record)drawn.push(x.l.name);}
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
     if(context){motion(d,fixed||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name){draw(x,networkColors[x.l.name],2);if(record)drawn.push(x.l.name);}}
     if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!fixed){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
@@ -187,7 +188,7 @@
    canvas.dataset.sourceComparison=compare?"split":"off";
    canvas.dataset.renderScene=scene;canvas.dataset.renderLayers=drawn.join(",");canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
   }
-  function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
+  function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide]){for(const b of x.b)gl.deleteBuffer(b);if(x.soft)gl.deleteBuffer(x.soft);}gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};
  }
  return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,validateNetworkEvidence,validateInterfaceEvidence,interpolateMotion,cameraViews,contextLayers,create};
