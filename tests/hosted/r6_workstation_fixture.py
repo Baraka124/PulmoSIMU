@@ -28,13 +28,13 @@ with tempfile.TemporaryDirectory() as td:
   rel="airway.nii.gz" if name=="airway" else "atlas/"+name+"-mask.nii.gz";vpath=a.parent/rel
   ni=nib.Nifti1Image(vox.astype(np.uint8),aff);ni.header.set_xyzt_units("mm");ni.set_sform(aff,code=1);ni.set_qform(None,code=0);nib.save(ni,str(vpath));network_masks.append(vpath)
   sources[name]={"state":"AVAILABLE","path":rel,"sha256":w.sha(vpath)}
-  native_layers.append((name,pp,ff));network_audit[name]={"state":"SURFACE_REVIEW_PENDING","faces":len(ff),"source_voxels":int(vox.sum()),"source_mask_sha256":w.sha(vpath)}
+  native_layers.append((name,pp,ff));network_audit[name]={"state":"SURFACE_REVIEW_PENDING","faces":len(ff),"source_voxels":int(vox.sum()),"source_mask_sha256":w.sha(vpath),"source_label":None}
   pts=np.array([[cx,cy,z] for z in range(18,61)]);networks[name]={"state":"REVIEW_PENDING","nodes_ijk":pts.tolist(),"nodes_ras_mm":(pts@aff[:3,:3].T).tolist(),"edges":[[i,i+1] for i in range(len(pts)-1)],"node_lobes":lab[tuple(pts.T)].tolist(),"seam_nodes":[False]*len(pts)}
  graph=a/"network-graph.json";w.atomic(graph,{"schema":"pulmo.atlas-networks/1","ct_sha256":"a"*64,"sources":sources,"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"networks":networks,"cross_network_connectivity_inferred":False,"tile_seams_connected":False,"review":"PENDING","clinical_navigation_allowed":False})
  transform=frame(lab.shape,aff);mesh.write_bytes(glb(native_layers,transform))
  w.atomic(sq,{"schema":"pulmo.atlas-surfaces/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"glb":"atlas.glb","glb_units":"m","model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"triangles":sum(len(f) for _,_,f in native_layers),"layers":network_audit})
  def entry(path):return {"sha256":w.sha(path),"bytes":path.stat().st_size}
- w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":sources,"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{str(v.relative_to(a.parent)):entry(v) for v in (t,mesh,sq,graph)}})
+ w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"state":"PARTIAL_REVIEW_PENDING","review":"PENDING","clinical_validation":False,"clinical_navigation_allowed":False,"stages":{"R4.6":{"layers":network_audit}},"sources":sources,"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{str(v.relative_to(a.parent)):entry(v) for v in (t,mesh,sq,graph,*network_masks[1:])}})
  w.atomic(a.parent/"anatomy-receipt.json",{})
  summary={"assets":{str(p.relative_to(a.parent)):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask,mesh,sq,graph,*network_masks)}}
  p=config();p["mechanics"].update(cycles=8,steps_per_cycle=100);p["inspiration_fraction"]=.4;p["surface_representation"]="MASK_DERIVED_DISPLAY";p["boundary"].update(constraint_profile="APEX_TO_BASE/1",max_radial_wall_displacement_mm=15,max_diaphragm_displacement_mm=20,max_lateral_displacement_mm=12,max_AP_displacement_mm=10,apical_strain_fraction=.2)

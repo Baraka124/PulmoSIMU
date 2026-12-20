@@ -1,7 +1,7 @@
 /* Native GLB surfaces transformed by the source-linked RAS kinematic map. */
 (function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.PulmoHostedCoupledRespiration=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
  const lobes=["LUL","LLL","RUL","RML","RLL"],palette=[[.23,.67,.83],[.24,.49,.73],[.86,.68,.31],[.82,.45,.34],[.65,.43,.76]];
- const tissue=[[.76,.49,.46],[.72,.45,.43],[.77,.50,.47],[.75,.48,.45],[.72,.45,.43]];
+ const tissue=lobes.map(()=>[.74,.50,.48]);
  const finite=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
  function mapPoint(p,k,u,pivot,a,b){
   const t=Math.max(0,Math.min(1,(k.at(-1)-p[2])/(k.at(-1)-k[0])));let i=0;
@@ -129,7 +129,7 @@
    vec3 n=normalize(normal);if(n.z>0.)n=-n;vec3 light=normalize(vec3(-.48,.68,-.8)),fill=normalize(vec3(.7,.12,-.7)),halfV=normalize(light+vec3(0.,0.,-1.));
    float key=max(0.,dot(n,light)),bounce=max(0.,dot(n,fill)),hemi=.5+.5*n.y,rim=pow(1.-abs(n.z),2.5),spec=pow(max(0.,dot(n,halfV)),style==0?38.:24.);
    // Broad soft illumination and restrained, non-diagnostic color variation in source coordinates.
-   float variation=1.+.022*sin(source.x*95.+source.z*63.)*sin(source.y*83.-source.z*71.);
+   float variation=1.;
    vec3 base=pow(color,vec3(2.2));vec3 linear=base*(.25+.64*key+.18*bounce+.12*hemi);
    if(style==0){linear*=variation;linear+=vec3(.047,.018,.012)*rim+vec3(.055,.042,.035)*spec;}
    else{linear+=vec3(.035,.044,.052)*rim+vec3(.045)*spec;}

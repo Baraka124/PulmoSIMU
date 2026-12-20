@@ -179,3 +179,58 @@ test("source context fast path binds all downloads to same atlas and keeps one i
  const result=await c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",1)(x=>progress.push(x));
  assert.deepEqual(result,["verified layers"]);assert.deepEqual(calls,[a.name,q.name,m.name]);assert.equal(c.inspection.contextLoading,false);assert.equal(c.inspection.required.length,3);assert.equal(progress.length,3);
 });
+
+test("LL.01 reference ontology is acyclic, includes five lobes, 18 conventional segment labels and variant branches",async()=>{
+ await import("../../experimental/anatomy/hosted-anatomy-registry.js");const api=globalThis.PulmoAnatomyRegistry;
+ const rows=api.taxonomy,ids=new Set(rows.map(r=>r.id));assert.equal(ids.size,rows.length);
+ for(const r of rows){assert.ok(!r.parent||ids.has(r.parent));assert.ok(api.path(r.id).length>0);assert.ok(api.refs[r.reference]);}
+ assert.equal(rows.filter(r=>r.kind==="lobe").length,5);
+ assert.equal(rows.filter(r=>r.kind==="segment").length,18);
+ assert.equal(rows.filter(r=>r.kind==="segmental bronchus").length,18);
+ assert.ok(api.path("RB6").includes("Right lower lobe bronchus"));
+ assert.ok(api.path("LB5").includes("Lingular division"));
+ assert.match(rows.find(r=>r.id==="LB7+8").variant,/separate LB7 and LB8/);
+ assert.equal(rows.filter(r=>r.id==="LB7"||r.id==="LB8").length,0,"variants must not be simultaneously asserted");
+ const report=api.referenceOnly();
+ assert.equal(api.coverage(report).reconstructed,0);assert.equal(api.coverage(report).native,0);
+ assert.ok(api.selectRows(report,{query:"LB8"}).some(r=>r.id==="LB7+8"));
+ assert.ok(report.rows.some(r=>r.id==="pulmonary-capillaries"&&r.status==="REFERENCE"));
+ assert.ok(report.rows.some(r=>r.id==="diaphragm"&&r.status==="REFERENCE"&&!r.geometry));
+});
+test("LL.02 publication-bound layer coverage never promotes named segments or a missing pulmonary network",async()=>{
+ await import("../../experimental/anatomy/hosted-anatomy-registry.js");const api=globalThis.PulmoAnatomyRegistry;
+ const ct="a".repeat(64),meta=(name,d)=>({group:"anatomy",name,sha256:d.repeat(64),bytes:100,asset_id:d.repeat(64)});
+ const a=meta("atlas/quality.json","b"),q=meta("atlas/surfaces/quality.json","c"),g=meta("atlas/surfaces/atlas.glb","d"),mask=meta("lung-model/lobes.nii.gz","e"),ar=meta("airway.nii.gz","f"),terr=meta("atlas/terminal-territories.nii.gz","1"),graph=meta("atlas/network-graph.json","2");
+ const inventory=[a,q,g,mask,ar,terr,graph],pub=x=>({sha256:x.sha256,bytes:x.bytes}),manifest=Object.fromEntries(inventory.map(x=>[x.name,pub(x)]));
+ const atlas={schema:"pulmo.computational-atlas/1",ct_sha256:ct,state:"PARTIAL_REVIEW_PENDING",review:"PENDING",clinical_validation:false,clinical_navigation_allowed:false,voxel_to_ras_mm:[[1,0,0,0],[0,2,0,0],[0,0,3,0],[0,0,0,1]],sources:{lobes:{state:"AVAILABLE",path:mask.name,sha256:mask.sha256},airway:{state:"AVAILABLE",path:ar.name,sha256:ar.sha256}},assets:Object.fromEntries([q,g,terr,graph].map(x=>[x.name,pub(x)])),stages:{"R4.3":{territory_state:"ESTIMATED_REVIEW_PENDING",assigned_voxels:100,unassigned_voxels:50},"R4.5":{networks:{airway:{nodes:10,branches:2,state:"REVIEW_PENDING"}}},"R4.6":{layers:{RUL:{state:"SURFACE_REVIEW_PENDING"},RML:{state:"BLOCKED"},airway:{state:"SURFACE_REVIEW_PENDING"}}}}};
+ const layer=(mask,label,state="SURFACE_REVIEW_PENDING",num=100)=>({source_mask_sha256:mask.sha256,source_label:label,source_voxels:num,faces:5,state});
+ const quality={schema:"pulmo.atlas-surfaces/1",ct_sha256:ct,glb:"atlas.glb",glb_units:"m",clinical_navigation_allowed:false,layers:{RUL:layer(mask,3),RML:layer(mask,4,"BLOCKED"),airway:layer(ar,null),RLL:layer(mask,5,"BLOCKED",0)}};
+ const spec={caseId:"case-a",ct,inventory,atlas,quality,atlasMeta:a,qualityMeta:q,manifest};
+ const report=api.assess(spec),by=id=>report.rows.find(r=>r.id===id);
+ assert.deepEqual(api.coverage(report),{total:8,reconstructed:3,native:2,unresolved:5,reference:145,modeled:1});
+ assert.equal(by("RUL").status,"RECONSTRUCTED");assert.ok(by("RUL").geometry);assert.equal(by("RUL").caseEvidence.mask_volume_ml,.6);
+ assert.equal(by("RML").status,"RECONSTRUCTED");assert.equal(by("RML").geometry,false);
+ assert.equal(by("artery").status,"UNRESOLVED");assert.equal(by("RLL").status,"UNRESOLVED");
+ assert.equal(by("RB1").status,"REFERENCE");assert.equal(by("RS1").status,"REFERENCE");assert.equal(by("RB1-subsegmental").status,"REFERENCE");assert.equal(by("terminal-territories").status,"MODELED");
+ assert.equal(by("airway").caseEvidence.reported_nodes,10);assert.match(by("airway").caseEvidence.naming,/Anonymous/);
+ assert.equal(by("diaphragm").caseEvidence,null);assert.equal(by("heart").geometry,false);
+ assert.throws(()=>api.assess({...spec,ct:"3".repeat(64)}),/identity/);
+ assert.throws(()=>api.assess({...spec,atlas:{...atlas,clinical_navigation_allowed:true}}),/identity/);
+ assert.throws(()=>api.assess({...spec,manifest:{...manifest,[q.name]:pub(g)}}),/quality identity/);
+ const corrupt=structuredClone(quality);corrupt.layers.RUL.source_label=4;
+ const bad=api.assess({...spec,quality:corrupt});assert.equal(bad.rows.find(r=>r.id==="RUL").status,"UNRESOLVED");assert.equal(bad.rows.find(r=>r.id==="RUL").geometry,false);
+ const noMesh=api.assess({...spec,inventory:inventory.filter(x=>x!==g)});assert.equal(api.coverage(noMesh).native,0);
+ const noQuality=api.assess({...spec,quality:null,qualityMeta:null});assert.equal(api.coverage(noQuality).reconstructed,0);
+ const noTerritory=api.assess({...spec,inventory:inventory.filter(x=>x!==terr)});assert.equal(noTerritory.rows.find(r=>r.id==="terminal-territories").status,"UNRESOLVED");
+ assert.notEqual(api.inventoryKey("case-a",ct,inventory),api.inventoryKey("case-b",ct,inventory));assert.notEqual(api.inventoryKey("case-a",ct,inventory),api.inventoryKey("case-a",ct,inventory.filter(x=>x!==q)));
+});
+test("LL.03–04 native anatomy scene presets select exact available layer names and fit only selected geometry",async()=>{
+ await import("../../experimental/anatomy/hosted-atlas-view.js");const api=globalThis.PulmoHostedAtlas;
+ const l=(name,x)=>({name,pos:new Float32Array([x,0,0,x+1,0,0,x,1,0])}),ls=[l("LUL",0),l("RUL",10),l("airway",3),l("vein",5)];
+ assert.deepEqual(api.sceneLayers(ls,"lungs").present.map(x=>x.name),["LUL","RUL"]);
+ assert.deepEqual(api.sceneLayers(ls,"networks").present.map(x=>x.name),["airway","vein"]);
+ assert.deepEqual(api.sceneLayers(ls,"artery").missing,["artery"]);assert.equal(api.sceneLayers(ls,"artery").present.length,0);
+ assert.equal(api.sceneLayers(ls,"airway").present.length,1);const fit=api.layerFit(api.sceneLayers(ls,"airway").present);
+ assert.deepEqual(fit.center,[3.5,.5,0]);assert.ok(fit.radius<api.layerFit(ls).radius);assert.equal(api.layerFit([]),null);
+ assert.deepEqual(api.sceneLayers(ls,"context").missing,["LLL","RML","RLL","artery"]);
+});
