@@ -393,6 +393,7 @@ function sourceContextLoader(data,id,run){
 }
 async function loadCoupledView(asset,data,id,run){
  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
+ if(globalThis.PulmoFunctionalPhysiology)PulmoFunctionalPhysiology.build(data);
  const needs=regionalRequirements.map((n,i)=>[n,[data.territories_sha256,data.atlas_quality_sha256,data.lobes_mask_sha256][i]]);
  if(data.network_motion?.source_graph_sha256)needs.push(["atlas/network-graph.json",data.network_motion.source_graph_sha256]);
  let surface,quality,displayQuality=null,extras=[];

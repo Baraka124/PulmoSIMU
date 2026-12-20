@@ -149,9 +149,9 @@ test('AR13–14 independent browser audit checks both grids and rejects tamperin
 
 test("network render scenes draw only selected layers and cutaway never depth-occludes networks",async()=>{
  await import("../../experimental/anatomy/hosted-coupled-respiration.js");const api=globalThis.PulmoHostedCoupledRespiration;
- let draws=[],depth=true,opacity=1,blend=false;const gl=new Proxy({
+ let draws=[],depth=true,opacity=1,blend=false,vaoCreated=0,vaoDeleted=0;const gl=new Proxy({
   getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,v)=>v,
-  createBuffer:()=>({}),createShader:()=>({}),createProgram:()=>({}),getError:()=>0,NO_ERROR:0,isContextLost:()=>false,
+  createBuffer:()=>({}),createVertexArray:()=>({id:++vaoCreated}),deleteVertexArray:()=>{vaoDeleted++;},createShader:()=>({}),createProgram:()=>({}),getError:()=>0,NO_ERROR:0,isContextLost:()=>false,
   BLEND:100,depthMask:v=>{depth=v;},enable:v=>{if(v===100)blend=true;},disable:v=>{if(v===100)blend=false;},
   uniform1f:(key,v)=>{if(key==="opacity")opacity=v;},drawElements:()=>draws.push({depth,opacity,blend})
  },{get:(o,k)=>k in o?o[k]:(typeof k==="string"&&k===k.toUpperCase()?k:()=>{})});
@@ -170,7 +170,7 @@ test("network render scenes draw only selected layers and cutaway never depth-oc
  for(const n of ["airway","artery","vein"]){assert.equal(paint(n),n);assert.equal(draws.length,1);}
  draws=[];surface.paint(f,-1,0,0,1,false,"displacement",{scene:"lungs",compare:true});assert.equal(draws.length,10);assert.equal(canvas.dataset.sourceComparison,"split");assert.equal(canvas.dataset.renderMaterial,"displacement");assert.equal(canvas.dataset.renderLayers,names.join(","));
  draws=[];surface.paint(f,-1,0,0,1,false,"expansion",{scene:"lungs",guide:true});assert.equal(draws.length,7);assert.equal(canvas.dataset.sourceComparison,"off");
- surface.clear();
+ const allocated=vaoCreated;paint("lungs");assert.equal(vaoCreated,allocated,"VAOs must be reused");surface.clear();assert.equal(vaoDeleted,vaoCreated,"all VAOs cleaned up");
 });
 
 test("source context fast path binds all downloads to same atlas and keeps one inspection",async()=>{

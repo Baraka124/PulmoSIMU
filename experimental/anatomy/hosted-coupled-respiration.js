@@ -158,15 +158,16 @@
   const zero=Array(13).fill(0);
   function motion(d,baseline){gl.uniform1fv(loc["u[0]"],baseline?zero:d.axial_displacement_mm);gl.uniform2f(loc.amp,baseline?0:d.transverse_R_amplitude,baseline?0:d.transverse_A_amplitude);}
   function normalBuffer(x,soft){if(!soft||!globalThis.PulmoAnatomyFidelity)return x.b[1];if(x.softChecked)return x.soft||x.b[1];x.softChecked=true;let b=null;try{const f=PulmoAnatomyFidelity.softNormals(x.l);if(f?.audit.changed){b=gl.createBuffer();if(b){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,f.normals,gl.STATIC_DRAW);if(gl.getError()===gl.NO_ERROR){x.soft=b;return b;}gl.deleteBuffer(b);b=null;}}}catch{if(b)gl.deleteBuffer(b);}return x.b[1];}
-  function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1,soft=false){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,normalBuffer(x,soft));gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
+  function vertexArray(x,soft){const n=normalBuffer(x,soft),key=n===x.b[1]?"nativeVao":"softVao";if(x[key])return x[key];const vao=gl.createVertexArray();check(vao,"GPU vertex array unavailable");gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,n);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);x[key]=vao;return vao;}
+  function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1,soft=false){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindVertexArray(vertexArray(x,soft));gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
   // Actual acquisition-frame extents; no generated diaphragm/chest-wall surface.
   const y=(g.knots_superior_mm[0]-r[2][3])*.001,top=(g.knots_superior_mm.at(-1)-r[2][3])*.001,spanX=g.acquisition_half_extent_RA_mm[0]*.001,spanZ=g.acquisition_half_extent_RA_mm[1]*.001;
   const guide=upload({name:"source-envelope-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]+spanZ]),nor:new Float32Array(Array.from({length:8},()=>[0,1,0]).flat()),idx:new Uint32Array([0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7])});
   fits.guide=fitLayers([...layers,guide.l]);
   function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;fits.cutaway=fitLayers([...layers,...ls]);fits.cutawayGuide=fitLayers([...layers,...ls,guide.l]);fits.networks=fitLayers(ls);for(const l of ls)fits[l.name]=fitLayers([l]);return network.map(x=>x.l.name);}
-  function resize(){
+  function resize(cap=1440){
    const width=canvas.clientWidth,height=canvas.clientHeight;if(disposed||width<1||height<1)return;
-   const scale=Math.min(globalThis.devicePixelRatio||1,1440/width,1440/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+   const scale=Math.min(globalThis.devicePixelRatio||1,cap/width,cap/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   }
   function paint(frame,l,yaw,pitch,zoom,baseline=false,material="tissue",options={}){
@@ -185,10 +186,11 @@
    }
    const compare=!!options.compare&&!baseline&&w>=4;
    if(compare){const half=Math.floor(w/2);pass(0,half,true,false);pass(half,w-half,false,true);gl.enable(gl.SCISSOR_TEST);gl.scissor(half-1,0,2,h);gl.clearColor(.24,.34,.40,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST);}else pass(0,w,baseline,true);
+   gl.bindVertexArray(null);
    canvas.dataset.sourceComparison=compare?"split":"off";
    canvas.dataset.renderScene=scene;canvas.dataset.renderLayers=drawn.join(",");canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
   }
-  function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide]){for(const b of x.b)gl.deleteBuffer(b);if(x.soft)gl.deleteBuffer(x.soft);}gl.deleteProgram(pro);}
+  function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide]){for(const b of x.b)gl.deleteBuffer(b);if(x.soft)gl.deleteBuffer(x.soft);if(x.nativeVao)gl.deleteVertexArray(x.nativeVao);if(x.softVao)gl.deleteVertexArray(x.softVao);}gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};
  }
  return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,validateNetworkEvidence,validateInterfaceEvidence,interpolateMotion,cameraViews,contextLayers,create};

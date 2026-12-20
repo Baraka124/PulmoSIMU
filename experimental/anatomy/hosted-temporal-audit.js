@@ -30,6 +30,32 @@
   require(vol<=1e-6&&cyc<=1e-6);
   return {max_discrete_volume_error_ml:vol,max_flow_sum_error_L_s:flow,max_pressure_balance_error_Pa:pressure,max_cycle_balance_error_ml:cyc,inspired_ml:Object.fromEntries(pair(lobes,inspired)),expired_ml:Object.fromEntries(pair(lobes,expired))};
  }
+ // C.03: independently re-evaluate the exact primary coupled cycle, even when
+ // a historical run did not publish an alternate grid. No solver rerun.
+ function primaryAudit(d){
+  const p=d.parameters,b=p?.mechanics,n=b?.steps_per_cycle;
+  require(b&&p.feedback&&lobes.every(l=>b.lobes?.[l])&&Number.isInteger(n));
+  const rows=primaryFrames(d),pb=balance(rows,p,n),last=d.last_cycle,dt=b.period_s/n;
+  let opening=0,pleural=0,central=0,regional=0,elastic=0,numerical=0,budget=0;
+  const energy=lobes.map((l,j)=>({lobe:l,pleural_drive_J:0,regional_resistive_J:0,elastic_change_J:0,implicit_step_J:0,regional_residual_J:0}));
+  for(const [j,l] of lobes.entries()){
+   const a=b.lobes[l],v=rows.map(f=>f.volume_ml[j]),rr=rows.map(f=>f.effective_resistance_Pa_s_m3[j]/a.resistance_Pa_s_m3),drift=v.at(-1)-v[0],s=last.summary?.[l];
+   require(s&&close(s.inspired_ml,pb.inspired_ml[l],1e-6)&&close(s.expired_ml,pb.expired_ml[l],1e-6)&&close(s.net_volume_drift_ml,drift,1e-6)&&close(s.volume_excursion_ml,Math.max(...v)-Math.min(...v),1e-6)&&close(s.resistance_ratio_min,Math.min(...rr),1e-8)&&close(s.resistance_ratio_max,Math.max(...rr),1e-8));
+   for(const [i,f] of d.last_cycle.frames.entries()){require(close(f.resistance_ratio[j],rr[i],1e-8)&&finite(f.volume_balance_residual_m3)&&Math.abs(f.volume_balance_residual_m3)<=1e-12+1e-15);}
+   energy[j].elastic_change_J=.5*((v.at(-1)-a.reference_gas_volume_ml)**2-(v[0]-a.reference_gas_volume_ml)**2)/a.compliance_ml_Pa*1e-6;
+  }
+  for(let i=1;i<rows.length;i++){const f=rows[i],q=f.total_flow_L_s*.001;opening+=b.airway_opening_pressure_Pa*q*dt;central+=b.central_resistance_Pa_s_m3*q*q*dt;
+   for(const [j,l] of lobes.entries()){const a=b.lobes[l],qj=f.flow_L_s[j]*.001,dv=qj*dt,x=energy[j],loss=f.effective_resistance_Pa_s_m3[j]*qj*qj*dt;
+    x.pleural_drive_J+=-f.pleural_pressure_Pa[j]*dv;x.regional_resistive_J+=loss;x.implicit_step_J+=.5*(dv*1e6)**2/a.compliance_ml_Pa*1e-6;
+    x.regional_residual_J+=(f.pressure_trachea_Pa-f.alveolar_pressure_Pa[j]-f.effective_resistance_Pa_s_m3[j]*qj)*dv;budget+=f.pressure_balance_residual_Pa*Math.abs(dv);
+   }
+  }
+  for(const x of energy){pleural+=x.pleural_drive_J;regional+=x.regional_resistive_J;elastic+=x.elastic_change_J;numerical+=x.implicit_step_J;}
+  const residual=opening+pleural-central-regional-elastic-numerical;
+  require(close(last.total_inspired_ml,sum(Object.values(pb.inspired_ml)),1e-6)&&close(last.total_expired_ml,sum(Object.values(pb.expired_ml)),1e-6)&&close(last.net_volume_drift_ml,sum(lobes.map((l,j)=>rows.at(-1).volume_ml[j]-rows[0].volume_ml[j])),1e-6)&&last.limited_frame_count===d.last_cycle.frames.filter(f=>f.deformation.fit_state==="LIMITED").length);
+  require([opening,pleural,central,regional,elastic,numerical,residual,budget].every(finite)&&central>=0&&regional>=0&&numerical>=0&&Math.abs(residual)<=budget+1e-8);
+  return {state:"PRIMARY_EQUATIONS_VERIFIED",balance:pb,energy:{opening_pressure_work_J:opening,pleural_drive_work_J:pleural,central_resistive_loss_J:central,regional_resistive_loss_J:regional,elastic_storage_change_J:elastic,implicit_step_loss_J:numerical,closure_residual_J:residual,pressure_residual_bound_J:budget,lobes:energy}};
+ }
  function comparison(primary,alternate,p){const b=p.mechanics,[coarse,fine]=primary.length<alternate.length?[primary,alternate]:[alternate,primary],dv=Array(5).fill(0),dq=Array(5).fill(0),dm=Array(5).fill(0);let dp=0,j=0;
   for(const f of coarse){while(j<fine.length-2&&fine[j+1].time_s<f.time_s)j++;const a=fine[j],z=fine[j+1],w=Math.max(0,Math.min(1,(f.time_s-a.time_s)/(z.time_s-a.time_s))),mix=(x,y)=>x+(y-x)*w;
    for(let k=0;k<5;k++){dv[k]=Math.max(dv[k],Math.abs(f.volume_ml[k]-mix(a.volume_ml[k],z.volume_ml[k])));dq[k]=Math.max(dq[k],Math.abs(f.flow_L_s[k]-mix(a.flow_L_s[k],z.flow_L_s[k])));dm[k]=Math.max(dm[k],Math.abs(f.mapped_fraction[k]-mix(a.mapped_fraction[k],z.mapped_fraction[k])));}
@@ -45,5 +71,5 @@
   if(e.state==="ALTERNATE_RUN_UNAVAILABLE"){require(e.reason==="ALTERNATE_SOLVER_REJECTED"&&["alternate_frames","alternate_balance","comparison"].every(k=>!Object.hasOwn(e,k)));return true;}
   const alternate=e.alternate_frames,ab=balance(alternate,p,other),result=comparison(primary,alternate,p);require(e.state===result.state&&same(ab,e.alternate_balance)&&same(result,e.comparison));return true;
  }
- return {alternateSteps,balance,comparison,validate};
+ return {alternateSteps,balance,comparison,validate,primaryAudit};
 });

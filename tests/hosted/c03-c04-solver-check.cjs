@@ -1,0 +1,4 @@
+const assert=require("node:assert/strict"),fs=require("node:fs");
+(async()=>{await import("../../experimental/anatomy/hosted-temporal-audit.js");await import("../../experimental/anatomy/hosted-functional-physiology.js");const {b,c}=JSON.parse(fs.readFileSync(process.argv[2]||0,"utf8")),m=PulmoFunctionalPhysiology.build(b,c);
+assert.equal(m.primary.state,"PRIMARY_EQUATIONS_VERIFIED");assert.ok(Math.abs(m.primary.energy.closure_residual_J)<=m.primary.energy.pressure_residual_bound_J+1e-8);
+assert.equal(m.cardioError,null);assert.ok(m.gas.checks.max_gas_balance_error_ml_min<1e-7);console.log("C.03 real Python R6 solver → independent JavaScript primary/cardiopulmonary validation PASS · energy closure residual",m.primary.energy.closure_residual_J,"J");})().catch(e=>{console.error(e);process.exit(1);});
