@@ -51,3 +51,9 @@ UI.14 used browser-width breakpoints and independent side panels. At narrow widt
 - Atlas tools and atlas report are mutually exclusive when expanded, as are the two command menus. Scientific outputs, source data, review gates, solver parameters, and backend execution are unchanged.
 
 Browser acceptance extends the synthetic end-to-end coupled and cardiopulmonary fixture: wide dock non-intersection, pointer and keyboard resize, direct close/focus return, exclusive docks at 1100 px, 390 px single-panel recovery via Escape, compact canvas fit, header collapse/reset, and existing playback, maximization and continuation paths. Real-case appearance still requires author-side testing on the authenticated deployment.
+
+### UI.16 — phase 1: focused scientific viewing and adjustable split
+
+Simulation has three reversible display modes (Compare, 3D only, Signals only). The original canvases, frame selection, playback and analysis remain mounted; switching presentation does not create an experiment or change values. Compare uses a bounded draggable/keyboard-accessible divider (30–70% anatomy, double-click resets to 58%). Width is a browser-local display preference. Narrow workspaces stack the views and suppress the unusable divider. Existing standalone Anatomy, CT and CT + 3D workspaces remain available.
+
+Synthetic browser acceptance exercises frame preservation, canvas identity, each mode, pointer/keyboard divider resizing and reset, and the complete fluid/respiratory review path. No computational data changes.

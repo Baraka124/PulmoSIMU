@@ -254,3 +254,17 @@ body.shell-cases.ui-workspace-v2{
 /* Explicit shell rows prevent auto-placement when the global header is hidden. */
 .shell-cases.ui-workspace-v2:has(#signin[hidden])>main{grid-row:2;grid-column:1}
 .shell-cases.ui-workspace-v2:has(#signin[hidden])>footer{grid-row:3;grid-column:1}
+
+/* UI.16 — review modes retain the same frame and renderer. Split only when room permits. */
+.shell-cases.ui-workspace-v2 .dynamic-grid[data-view=compare]{grid-template-columns:minmax(0,var(--motion-left,58fr)) 8px minmax(0,var(--motion-right,42fr));gap:6px}
+.shell-cases.ui-workspace-v2 .dynamic-grid:is([data-view=anatomy],[data-view=signals]){grid-template-columns:minmax(0,1fr)}
+.shell-cases.ui-workspace-v2 .dynamic-grid .dynamic-splitter{cursor:col-resize;touch-action:none;align-self:stretch;border-radius:4px;background:#253346;position:relative;min-height:44px}
+.shell-cases.ui-workspace-v2 .dynamic-splitter::after{content:"";position:absolute;top:calc(50% - 18px);left:3px;height:36px;border-left:2px solid #7187a6}
+.shell-cases.ui-workspace-v2 .dynamic-splitter:is(:hover,:focus-visible),.shell-cases.ui-workspace-v2 .dynamic-resizing .dynamic-splitter{background:#789de1;outline:none}
+.shell-cases.ui-workspace-v2 .dynamic-resizing{user-select:none;cursor:col-resize}
+.shell-cases.ui-workspace-v2 .dynamic-grid[data-view=signals] .dynamic-trace-pane .dynamic-canvas{object-fit:contain}
+.shell-cases.ui-workspace-v2 .dynamic-transport{flex-wrap:wrap}
+@container(max-width:740px){
+ .shell-cases.ui-workspace-v2 .dynamic-grid[data-view=compare]{grid-template-columns:minmax(0,1fr);gap:10px}
+ .shell-cases.ui-workspace-v2 .dynamic-grid .dynamic-splitter{display:none!important}
+}

@@ -63,6 +63,15 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  }
  await page.setViewportSize({width:1920,height:1000});await page.waitForTimeout(200);
  const bb=await page.locator('.results').boundingBox(),stage=await page.locator('.ui-stage').boundingBox();assert.ok(bb.height>stage.height*.95);
+ // UI.16: focus modes and accessible split preserve one synchronized result.
+ const view=page.getByLabel("Simulation view");const frame=page.getByLabel("Cycle time frame");
+ await frame.fill("20");const modelCanvas=await page.locator(".dynamic-model-pane canvas").elementHandle();
+ await view.selectOption("signals");assert.equal(await page.locator(".dynamic-model-pane").isVisible(),false);assert.ok(await page.locator(".dynamic-trace-pane").isVisible());assert.equal(await frame.inputValue(),"20");
+ await view.selectOption("anatomy");assert.equal(await page.locator(".dynamic-trace-pane").isVisible(),false);assert.ok(await page.locator(".dynamic-model-pane").isVisible());assert.equal(await frame.inputValue(),"20");
+ await view.selectOption("compare");assert.ok(await modelCanvas.evaluate(c=>c===document.querySelector(".dynamic-model-pane canvas")));
+ const split=page.getByRole("separator",{name:"Resize anatomy and physiological signals"});const old=await page.locator(".dynamic-model-pane").boundingBox();await split.focus();await split.press("ArrowRight");assert.ok((await page.locator(".dynamic-model-pane").boundingBox()).width>old.width);
+ const sb=await split.boundingBox();await page.mouse.move(sb.x+4,sb.y+40);await page.mouse.down();await page.mouse.move(sb.x-60,sb.y+40);await page.mouse.up();assert.ok(Number(await split.getAttribute("aria-valuenow"))<61);
+ await split.dblclick();assert.equal(await split.getAttribute("aria-valuenow"),"58");
  await page.getByRole('button',{name:'Play cycle'}).click();await page.waitForTimeout(1000);assert.ok(Number(await page.getByLabel('Cycle time frame').inputValue())>0);
  assert.ok(await page.getByLabel('Continuous loop').isChecked());
  await page.getByLabel('Playback speed').selectOption('2');
