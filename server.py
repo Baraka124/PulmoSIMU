@@ -56,6 +56,7 @@ async def hosted_guard(request: Request,call_next):
         request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/anatomy(?:/retry)?",path)) or (
         request.method in ("GET","POST") and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments",path)) or (
         request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/assets(?:/[a-f0-9]{64})?",path))
+    case_route=case_route or (request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/network-context/[a-f0-9]{64}",path))
     case_route=case_route or (request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments/[a-f0-9]{64}/retry",path))
     case_route=case_route or (request.method=="DELETE" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}(?:/experiments/[a-f0-9]{64})?",path))
     if not read_only and not (case_route and cases.config() is not None):
@@ -69,7 +70,7 @@ async def hosted_guard(request: Request,call_next):
 
 allowed=os.getenv("ALLOWED_ORIGIN","https://pulmosimu.vercel.app")
 app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith("https://") or allowed.startswith("http://localhost:") else [],
-    allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type","X-Pulmo-Research-Attestation","X-Pulmo-CT-Quantity","X-Pulmo-Normalized-Sha256","X-Pulmo-Delete-Confirmation"])
+    allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type","X-Pulmo-Research-Attestation","X-Pulmo-CT-Quantity","X-Pulmo-Normalized-Sha256","X-Pulmo-Delete-Confirmation","X-Pulmo-Atlas-Sha256"])
 
 @app.get("/")
 async def root(request: Request):
@@ -89,7 +90,7 @@ async def capabilities(request: Request):
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
-            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight","case_experiment_lifecycle"]}
+            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight","case_experiment_lifecycle","network_context_fastpath"]}
 
 @app.post("/v1/cases",status_code=201)
 async def create_case(request: Request):
@@ -284,6 +285,18 @@ async def download_asset(case_id: str,asset_id: str,request: Request):
         try:
             return experiments.asset(case,asset_id)
         except (ValueError,KeyError,OSError):
+            cases.fail(409,"ASSET_INTEGRITY_FAILURE")
+    path,meta=await asyncio.to_thread(get)
+    return FileResponse(path,media_type="application/octet-stream",filename=path.name,
+        headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Pulmo-Asset-Sha256":meta["sha256"]})
+
+@app.get("/v1/cases/{case_id}/network-context/{asset_id}")
+async def download_network_context(case_id: str,asset_id: str,request: Request):
+    _,case=await owned_case(request,case_id)
+    def get():
+        try:
+            return experiments.network_context_asset(case,asset_id,request.headers.get("X-Pulmo-Atlas-Sha256"))
+        except (ValueError,TypeError,KeyError,OSError):
             cases.fail(409,"ASSET_INTEGRITY_FAILURE")
     path,meta=await asyncio.to_thread(get)
     return FileResponse(path,media_type="application/octet-stream",filename=path.name,

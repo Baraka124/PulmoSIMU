@@ -9,7 +9,7 @@ function element(tag,text=''){
 }
 function env(){
  const nodes=Object.fromEntries(['parent','mode','parent-readiness','parameter-hint'].map(k=>[k,element(k)]));
- const c={assets:[],selected:'case-a',record:{},$:k=>nodes[k],el:element,console};
+ const c={assets:[],caps:{},selected:'case-a',record:{},$:k=>nodes[k],el:element,console};
  vm.createContext(c);vm.runInContext(segment('const respiratoryResults=','function render(){'),c);
  return {c,nodes};
 }
@@ -145,4 +145,37 @@ test('AR13–14 independent browser audit checks both grids and rejects tamperin
  for(const key of ['volume_ml','flow_L_s','mapped_fraction','effective_resistance_Pa_s_m3']){const bad=structuredClone(d);bad.temporal_audit.alternate_frames[2][key][0]+=1;assert.throws(()=>api.validate(bad));}
  const bad=structuredClone(d);bad.temporal_audit.comparison.lobes.LUL.max_volume_difference_ml=1;assert.throws(()=>api.validate(bad));
  const unavailable=structuredClone(d);Object.assign(unavailable.temporal_audit,{state:'ALTERNATE_RUN_UNAVAILABLE',reason:'ALTERNATE_SOLVER_REJECTED'});for(const k of ['alternate_frames','alternate_balance','comparison'])delete unavailable.temporal_audit[k];assert.equal(api.validate(unavailable),true);
+});
+
+test("network render scenes draw only selected layers and cutaway never depth-occludes networks",async()=>{
+ await import("../../experimental/anatomy/hosted-coupled-respiration.js");const api=globalThis.PulmoHostedCoupledRespiration;
+ let draws=[],depth=true,opacity=1,blend=false;const gl=new Proxy({
+  getShaderParameter:()=>true,getProgramParameter:()=>true,getUniformLocation:(_,v)=>v,
+  createBuffer:()=>({}),createShader:()=>({}),createProgram:()=>({}),getError:()=>0,NO_ERROR:0,isContextLost:()=>false,
+  BLEND:100,depthMask:v=>{depth=v;},enable:v=>{if(v===100)blend=true;},disable:v=>{if(v===100)blend=false;},
+  uniform1f:(key,v)=>{if(key==="opacity")opacity=v;},drawElements:()=>draws.push({depth,opacity,blend})
+ },{get:(o,k)=>k in o?o[k]:(typeof k==="string"&&k===k.toUpperCase()?k:()=>{})});
+ const canvas={width:400,height:300,clientWidth:400,clientHeight:300,dataset:{},getContext:()=>gl};
+ const layer=(name,x)=>({name,pos:new Float32Array([x,0,0,x+.01,.02,0,x,.02,.01]),nor:new Float32Array([0,0,1,0,0,1,0,0,1]),idx:new Uint32Array([0,1,2])});
+ const matrix=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],data={source_geometry:{model_from_ras_mm:matrix,ras_from_model:matrix,transverse_pivot_RA_mm:[0,0],knots_superior_mm:Array.from({length:13},(_,i)=>i)},parameters:{boundary:{max_radial_wall_displacement_mm:15,max_diaphragm_displacement_mm:20}}};
+ const names=["LUL","LLL","RUL","RML","RLL"],surface=api.create(canvas,{layers:names.map((n,i)=>layer(n,i*.03)),center:[0,0,0],extent:.1},data);
+ const f={deformation:{axial_displacement_mm:Array(13).fill(0),transverse_R_amplitude:0,transverse_A_amplitude:0}};
+ const paint=scene=>{draws=[];surface.paint(f,-1,0,0,1,false,"tissue",{scene});return canvas.dataset.renderLayers;};
+ assert.equal(paint("unavailable"),"");assert.equal(draws.length,0);
+ surface.setContext(["airway","artery","vein"].map((n,i)=>layer(n,i*.02)));
+ assert.equal(paint("lungs"),names.join(","));assert.equal(draws.length,5);
+ assert.equal(paint("cutaway"),[...names,"airway","artery","vein"].join(","));assert.equal(draws.length,8);
+ assert.ok(draws.slice(0,5).every(d=>!d.depth&&d.opacity<.3&&d.blend));assert.ok(draws.slice(5).every(d=>d.depth&&d.opacity===1&&!d.blend));
+ assert.equal(paint("networks"),"airway,artery,vein");assert.equal(draws.length,3);
+ for(const n of ["airway","artery","vein"]){assert.equal(paint(n),n);assert.equal(draws.length,1);}
+ surface.clear();
+});
+
+test("source context fast path binds all downloads to same atlas and keeps one inspection",async()=>{
+ const {c}=env(),a={...artifact("atlas/quality.json"),sha256:"atlas",bytes:100},m={...artifact("atlas/surfaces/atlas.glb"),sha256:"mesh",bytes:100},q={...artifact("atlas/surfaces/quality.json"),sha256:"quality",bytes:100};
+ c.assets=[a,m,q];c.epoch=1;c.inspection={id:"case-a",required:[a]};c.TextDecoder=TextDecoder;c.caps={release_features:["network_context_fastpath"]};const calls=[],progress=[];
+ c.client={valid:()=>true,asset:()=>{throw Error("Full catalogue transfer unexpected");},contextAsset:async(id,x,sha)=>{assert.equal(id,"case-a");assert.equal(sha,"atlas");assert.equal(c.inspection.contextLoading,true);calls.push(x.name);return new TextEncoder().encode(JSON.stringify(x===a?{assets:{[m.name]:{sha256:"mesh",bytes:100},[q.name]:{sha256:"quality",bytes:100}}}:{}));}};
+ c.campusAccess={revalidate:()=>{throw Error("Repeated full revalidation unexpected");}};c.PulmoHostedAtlas={parse:x=>x};c.PulmoHostedCoupledRespiration={contextLayers:()=>["verified layers"]};
+ const result=await c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",1)(x=>progress.push(x));
+ assert.deepEqual(result,["verified layers"]);assert.deepEqual(calls,[a.name,q.name,m.name]);assert.equal(c.inspection.contextLoading,false);assert.equal(c.inspection.required.length,3);assert.equal(progress.length,3);
 });

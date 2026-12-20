@@ -28,6 +28,46 @@ class Experiments(unittest.TestCase):
         self.config={"mode":"steady_airway","parent_experiment_id":None,"parent_sha256":w.sha(index),"review_attested":True,
                      "parameters":{"selected_branch_ids":[0],"viscosity_Pa_s":1.8e-5,"density_kg_m3":1.2,"max_gap_mm":6,
                      "pressures_Pa":{"0":1.,"1":0.},"injections_m3_s":{},"operator_selection_attested":True}}
+    def test_network_context_scoped_transfer(self):
+        from fastapi import HTTPException
+        root=self.case/"anatomy"
+        (root/"atlas"/"surfaces").mkdir(parents=True)
+        surface="atlas/surfaces/atlas.glb"
+        quality="atlas/surfaces/quality.json"
+        atlas_file="atlas/quality.json"
+        (root/surface).write_bytes(b"synthetic mesh")
+        (root/quality).write_text("{}")
+        def meta(rel):
+            p=root/rel
+            return {"sha256":w.sha(p),"bytes":p.stat().st_size}
+        inventory={r:meta(r) for r in (surface,quality)}
+        atlas={"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"state":"PARTIAL_REVIEW_PENDING","clinical_navigation_allowed":False,"assets":dict(inventory)}
+        w.atomic(root/atlas_file,atlas)
+        inventory[atlas_file]=meta(atlas_file)
+        sha=inventory[atlas_file]["sha256"]
+        request={"normalized_sha256":"a"*64}
+        receipt={"schema":"pulmo.hosted-anatomy/1","request":request,"assets":inventory}
+        w.atomic(root/"anatomy-receipt.json",receipt)
+        state={"normalized":{"sha256":"a"*64},"anatomy_request":request,"anatomy":{"assets":inventory,"atlas":{"quality_sha256":sha}}}
+        w.transition(self.case,"ANATOMY_REVIEW_PENDING",**state)
+        def asset_id(rel):
+            return e.digest({"group":"anatomy","path":rel,"sha256":inventory[rel]["sha256"]})
+        for rel in inventory:
+            with patch.object(e,"catalogue",side_effect=AssertionError("Unrelated catalogue scan")):
+                path,info=e.network_context_asset(self.case,asset_id(rel),sha)
+                self.assertEqual(path,root/rel)
+                self.assertEqual(info["sha256"],inventory[rel]["sha256"])
+        with self.assertRaises(ValueError):
+            e.network_context_asset(self.case,asset_id(surface),"b"*64)
+        with self.assertRaises(HTTPException):
+            e.network_context_asset(self.case,"c"*64,sha)
+        (root/surface).write_bytes(b"tampered mesh!")
+        with self.assertRaises(ValueError):
+            e.network_context_asset(self.case,asset_id(surface),sha)
+        w.transition(self.case,"ANATOMY_FAILED",**state)
+        with self.assertRaises(HTTPException):
+            e.network_context_asset(self.case,asset_id(quality),sha)
+
     def test_queue_creation_and_reuse(self):
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
             first=e.queue(self.case,self.config,include_disposition=True)

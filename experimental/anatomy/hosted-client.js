@@ -56,9 +56,10 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   if(!/\.(nii(?:\.gz)?|zip)$/i.test(file.name)||(/\.nii(?:\.gz)?$/i.test(file.name)&&!hu))throw Error("CT NIfTI requires explicit HU declaration; ZIP must contain classic CT DICOM");
   return api("/v1/cases",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Pulmo-Research-Attestation":"deidentified-research-only",...(hu?{"X-Pulmo-CT-Quantity":"HU"}:{})},body:file,limit:140000});
  }
- async function asset(id,meta){
+ async function asset(id,meta,atlasSha=null){
+  if(atlasSha!==null&&!hash.test(atlasSha))throw Error("Invalid atlas identity");
   if(!hash.test(meta?.asset_id)||!hash.test(meta?.sha256)||!Number.isSafeInteger(meta.bytes)||meta.bytes<=0||meta.bytes>128*1024*1024)throw Error("Asset metadata rejected");
-  return call(backend,path(id)+"/assets/"+meta.asset_id,{authenticated:true,token:session?.token,limit:120000},async(response,generation)=>{
+  return call(backend,path(id)+(atlasSha?"/network-context/":"/assets/")+meta.asset_id,{authenticated:true,token:session?.token,limit:120000,headers:atlasSha?{"X-Pulmo-Atlas-Sha256":atlasSha}:{}},async(response,generation)=>{
   const reader=response.body?.getReader();if(!reader)throw Error("Asset stream unavailable");
   const parts=[];let count=0;
   try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>meta.bytes||generation!==epoch||!valid())throw Error("Asset transfer rejected");parts.push(value);}}finally{await reader.cancel().catch(()=>{});}
@@ -76,7 +77,7 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   retryExperiment:(id,job)=>{if(!hash.test(job))throw Error("Invalid experiment ID");return api(path(id)+"/experiments/"+job+"/retry",{method:"POST"});},
   deleteCase:id=>api(path(id),{method:"DELETE",headers:{"X-Pulmo-Delete-Confirmation":"case:"+id},limit:120000}),
   deleteExperiment:(id,job)=>{if(!hash.test(job))throw Error("Invalid experiment ID");return api(path(id)+"/experiments/"+job,{method:"DELETE",headers:{"X-Pulmo-Delete-Confirmation":"experiment:"+job},limit:120000});},
-  jobs:id=>api(path(id)+"/experiments"),assets:id=>api(path(id)+"/assets"),asset,
+  jobs:id=>api(path(id)+"/experiments"),assets:id=>api(path(id)+"/assets"),asset,contextAsset:(id,meta,atlasSha)=>asset(id,meta,atlasSha),
   experiment:(id,request)=>api(path(id)+"/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)})});
 }
 root.PulmoHostedClient=Object.freeze({create});

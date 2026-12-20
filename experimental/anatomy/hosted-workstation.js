@@ -7,7 +7,7 @@ function closeAtlas(){atlasViewer?.clear();atlasViewer=null;}
 function currentCtLink(){return ctLink&&ctLink.id===selected&&ctLink.digest===record?.workflow?.normalized?.sha256?ctLink:null;}
 function selectCtLink(axis){const link=currentCtLink();if(!link)return;link.axis=axis;for(const b of $("ct-overview").querySelectorAll("[data-ct-axis]"))b.setAttribute("aria-pressed",String(axis!==null&&Number(b.dataset.ctAxis)===axis));atlasViewer?.selectPlane(axis,false);}
 function endInspection(){if(document.body.classList.contains("atlas-open"))setLayout("focus",false);inspection=null;closeAtlas();document.body.classList.remove("atlas-open","experiment-open");$("result").classList.remove("atlas-result");}
-async function verifyInspection(){const current=inspection;if(!current||inspectionRecheck||busy)return;inspectionRecheck=true;try{const ok=await campusAccess.revalidate(current.id,current.required);if(inspection===current&&!ok){resetView();status("Inspection closed: source authorization or identity changed.");}}catch{if(inspection===current){resetView();status("Inspection closed: source verification unavailable.");}}finally{inspectionRecheck=false;}}
+async function verifyInspection(){const current=inspection;if(!current||current.contextLoading||inspectionRecheck||busy)return;inspectionRecheck=true;try{const ok=await campusAccess.revalidate(current.id,current.required);if(inspection===current&&!ok){resetView();status("Inspection closed: source authorization or identity changed.");}}catch{if(inspection===current){resetView();status("Inspection closed: source verification unavailable.");}}finally{inspectionRecheck=false;}}
 function closeImmersive(){const v=immersiveViewer;immersiveViewer=null;immersiveEvidence=null;v?.close();$("immersive-frame-host").replaceChildren();$("immersive-pane").hidden=true;}
 function immersiveValid(evidence){if(!client.valid()||!selected)return false;if(!evidence)return !!campusAccess.snapshot();if(evidence.required){const q=campusAccess.snapshot();return q?.caseId===selected&&selected===evidence.caseId&&PulmoHostedCampus.contains(q.assets,evidence.required);}return selected===evidence.caseId&&campusAccess.anatomyEvidence()===evidence;}
 
@@ -308,18 +308,25 @@ async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
 function sourceContextLoader(data,id,run){
  const atlas=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/quality.json"&&a.sha256===data.atlas_quality_sha256),mesh=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb"),quality=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/quality.json");
  if(!atlas||!mesh||!quality||quality.bytes>2097152)return null;
- return async()=>{
-  const guard=()=>{if(run!==epoch||id!==selected||!client.valid()||inspection?.id!==id)throw Error("Context result closed");};
-  guard();const required=[atlas,mesh,quality];if(!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
-  const read=async a=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,a)));
-  const a=await read(atlas);guard();
-  if(![mesh,quality].every(x=>a.assets?.[x.name]?.sha256===x.sha256&&a.assets[x.name].bytes===x.bytes))throw Error("Context atlas asset identity mismatch");
-  const q=await read(quality);guard();
-  const bytes=await client.asset(id,mesh);guard();
-  const layers=PulmoHostedCoupledRespiration.contextLayers(data,a,q,PulmoHostedAtlas.parse(bytes));
-  if(!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
-  const current=inspection;for(const x of required)if(!current.required.some(v=>v.asset_id===x.asset_id))current.required.push(x);
-  return layers;
+ return async(progress=()=>{})=>{
+  const current=inspection,guard=()=>{if(run!==epoch||id!==selected||!client.valid()||inspection!==current||current?.id!==id)throw Error("Context result closed");};
+  guard();current.contextLoading=true;
+  const required=[atlas,mesh,quality],fast=!!caps?.release_features?.includes("network_context_fastpath")&&typeof client.contextAsset==="function";
+  const transfer=a=>fast?client.contextAsset(id,a,atlas.sha256):client.asset(id,a);
+  const read=async a=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await transfer(a)));
+  try{
+   progress("Checking published source atlas…");
+   if(!fast&&!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
+   const a=await read(atlas);guard();
+   if(![mesh,quality].every(x=>a.assets?.[x.name]?.sha256===x.sha256&&a.assets[x.name].bytes===x.bytes))throw Error("Context atlas asset identity mismatch");
+   progress("Downloading verified airway and vascular geometry · "+(mesh.bytes/1048576).toFixed(1)+" MiB…");
+   const [q,bytes]=await Promise.all([read(quality),transfer(mesh)]);guard();
+   progress("Preparing network geometry…");
+   const layers=PulmoHostedCoupledRespiration.contextLayers(data,a,q,PulmoHostedAtlas.parse(bytes));
+   if(!fast&&!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
+   for(const x of required)if(!current.required.some(v=>v.asset_id===x.asset_id))current.required.push(x);
+   return layers;
+  }finally{current.contextLoading=false;}
  };
 }
 async function loadCoupledView(asset,data,id,run){

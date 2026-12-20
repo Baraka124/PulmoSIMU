@@ -439,3 +439,38 @@ def asset(case,asset_id):
 
 
 
+
+# Scoped transfer of an already-published atlas. The normal catalogue still
+# performs full package verification; this path checks the publication lineage
+# and every requested byte, without hashing unrelated experiments or CT volumes.
+CONTEXT_ASSETS=("atlas/quality.json","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb")
+def network_context_asset(case,asset_id,atlas_sha):
+    if not is_hash(asset_id) or not is_hash(atlas_sha):
+        cases.fail(404,"ASSET_NOT_FOUND")
+    state=w().status(case)
+    if state["state"]!="ANATOMY_REVIEW_PENDING":
+        cases.fail(409,"ANATOMY_NOT_AVAILABLE")
+    root=case/"anatomy"
+    manifest=state["anatomy"]["assets"]
+    atlas_meta=manifest["atlas/quality.json"]
+    if atlas_meta["sha256"]!=atlas_sha or state["anatomy"]["atlas"]["quality_sha256"]!=atlas_sha:
+        raise ValueError("Atlas publication changed")
+    receipt_path=root/"anatomy-receipt.json"
+    if receipt_path.resolve()!=receipt_path.absolute() or not receipt_path.is_file():
+        raise ValueError("Anatomy receipt unavailable")
+    receipt=w().read(receipt_path)
+    if receipt["schema"]!="pulmo.hosted-anatomy/1" or receipt["request"]!=state["anatomy_request"] or receipt["assets"]!=manifest:
+        raise ValueError("Anatomy manifest changed")
+    atlas=w().read(check_file(root,"atlas/quality.json",atlas_meta))
+    if (atlas["schema"]!="pulmo.computational-atlas/1" or atlas["ct_sha256"]!=state["normalized"]["sha256"]
+        or atlas["ct_sha256"]!=receipt["request"]["normalized_sha256"] or atlas["clinical_navigation_allowed"] is not False
+        or atlas["state"] not in ("REVIEW_PENDING","PARTIAL_REVIEW_PENDING")):
+        raise ValueError("Atlas lineage changed")
+    for rel in CONTEXT_ASSETS:
+        meta=manifest.get(rel)
+        if not meta or digest({"group":"anatomy","path":rel,"sha256":meta["sha256"]})!=asset_id:
+            continue
+        if rel!="atlas/quality.json" and atlas["assets"].get(rel)!=meta:
+            raise ValueError("Atlas inventory mismatch")
+        return check_file(root,rel,meta),{"asset_id":asset_id,"group":"anatomy","name":rel,**meta}
+    cases.fail(404,"ASSET_NOT_FOUND")

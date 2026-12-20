@@ -102,7 +102,7 @@
   return {axial_displacement_mm:a.axial_displacement_mm.map((x,i)=>mix(x,b.axial_displacement_mm[i])),transverse_R_amplitude:mix(a.transverse_R_amplitude,b.transverse_R_amplitude),transverse_A_amplitude:mix(a.transverse_A_amplitude,b.transverse_A_amplitude)};
  }
  const cameraViews=Object.freeze({anterior:[0,0],posterior:[Math.PI,0],right:[Math.PI/2,0],left:[-Math.PI/2,0],superior:[0,-Math.PI/2],inferior:[0,Math.PI/2]});
- const networkNames=["airway","artery","vein"],networkColors={airway:[.83,.77,.64],artery:[.27,.53,.8],vein:[.78,.32,.32]};
+ const networkNames=["airway","artery","vein"],networkColors={airway:[.94,.88,.72],artery:[.30,.65,.95],vein:[.94,.37,.38]};
  function contextLayers(data,atlas,quality,parsed){
   const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===4&&b.length===4&&a.every((r,i)=>Array.isArray(r)&&r.length===4&&r.every((v,j)=>Number.isFinite(v)&&Math.abs(v-b[i][j])<1e-8));
   if(atlas?.schema!=="pulmo.computational-atlas/1"||atlas.ct_sha256!==data.ct_sha256||atlas.clinical_navigation_allowed!==false||quality?.schema!=="pulmo.atlas-surfaces/1"||quality.ct_sha256!==data.ct_sha256||quality.clinical_navigation_allowed!==false||quality.glb!=="atlas.glb"||quality.glb_units!=="m"||!same(quality.model_from_ras_mm,data.source_geometry.model_from_ras_mm)||!same(quality.ras_from_model,data.source_geometry.ras_from_model)||quality.triangles!==parsed.triangles)throw Error("Context atlas frame or identity mismatch");
@@ -124,8 +124,8 @@
    source=p;normal=rot(nn);q=rot(q-center);gl_Position=vec4(q.xy*view.z*aspect+pan,q.z*depthScale,1.);}
   `);
   const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
-   precision highp float;in vec3 normal;in vec3 source;uniform vec3 color;uniform int style;uniform bool cutaway;uniform float cutZ;out vec4 outColor;
-   void main(){if(cutaway&&source.z<cutZ)discard;if(style==3){outColor=vec4(color,1.);return;}
+   precision highp float;in vec3 normal;in vec3 source;uniform vec3 color;uniform int style;uniform bool cutaway;uniform float cutZ;uniform float opacity;out vec4 outColor;
+   void main(){if(cutaway&&source.z<cutZ)discard;if(style==3){outColor=vec4(color,opacity);return;}
    vec3 n=normalize(normal);if(n.z>0.)n=-n;vec3 light=normalize(vec3(-.48,.68,-.8)),fill=normalize(vec3(.7,.12,-.7)),halfV=normalize(light+vec3(0.,0.,-1.));
    float key=max(0.,dot(n,light)),bounce=max(0.,dot(n,fill)),hemi=.5+.5*n.y,rim=pow(1.-abs(n.z),2.5),spec=pow(max(0.,dot(n,halfV)),style==0?38.:24.);
    // Broad soft illumination and restrained, non-diagnostic color variation in source coordinates.
@@ -133,22 +133,30 @@
    vec3 base=pow(color,vec3(2.2));vec3 linear=base*(.25+.64*key+.18*bounce+.12*hemi);
    if(style==0){linear*=variation;linear+=vec3(.047,.018,.012)*rim+vec3(.055,.042,.035)*spec;}
    else{linear+=vec3(.035,.044,.052)*rim+vec3(.045)*spec;}
-   outColor=vec4(pow(clamp(linear,0.,1.),vec3(1./2.2)),1.);}
+   outColor=vec4(pow(clamp(linear,0.,1.),vec3(1./2.2)),opacity);}
   `);
   const pro=gl.createProgram();gl.attachShader(pro,vs);gl.attachShader(pro,fs);gl.linkProgram(pro);gl.deleteShader(vs);gl.deleteShader(fs);check(gl.getProgramParameter(pro,gl.LINK_STATUS),"Coupled motion shader link failed");
-  const loc=Object.fromEntries(["knots[0]","u[0]","s0","amp","pivot","center","view","aspect","pan","depthScale","color","style","cutaway","cutZ"].map(n=>[n,gl.getUniformLocation(pro,n)])),pLoc=gl.getAttribLocation(pro,"p"),nLoc=gl.getAttribLocation(pro,"n");
+  const loc=Object.fromEntries(["knots[0]","u[0]","s0","amp","pivot","center","view","aspect","pan","depthScale","color","style","cutaway","cutZ","opacity"].map(n=>[n,gl.getUniformLocation(pro,n)])),pLoc=gl.getAttribLocation(pro,"p"),nLoc=gl.getAttribLocation(pro,"n");
   function upload(l){const b=[];try{for(const [i,v] of [l.pos,l.nor,l.idx].entries()){const target=i===2?gl.ELEMENT_ARRAY_BUFFER:gl.ARRAY_BUFFER,buf=gl.createBuffer();check(buf,"GPU buffer allocation error");b.push(buf);gl.bindBuffer(target,buf);gl.bufferData(target,v,gl.STATIC_DRAW);check(gl.getError()===gl.NO_ERROR,"GPU memory budget");}return {l,b};}catch(e){b.forEach(x=>gl.deleteBuffer(x));throw e;}}
   const gpu=[];let network=[],disposed=false;
   try{for(const l of layers)gpu.push(upload(l));}catch(e){for(const x of gpu)x.b.forEach(b=>gl.deleteBuffer(b));gl.deleteProgram(pro);throw e;}
   const g=data.source_geometry,m=g.model_from_ras_mm,r=g.ras_from_model,pivot=[g.transverse_pivot_RA_mm[0]*.001+m[0][3],-g.transverse_pivot_RA_mm[1]*.001+m[2][3]];
-  const bounds=(ls)=>{let radius=.001;for(const l of ls){const p=l.pos;for(let i=0;i<p.length;i+=3)radius=Math.max(radius,Math.hypot(p[i]-parsed.center[0],p[i+1]-parsed.center[1],p[i+2]-parsed.center[2]));}return radius;};
-  const radius=bounds(layers)+.001*Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm);let contextRadius=radius;
+  const margin=.001*Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm);
+  function fitLayers(ls,center=null){
+   if(!center){const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+    for(const l of ls)for(let i=0;i<l.pos.length;i++) {const k=i%3;low[k]=Math.min(low[k],l.pos[i]);high[k]=Math.max(high[k],l.pos[i]);}
+    center=low.map((v,k)=>(v+high[k])/2);
+   }
+   let radius=.001;for(const l of ls){const p=l.pos;for(let i=0;i<p.length;i+=3)radius=Math.max(radius,Math.hypot(p[i]-center[0],p[i+1]-center[1],p[i+2]-center[2]));}
+   return {center,radius:radius+margin};
+  }
+  const fits={lungs:fitLayers(layers,parsed.center)};
   const zero=Array(13).fill(0);
   function motion(d,baseline){gl.uniform1fv(loc["u[0]"],baseline?zero:d.axial_displacement_mm);gl.uniform2f(loc.amp,baseline?0:d.transverse_R_amplitude,baseline?0:d.transverse_A_amplitude);}
-  function draw(x,color,style,cut=false,mode=gl.TRIANGLES){gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[1]);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
+  function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[1]);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
   // Inferior source-plane guide, not a segmented diaphragm: outline at the lowest source knot.
   const y=(g.knots_superior_mm[0]-r[2][3])*.001,spanX=parsed.extent*.36,spanZ=parsed.extent*.19,guide=upload({name:"inferior-plane-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ]),nor:new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),idx:new Uint32Array([0,1,1,2,2,3,3,0])});
-  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;contextRadius=Math.max(radius,bounds(ls)+.001*Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm));return network.map(x=>x.l.name);}
+  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;fits.cutaway=fitLayers([...layers,...ls]);fits.networks=fitLayers(ls);for(const l of ls)fits[l.name]=fitLayers([l]);return network.map(x=>x.l.name);}
   function resize(){
    const width=canvas.clientWidth,height=canvas.clientHeight;if(disposed||width<1||height<1)return;
    const scale=Math.min(globalThis.devicePixelRatio||1,1440/width,1440/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
@@ -156,14 +164,16 @@
   }
   function paint(frame,l,yaw,pitch,zoom,baseline=false,material="tissue",options={}){
    if(disposed||gl.isContextLost())return;const w=canvas.width,h=canvas.height;
-   const scene=options.scene||"lungs",context=scene!=="lungs",fit=context?contextRadius:radius,pan=options.pan||[0,0];
-   gl.viewport(0,0,w,h);gl.clearColor(.055,.078,.105,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pro);
-   const d=options.motion||frame.deformation;gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,parsed.center);gl.uniform3f(loc.view,yaw,pitch,.89*zoom/fit);gl.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);
+   const scene=options.scene||"lungs",context=scene!=="lungs"&&scene!=="unavailable",bounds=fits[scene]||fits.lungs,fit=bounds.radius,pan=options.pan||[0,0],drawn=[];
+   gl.viewport(0,0,w,h);gl.clearColor(.055,.078,.105,1);gl.depthMask(true);gl.disable(gl.BLEND);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pro);
+   const d=options.motion||frame.deformation;gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,bounds.center);gl.uniform3f(loc.view,yaw,pitch,.95*zoom/fit);gl.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);
    motion(d,baseline);
-   if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],material==="tissue"?0:1,scene==="cutaway");}
-   if(context){motion(d,baseline||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name)draw(x,networkColors[x.l.name],2);}
+   if(scene==="cutaway"){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
+   if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],material==="tissue"?0:1,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);drawn.push(x.l.name);}
+   gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+   if(context){motion(d,baseline||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name){draw(x,networkColors[x.l.name],2);drawn.push(x.l.name);}}
    if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!baseline){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
-   canvas.dataset.renderScene=scene;canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
+   canvas.dataset.renderScene=scene;canvas.dataset.renderLayers=drawn.join(",");canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
   }
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};

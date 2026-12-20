@@ -30,11 +30,11 @@
   const play=e("button","Play cycle"),reset=e("button","Reset view"),slider=e("input"),choice=e("select"),time=e("span");play.type=reset.type="button";slider.type="range";slider.min=0;slider.max=d.last_cycle.frames.length-1;slider.value=0;slider.setAttribute("aria-label","Cycle time frame");choice.setAttribute("aria-label","Selected lobe");for(const [i,l] of ["All lobes",...lobes].entries()){const o=e("option",l);o.value=i-1;choice.append(o);}const material=e("select"),zoomIn=e("button","Zoom +"),zoomOut=e("button","Zoom −");zoomIn.type=zoomOut.type="button";material.setAttribute("aria-label","Surface appearance");
   for(const [v,t] of [["tissue","Illustrative tissue"],["lobes","Lobar colors"],["clay","Neutral surface"]]){const o=e("option",t);o.value=v;material.append(o);}
   const cycle=periodicity(d),speed=e("select"),loop=e("input"),loopLabel=e("label"),cycleInfo=e("p");speed.setAttribute("aria-label","Playback speed");for(const v of [.25,.5,1,2]){const opt=e("option",v+"×");opt.value=v;speed.append(opt);}speed.value="1";loop.type="checkbox";loop.setAttribute("aria-label","Continuous loop");loop.disabled=!cycle.periodic;loop.checked=cycle.periodic;loopLabel.append(loop,document.createTextNode(" Loop stabilized cycle"));const transport=e("div"),timeline=e("div"),viewTools=e("div");transport.className="dynamic-transport";timeline.className="dynamic-timeline";viewTools.className="dynamic-view-tools";play.className="dynamic-play";play.setAttribute("aria-keyshortcuts","K Space");reset.setAttribute("aria-keyshortcuts","R");zoomIn.setAttribute("aria-keyshortcuts","+");zoomOut.setAttribute("aria-keyshortcuts","-");transport.append(play,speed,loopLabel);time.className="dynamic-time-status";timeline.append(slider,time);controls.append(transport,timeline);if(surfaceFactory)viewTools.append(material);viewTools.append(zoomIn,zoomOut,reset);const baselineButton=e("button","Show source shape");baselineButton.type="button";baselineButton.setAttribute("aria-pressed","false");if(surfaceFactory)viewTools.append(baselineButton);
-  const camera=e("select"),scene=e("select"),networkMotion=e("select"),guide=e("button","Motion guide"),sceneStatus=e("small"),cameraOptions=[["anterior","Anterior"],["posterior","Posterior"],["right","Right"],["left","Left"],["superior","Superior"],["inferior","Inferior"],["custom","Custom view"]];
+  const camera=e("select"),scene=e("select"),networkMotion=e("select"),guide=e("button","Motion guide"),sceneStatus=e("small"),sceneMessage=e("span"),contextRetry=e("button","Retry network load"),cameraOptions=[["anterior","Anterior"],["posterior","Posterior"],["right","Right"],["left","Left"],["superior","Superior"],["inferior","Inferior"],["custom","Custom view"]];
   networkMotion.setAttribute("aria-label","Network motion");networkMotion.title="Couple network geometry to lung motion, or compare the fixed native source";for(const [v,t] of [["coupled","Coupled network"],["source","Fixed network reference"]]){const opt=e("option",t);opt.value=v;networkMotion.append(opt);}networkMotion.hidden=true;camera.setAttribute("aria-label","Anatomical camera");scene.setAttribute("aria-label","Anatomical context");guide.type="button";guide.setAttribute("aria-pressed","false");
   for(const [v,t] of cameraOptions){const o=e("option",t);o.value=v;camera.append(o);}
   for(const [v,t] of [["lungs","Lungs"],["cutaway","Cutaway + networks"],["networks","Networks only"],["airway","Airways only"],["artery","Arteries only"],["vein","Veins only"]]){const o=e("option",t);o.value=v;scene.append(o);}
-  scene.disabled=!loadContext;scene.title=loadContext?"Load verified source atlas context on demand":"No source atlas context available for this result";sceneStatus.className="dynamic-context-status";sceneStatus.setAttribute("role","status");sceneStatus.hidden=true;
+  scene.disabled=!surfaceFactory;scene.title=loadContext?"Load verified source atlas context on demand":"No source atlas context available for this result";sceneStatus.className="dynamic-context-status";sceneStatus.setAttribute("role","status");sceneStatus.hidden=true;contextRetry.type="button";contextRetry.hidden=true;sceneStatus.append(sceneMessage,contextRetry);
   if(surfaceFactory)viewTools.prepend(camera,scene,networkMotion);
   const grid=e("div");grid.className="dynamic-grid";grid.dataset.view="compare";
   const view=e("select");view.setAttribute("aria-label","Simulation view");
@@ -44,7 +44,7 @@
   const anatomy=e("canvas"),trace=e("canvas");anatomy.width=720;anatomy.height=500;trace.width=720;trace.height=cardiopulmonary?650:500;
   const modelPane=e("div"),tracePane=e("div"),modelHead=e("div"),traceHead=e("div");modelPane.className="dynamic-model-pane";tracePane.className="dynamic-trace-pane";modelHead.className=traceHead.className="dynamic-pane-heading";const modelTitle=e("strong","3D respiratory motion");modelHead.append(modelTitle);if(surfaceFactory)modelHead.append(guide);traceHead.append(e("strong","Physiological signals"),e("span","Model output"));
   for(const [cv,label] of [[anatomy,"Orbitable source lobar samples; selected frame"],[trace,"Last-cycle flow, pressure and volume traces"]]){cv.className="dynamic-canvas";cv.setAttribute("aria-label",label);}
-  modelPane.append(modelHead,viewTools,anatomy,sceneStatus);tracePane.append(traceHead,trace);grid.append(modelPane,split,tracePane);
+  modelPane.append(modelHead,viewTools,sceneStatus,anatomy);tracePane.append(traceHead,trace);grid.append(modelPane,split,tracePane);
   anatomy.classList.add("dynamic-orbit");anatomy.tabIndex=0;trace.tabIndex=0;if(surfaceFactory)anatomy.setAttribute("aria-label","Modeled lobar surface; drag to orbit, Shift-drag to pan, wheel or pinch to zoom");anatomy.title="Drag to orbit · Shift-drag to pan · wheel or pinch to zoom";
   const legend=e("p");for(const [i,l] of lobes.entries()){const item=e("span","● "+l+"  ");item.className="dynamic-lobe-"+i;legend.append(item);}
   const metrics=e("div"),details=e("details"),metricDetails=e("details");metrics.className="dynamic-metrics";metricDetails.className="dynamic-metric-details";metricDetails.append(e("summary","Regional values & numerical checks"),metrics);details.append(e("summary","Model inputs, conservation and limitations"));
@@ -129,16 +129,45 @@
   const frames=d.last_cycle.frames,knots=d.source_geometry.knots_superior_mm,samples=d.source_geometry.source_mask_samples_ras_mm;
   const points=lobes.flatMap((l,i)=>samples[l].map(p=>({p,i}))),center=[0,1,2].map(j=>(Math.min(...points.map(q=>q.p[j]))+Math.max(...points.map(q=>q.p[j])))/2);
   const radius=Math.max(1,...points.map(q=>Math.hypot(...q.p.map((x,j)=>x-center[j]))))+Math.max(...frames.flatMap(f=>f.deformation.axial_displacement_mm.map(Math.abs)));
-  let yaw=0,pitch=0,zoom=1,baseline=false,playing=false,raf=0,start=null,startIndex=0,repeat=0,drag=null,pan=[0,0],guideOn=false,activeScene="lungs",contextNames=null,contextLoading=false;let surface=null;try{surface=surfaceFactory?surfaceFactory(anatomy):null;}catch(e){wrap.remove();throw e;}
-  function setSceneStatus(message){sceneStatus.textContent=message;sceneStatus.hidden=!message;refreshLayout();}
-  function contextCaption(){const lungVisible=["lungs","cutaway"].includes(activeScene),showNetwork=activeScene!=="lungs";guide.disabled=material.disabled=!lungVisible;networkMotion.hidden=!showNetwork;networkMotion.disabled=baseline;const names={airway:"airways (ivory)",artery:"arteries (blue)",vein:"veins (red)"};const context=showNetwork?(baseline||networkMotion.value==="source"?"Source context fixed · ":"Coupled network geometry · ")+contextNames.filter(n=>activeScene==="cutaway"||activeScene==="networks"||activeScene===n).map(n=>names[n]).join(", ")+(activeScene==="cutaway"?" · anterior cutaway, uncapped":"")+" · global geometry, not modeled flow":"";const g=guideOn&&(activeScene==="lungs"||activeScene==="cutaway")?"Inferior plane guide: gray source, cyan modeled (not a segmented diaphragm)":"";setSceneStatus([context,g].filter(Boolean).join(" · "));}
+  let yaw=0,pitch=0,zoom=1,baseline=false,playing=false,raf=0,start=null,startIndex=0,repeat=0,drag=null,pan=[0,0],guideOn=false,activeScene="lungs",contextNames=null,contextLoading=false,contextError="",contextProgress="Checking published source atlas…";let surface=null;try{surface=surfaceFactory?surfaceFactory(anatomy):null;}catch(e){wrap.remove();throw e;}
+  function setSceneStatus(message,retry=false){sceneMessage.textContent=message;sceneStatus.hidden=!message;contextRetry.hidden=!retry;refreshLayout();}
+  function contextCaption(){
+   const lungVisible=["lungs","cutaway"].includes(activeScene),showNetwork=!["lungs","unavailable"].includes(activeScene);
+   guide.disabled=material.disabled=!lungVisible;networkMotion.hidden=!showNetwork;networkMotion.disabled=baseline;
+   if(activeScene==="unavailable"){
+    const label=scene.selectedOptions[0].textContent;
+    setSceneStatus(label+" · "+(contextLoading?contextProgress:contextError||"No verified source structure published for this view."),!!contextError&&!contextLoading&&!!loadContext);return;
+   }
+   const names={airway:"airways (ivory)",artery:"arteries (blue)",vein:"veins (red)"};
+   const visible=(contextNames||[]).filter(n=>activeScene==="cutaway"||activeScene==="networks"||activeScene===n);
+   const missing=showNetwork&&["cutaway","networks"].includes(activeScene)?Object.keys(names).filter(n=>!visible.includes(n)):[];
+   const context=showNetwork?(baseline||networkMotion.value==="source"?"Source context fixed · ":"Coupled network geometry · ")+visible.map(n=>names[n]).join(", ")+(activeScene==="cutaway"?" · translucent anterior cutaway, uncapped":"")+(missing.length?" · missing: "+missing.map(n=>names[n]).join(", "):"")+" · global geometry, not modeled flow":"";
+   const g=guideOn&&lungVisible?"Inferior plane guide: gray source, cyan modeled (not a segmented diaphragm)":"";
+   setSceneStatus([context,g].filter(Boolean).join(" · "));
+  }
   function cameraReset(name="anterior"){const v=PulmoHostedCoupledRespiration.cameraViews[name]||[0,0];yaw=v[0];pitch=v[1];pan=[0,0];zoom=1;camera.value=name;}
   networkMotion.onchange=()=>{if(playing&&networkMotion.value==="source"&&!["lungs","cutaway"].includes(activeScene))stop();contextCaption();paint();};
   camera.onchange=()=>{if(camera.value!=="custom"){cameraReset(camera.value);paint();}};
   guide.onclick=()=>{guideOn=!guideOn;guide.setAttribute("aria-pressed",String(guideOn));contextCaption();paint();};
-  scene.onchange=async()=>{if(contextLoading)return;const next=scene.value;if(next==="lungs"){activeScene=next;contextCaption();paint();return;}
-   if(!contextNames){contextLoading=true;scene.disabled=true;setSceneStatus("Loading verified source context…");try{const layers=await loadContext();if(!valid()||!wrap.isConnected)return;contextNames=surface.setContext(layers);for(const opt of scene.options)if(["airway","artery","vein"].includes(opt.value))opt.disabled=!contextNames.includes(opt.value);}catch(e){if(valid()&&wrap.isConnected){scene.value=activeScene="lungs";setSceneStatus("Context unavailable: "+e.message);paint();}return;}finally{contextLoading=false;scene.disabled=!loadContext;}}
-   if(!valid()||!wrap.isConnected)return;if(["airway","artery","vein"].includes(next)&&!contextNames.includes(next)){scene.value=activeScene="lungs";setSceneStatus("Requested source structure is not published.");paint();return;}activeScene=next;if(playing&&networkMotion.value==="source"&&!["lungs","cutaway"].includes(activeScene))stop();contextCaption();paint();};
+  function applyScene(){
+   const next=scene.value;
+   activeScene=next==="lungs"?"lungs":contextNames?.length&&(["cutaway","networks"].includes(next)||contextNames.includes(next))?next:"unavailable";
+   play.disabled=activeScene==="unavailable";if(activeScene==="unavailable"||playing&&networkMotion.value==="source"&&!["lungs","cutaway"].includes(activeScene))stop();
+   pan=[0,0];zoom=1;contextCaption();paint();
+  }
+  async function selectScene(){
+   if(scene.value==="lungs"||contextNames||contextLoading){applyScene();return;}
+   if(!loadContext){contextError="No verified native network mesh published for this result.";applyScene();return;}
+   contextLoading=true;contextError="";contextProgress="Checking published source atlas…";applyScene();
+   const stillOpen=()=>valid()&&wrap.isConnected;
+   try{
+    const layers=await loadContext(message=>{if(stillOpen()){contextProgress=message;if(scene.value!=="lungs")contextCaption();}});
+    if(!stillOpen())return;
+    contextNames=surface.setContext(layers);
+   }catch(e){if(stillOpen())contextError=e.name==="AbortError"?"Network transfer timed out. Retry or return to Lungs.":"Network context unavailable: "+e.message;}
+   finally{contextLoading=false;if(stillOpen())applyScene();}
+  }
+  scene.onchange=selectScene;contextRetry.onclick=selectScene;
   const fmt=v=>Number.isFinite(v)?v.toFixed(3):"—";const perfusionSummary=e("div");perfusionSummary.className="dynamic-perfusion-summary";
   const perfusionValues=["Instantaneous perfusion","Cycle-mean V/Q","Cycle-mean O₂ uptake","CO₂ release"].map(label=>{const cell=e("div"),value=e("strong","—");cell.append(e("span",label),value);perfusionSummary.append(cell);return value;});
   if(cardiopulmonary)tracePane.append(perfusionSummary);
@@ -210,7 +239,7 @@
   function tick(now){if(!playing||!wrap.isConnected||!valid()){stop();return;}if(start===null)start=now;const elapsed=(now-start)/1000*Number(speed.value)+frames[startIndex].time_s;const duration=frames.at(-1).time_s;repeat=loop.checked?Math.floor(elapsed/duration):0;const local=Math.min(duration,loop.checked?elapsed%duration:elapsed);let lo=0,hi=frames.length-1;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(frames[mid].time_s<=local)lo=mid;else hi=mid-1;}const next=lo,after=Math.min(next+1,frames.length-1),fraction=after===next?0:(local-frames[next].time_s)/(frames[after].time_s-frames[next].time_s);const changed=Number(slider.value)!==next;slider.value=next;
    if(surface&&!modelPane.hidden){const motion=PulmoHostedCoupledRespiration.interpolateMotion(frames[next].deformation,frames[after].deformation,fraction);paint(motion,!changed);}else if(changed)paint();
    if(!loop.checked&&elapsed>=duration){stop();paint();return;}raf=requestAnimationFrame(tick);}
-  play.onclick=()=>{if(playing){stop();paint();return;}if(baseline)setBaseline(false);if(!["lungs","cutaway"].includes(activeScene)&&networkMotion.value==="source"){networkMotion.value="coupled";contextCaption();}if(Number(slider.value)===frames.length-1)slider.value=0;startIndex=Number(slider.value);repeat=0;playing=true;play.textContent="Pause";raf=requestAnimationFrame(tick);};
+  play.onclick=()=>{if(activeScene==="unavailable")return;if(playing){stop();paint();return;}if(baseline)setBaseline(false);if(!["lungs","cutaway"].includes(activeScene)&&networkMotion.value==="source"){networkMotion.value="coupled";contextCaption();}if(Number(slider.value)===frames.length-1)slider.value=0;startIndex=Number(slider.value);repeat=0;playing=true;play.textContent="Pause";raf=requestAnimationFrame(tick);};
   speed.onchange=()=>{if(playing){startIndex=Number(slider.value);start=null;repeat=0;}paint();};loop.onchange=()=>{if(playing){startIndex=Number(slider.value);start=null;repeat=0;}paint();};slider.oninput=()=>{stop();repeat=0;paint();};choice.onchange=paint;material.onchange=()=>{paint();refreshLayout();};zoomIn.onclick=()=>{zoom=Math.min(3,zoom*1.25);paint();};zoomOut.onclick=()=>{zoom=Math.max(.4,zoom/1.25);paint();};reset.onclick=()=>{if(surface)cameraReset();else{yaw=pitch=0;zoom=1;}paint();};baselineButton.onclick=()=>{if(!baseline&&playing)stop();setBaseline(!baseline);paint();refreshLayout();};anatomy.onwheel=x=>{x.preventDefault();zoom=Math.max(.4,Math.min(3,zoom*Math.exp(-x.deltaY*.001)));paint();};
   // Playback controls are scoped to this published result. Never intercept form entry or native controls.
   const hotkey=x=>{

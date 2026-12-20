@@ -197,6 +197,11 @@ class Lifecycle(unittest.TestCase):
         with patch.object(c,"config",return_value=("x","y",{self.uid,self.other},self.root)),patch.object(c,"authenticate",side_effect=auth):
             pre=client.options(base,headers={"Origin":"https://pulmosimu.vercel.app","Access-Control-Request-Method":"DELETE","Access-Control-Request-Headers":"authorization,x-pulmo-delete-confirmation"})
             self.assertEqual(pre.status_code,200);self.assertIn("DELETE",pre.headers["access-control-allow-methods"])
+            route=base+"/network-context/"+"a"*64
+            pre=client.options(route,headers={"Origin":"https://pulmosimu.vercel.app","Access-Control-Request-Method":"GET","Access-Control-Request-Headers":"authorization,x-pulmo-atlas-sha256"})
+            self.assertEqual(pre.status_code,200)
+            self.assertEqual(client.get(route,headers={}).status_code,401)
+            self.assertEqual(client.get(route,headers={**other,"X-Pulmo-Atlas-Sha256":"b"*64}).status_code,404)
             self.assertEqual(client.delete(base,headers=owner).status_code,400)
             self.assertEqual(client.delete(base,headers={"X-Pulmo-Delete-Confirmation":"case:"+self.cid}).status_code,401)
             self.assertEqual(client.delete(base,headers={**other,"X-Pulmo-Delete-Confirmation":"case:"+self.cid}).status_code,404)

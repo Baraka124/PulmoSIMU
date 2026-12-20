@@ -41,3 +41,13 @@ test("owner-scoped deletion uses exact identifiers and explicit confirmation",as
  assert.equal(calls[2].url,config.backendOrigin+"/v1/cases/"+id);assert.equal(calls[2].opts.headers["X-Pulmo-Delete-Confirmation"],"case:"+id);
  assert.throws(()=>c.deleteExperiment(id,"../bad"));assert.throws(()=>c.deleteCase("../bad"));c.clear();await assert.rejects(c.deleteCase(id));assert.equal(calls.length,3);
 });
+
+test("network context transfer is atlas-bound, owner-authenticated and byte-verified",async()=>{
+ const calls=[],bytes=new TextEncoder().encode("verified network mesh"),sha=Buffer.from(await crypto.subtle.digest("SHA-256",bytes)).toString("hex"),atlas="b".repeat(64),meta={asset_id:"a".repeat(64),sha256:sha,bytes:bytes.length};
+ const c=create(async(url,opts)=>{calls.push({url,opts});if(url.includes("/auth/v1/token"))return response({access_token:"test-token",expires_in:100,user:{id}});return new Response(bytes);},Date.now,config);
+ await c.signIn("x","y");assert.deepEqual(new Uint8Array(await c.contextAsset(id,meta,atlas)),bytes);
+ assert.equal(calls[1].url,config.backendOrigin+"/v1/cases/"+id+"/network-context/"+meta.asset_id);
+ assert.equal(calls[1].opts.headers["X-Pulmo-Atlas-Sha256"],atlas);assert.equal(calls[1].opts.headers.Authorization,"Bearer test-token");
+ await assert.rejects(c.contextAsset(id,{...meta,sha256:"c".repeat(64)},atlas),/integrity mismatch/);
+ await assert.rejects(c.contextAsset(id,meta,"invalid"),/Invalid atlas identity/);
+});

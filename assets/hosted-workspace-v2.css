@@ -303,7 +303,7 @@ body.shell-cases.ui-workspace-v2{
 .shell-cases.ui-workspace-v2 :is(#run,#anatomy,#upload,.dynamic-play):hover:not(:disabled){background:#b3c9f8;color:#101a2d}
 
 /* AR.04–06: camera and context controls remain in the existing responsive instrument row. */
-.shell-cases.ui-workspace-v2 .dynamic-context-status{padding:5px 10px;color:#b4c8d8;background:#15202c;font-size:11px;line-height:1.35}
+.shell-cases.ui-workspace-v2 .dynamic-context-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;color:#c5dbe8;background:#15202c;font-size:12px;line-height:1.35;overflow-wrap:anywhere}.shell-cases.ui-workspace-v2 .dynamic-context-status button{flex:none;padding:3px 8px;min-height:26px}
 .shell-cases.ui-workspace-v2 .dynamic-context-status[hidden]{display:none}
 .shell-cases.ui-workspace-v2 .dynamic-view-tools select{max-width:100%;min-width:0}
 .shell-cases.ui-workspace-v2 .dynamic-view-tools button[aria-pressed=true]{border-color:#65c3de;background:#203e50;color:#e8f7ff}
