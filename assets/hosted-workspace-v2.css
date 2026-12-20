@@ -166,3 +166,91 @@ body.shell-cases.ui-workspace-v2{
 @media(max-width:820px){.shell-cases.ui-workspace-v2 header nav{display:flex;flex-wrap:nowrap;gap:14px}.shell-cases.ui-workspace-v2 header nav>a{flex:0 0 auto}.shell-cases.ui-workspace-v2 .ui-workspaces{justify-content:flex-start}.shell-cases.ui-workspace-v2 .dynamic-grid .dynamic-canvas{height:clamp(240px,45dvh,400px)}}
 
 .shell-cases.ui-docked.ui-workspace-v2 .inspector>section[data-ui-group=volume]{display:block}
+
+/* UI.15 — one responsive docking grid, a persistent command strip, no intersecting side panels. */
+.shell-cases.ui-workspace-v2:has(#signin[hidden]) main{
+ display:grid;grid-template-columns:var(--left,0px) var(--left-divider,0px) minmax(0,1fr) var(--right-divider,0px) var(--right,0px);
+ grid-template-rows:auto minmax(0,1fr);grid-template-areas:"command command command command command" "cases left stage right inspector";
+ min-width:0;min-height:0;gap:0;overflow:hidden;
+}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-cases) main{--left:var(--dock-cases,224px);--left-divider:7px}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-inspector) main{--right:var(--dock-inspector,320px);--right-divider:7px}
+.shell-cases.ui-workspace-v2 main>.ui-case-strip{grid-area:command;display:flex;align-items:center;justify-content:space-between;padding:6px 14px;min-width:0;background:#151e2a;border-bottom:1px solid #2b3747;z-index:25}
+.shell-cases.ui-workspace-v2 main>.ui-case-strip>.pane-head{min-width:0;flex:1}
+.shell-cases.ui-workspace-v2 .ui-case-strip .workspace-layout-tools{margin-left:auto;justify-content:flex-end}
+.shell-cases.ui-workspace-v2 .ui-case-strip .ui-layout-menu-body{left:auto;right:0}
+.shell-cases.ui-workspace-v2 .ui-case-strip .ui-action-menu-body{max-width:calc(100vw - 24px)}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.navigator{grid-area:cases}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.inspector{grid-area:inspector}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.viewport{grid-area:stage;min-width:0;min-height:0;height:100%;overflow:hidden;container-type:inline-size}
+.shell-cases.ui-workspace-v2:has(#signin[hidden]) main>aside{width:100%!important;min-width:0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;padding:0 12px 12px}
+.shell-cases.ui-workspace-v2 main>aside>.pane-head{position:sticky;top:0;z-index:3;background:var(--ws-surface);margin:0 0 8px;padding:8px 0;min-height:48px;gap:6px}
+.shell-cases.ui-workspace-v2 .ui-panel-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.shell-cases.ui-workspace-v2 .ui-panel-close{font-size:20px;line-height:1;min-width:32px;padding:4px;color:#c5d0df;background:transparent;border-color:transparent}
+.shell-cases.ui-workspace-v2 .ui-panel-close:hover{background:#2b3a50;border-color:#536b8e}
+.shell-cases.ui-workspace-v2 .ui-resize-handle{display:block;cursor:col-resize;touch-action:none;position:relative;background:#141e2b;outline:none}
+.shell-cases.ui-workspace-v2 .ui-resize-handle:is(:hover,:focus-visible),.shell-cases.ui-workspace-v2.ui-resizing .ui-resize-handle{background:#8aa9ed}
+.shell-cases.ui-workspace-v2 .ui-resize-cases{grid-area:left}.shell-cases.ui-workspace-v2 .ui-resize-inspector{grid-area:right}
+.shell-cases.ui-workspace-v2.layout-cases .ui-resize-cases,.shell-cases.ui-workspace-v2.layout-inspector .ui-resize-inspector,.shell-cases.ui-workspace-v2:has(#signin:not([hidden])) .ui-resize-handle{display:none}
+.shell-cases.ui-workspace-v2.ui-resizing{cursor:col-resize;user-select:none}
+.shell-cases.ui-workspace-v2[data-ui-workspace=experiments] .inspector>section[data-ui-group=volume]{display:block}
+.shell-cases.ui-workspace-v2 .ui-stage :is(.ui-task,.ui-dock,.results){overscroll-behavior:contain}
+.shell-cases.ui-workspace-v2 .ui-stage .ui-task{container-type:inline-size}
+.shell-cases.ui-workspace-v2 .atlas-toolbar-overlay{max-width:calc(100% - 190px)}
+.shell-cases.ui-workspace-v2 .atlas-toolbar-overlay[open]{max-width:calc(100% - 16px)}
+.shell-cases.ui-workspace-v2 .atlas-toolbar-content{max-height:min(350px,48vh)}
+.shell-cases.ui-workspace-v2 .atlas-report[open]{max-height:70%}
+.shell-cases.ui-workspace-v2.ui-canvas-max:has(#signin[hidden]) main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"stage"}
+.shell-cases.ui-workspace-v2.ui-canvas-max main>:is(.ui-case-strip,.ui-resize-handle){display:none!important}
+.shell-cases.ui-workspace-v2.ui-canvas-max main>.viewport{display:flex!important}
+@container (max-width:740px){
+ .shell-cases.ui-workspace-v2 .dynamic-grid,.shell-cases.ui-workspace-v2 .ui-experiment-task{grid-template-columns:minmax(0,1fr)}
+ .shell-cases.ui-workspace-v2 .dynamic-controls{grid-template-columns:minmax(0,1fr);gap:8px}
+ .shell-cases.ui-workspace-v2 .dynamic-grid .dynamic-canvas{height:clamp(240px,45dvh,420px)}
+ .shell-cases.ui-workspace-v2 .dynamic-transport{flex-wrap:wrap}
+ .shell-cases.ui-workspace-v2 #coupled-timing{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:1279px){
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-cases) main{--left:min(250px,29vw);--left-divider:0px}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-inspector) main{--right:min(330px,34vw);--right-divider:0px}
+ .shell-cases.ui-workspace-v2 .ui-resize-handle{display:none}
+}
+@media(max-width:839px){
+ body.shell-cases.ui-workspace-v2:has(#signin[hidden]){height:100dvh;min-height:0;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]) main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"command" "stage"}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.ui-case-strip{padding:7px 10px;gap:6px;flex-wrap:wrap}
+ .shell-cases.ui-workspace-v2 .ui-case-strip>.pane-head{flex:1 1 100%;min-height:0}
+ .shell-cases.ui-workspace-v2 .ui-case-strip .workspace-layout-tools{flex:1 1 auto;justify-content:flex-start;flex-wrap:wrap}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]).ui-compact-panel main>.viewport{display:none}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>aside{grid-area:stage;border:0!important}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>.viewport{min-height:0;height:100%;padding:0 6px 6px}
+ .shell-cases.ui-workspace-v2 .ui-case-strip .ui-layout-menu-body{left:0;right:auto}
+ .shell-cases.ui-workspace-v2 header{gap:7px;padding:7px 10px}
+ .shell-cases.ui-workspace-v2 header nav{font-size:11px}
+ .shell-cases.ui-workspace-v2 footer{padding:4px 10px;flex-wrap:wrap;gap:3px}
+ .shell-cases.ui-workspace-v2 .workspace-layout-tools button{min-height:36px}
+ .shell-cases.ui-workspace-v2 .ui-panel-close{min-width:40px;min-height:40px}
+ .shell-cases.ui-workspace-v2.ui-canvas-max:has(#signin[hidden]){grid-template-rows:0 minmax(0,1fr) 0}
+ .shell-cases.ui-workspace-v2.ui-canvas-max:has(#signin[hidden]) main{grid-template-rows:minmax(0,1fr);grid-template-areas:"stage"}
+ .shell-cases.ui-workspace-v2.ui-top-collapsed:has(#signin[hidden]){grid-template-rows:0 minmax(0,1fr) auto}
+}
+@media(min-width:1280px){
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-cases) main{--left:min(var(--dock-cases,224px),22vw)}
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]):not(.layout-inspector) main{--right:min(var(--dock-inspector,320px),27vw)}
+}
+@media(max-width:839px){
+ .shell-cases.ui-workspace-v2 .ui-case-strip .ui-layout-menu-body{left:auto;right:0}
+ .shell-cases.ui-workspace-v2 .ui-case-strip .ui-action-menu-body{left:0;right:auto}
+}
+/* Collapsing the global header never removes task navigation. */
+.shell-cases.ui-docked.ui-workspace-v2.ui-top-collapsed:not(.ui-canvas-max) .viewport>:is(#notice,.ui-workspaces){display:flex!important}
+@container (max-width:740px){
+ .shell-cases.ui-workspace-v2[data-ui-workspace="combined"] .ui-stage>.ui-ct-stage:not([hidden]){inset:0 0 50% 0}
+ .shell-cases.ui-workspace-v2[data-ui-workspace="combined"] .ui-stage>.results{inset:50% 0 0 0}
+}
+@media(max-width:839px){
+ .shell-cases.ui-workspace-v2:has(#signin[hidden]) main>:is(.navigator,.inspector){grid-area:stage}
+}
+/* Explicit shell rows prevent auto-placement when the global header is hidden. */
+.shell-cases.ui-workspace-v2:has(#signin[hidden])>main{grid-row:2;grid-column:1}
+.shell-cases.ui-workspace-v2:has(#signin[hidden])>footer{grid-row:3;grid-column:1}

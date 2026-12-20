@@ -1036,9 +1036,13 @@ const evidenceTitle=make("h2","");evidenceTitle.textContent="Case evidence";cons
 const evGrid=make("div","ui-evidence-grid");evidenceTask.append(evGrid);
 const uploadDetails=make("details","ui-new-case"),uploadSummary=make("summary","");uploadSummary.textContent="+ New research case";uploadDetails.append(uploadSummary);const upload=$("upload-panel");upload.querySelector("h3").hidden=true;upload.before(uploadDetails);uploadDetails.append(upload);
 const buttons={}; let mode="anatomy";
+const compact=matchMedia("(max-width:1279px)"), single=matchMedia("(max-width:839px)");
+let lastPanel="cases";const panelPreferences=new Map();
 function setPanel(key,visible){const node=$("toggle-"+key);if(b.classList.contains("layout-"+key)===visible)node.click();}
 function open(name){
  if(name==="result"&&!b.classList.contains("experiment-open"))name="anatomy";
+ const previous=mode;
+ if(previous!==name)panelPreferences.set(previous,["cases","inspector"].filter(k=>!b.classList.contains("layout-"+k)));
  mode=name;b.dataset.uiWorkspace=name;
  for(const [k,btn] of Object.entries(buttons)){btn.setAttribute("aria-pressed",String(k===name));if(k==="result")btn.hidden=!b.classList.contains("experiment-open");}
  const isDock=["workflow","physiology"].includes(name);
@@ -1048,12 +1052,15 @@ function open(name){
  task.hidden=!["experiments","evidence"].includes(name);experimentTask.hidden=name!=="experiments";evidenceTask.hidden=name!=="evidence";for(const child of stage.children)child.inert=(!task.hidden&&child!==task)||(isDock&&child!==dock);
  if(name==="evidence")evHeader.append($("export-evidence"));else if($("export-evidence").parentNode===evHeader)(volumeSection.querySelector(".ui-inspector-content")||volumeSection).append($("export-evidence"));
  for(const sec of evSections){if(name==="evidence"){evGrid.append(sec);const content=sec.querySelector(".ui-inspector-content"),toggle=sec.querySelector(".ui-inspector-toggle");if(content){content.hidden=false;toggle.setAttribute("aria-expanded","true");}}else if(sec.parentNode!==inspector)inspector.append(sec);}
- if(name==="result"||name==="experiments"||name==="evidence"||isDock){setPanel("cases",false);setPanel("inspector",false);}
+ if(previous!==name){
+  const wanted=panelPreferences.get(name)??(name==="anatomy"&&!single.matches?["cases"]:[]);
+  for(const key of ["cases","inspector"])setPanel(key,wanted.includes(key));
+ }
  if(["imaging","combined"].includes(name)&&$("ct-overview").hidden&&!$("inspect-ct").disabled)$("inspect-ct").click();
  if(name==="workflow"&&b.classList.contains("layout-workflow"))$("toggle-workflow").click();
  if(name==="experiments"&&!["dynamic_respiration","coupled_respiration","cardiopulmonary"].includes($("mode").value))advanced.open=true;
  document.dispatchEvent(new CustomEvent("pulmo-workspace-change",{detail:name}));
- requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
+ requestAnimationFrame(()=>{if(buttons[name]&&bar.scrollWidth>bar.clientWidth)buttons[name].scrollIntoView({block:"nearest",inline:"nearest"});window.dispatchEvent(new Event("resize"));});
 }
 for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["combined","CT + 3D"],["experiments","Experiments"],["result","Simulation"],["physiology","Physiology"],["evidence","Evidence"],["workflow","Workflow"]]){
  const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>{if(key==="anatomy"&&b.classList.contains("experiment-open")){v.querySelector(".experiment-close")?.click();}open(key);};buttons[key]=btn;bar.append(btn);
@@ -1066,7 +1073,7 @@ evidenceTask.addEventListener("click",e=>{if(e.target instanceof HTMLButtonEleme
 document.addEventListener("pulmo-open-experiments",()=>open("experiments"));
 document.addEventListener("pulmo-open-ct",()=>open("imaging"));close.onclick=()=>open(b.classList.contains("experiment-open")?"result":"anatomy");
 $("toggle-workflow").hidden=true;
-$("toggle-focus").addEventListener("click",()=>{if(b.classList.contains("layout-focus"))open("anatomy");});
+
 $("show-atlas").addEventListener("click",()=>open("anatomy"));
 $("show-surface").addEventListener("click",()=>open("anatomy"));
 $("open-immersive").addEventListener("click",()=>open("anatomy"));
@@ -1086,7 +1093,7 @@ const master=make("div","ui-master-strip"),toggleTop=make("button",""),full=make
 toggleTop.type=full.type=exit.type=native.type="button";toggleTop.textContent="Collapse top";toggleTop.setAttribute("aria-expanded","true");full.textContent="Maximize canvas";full.setAttribute("aria-pressed","false");exit.textContent="Restore workspace";native.textContent="Browser fullscreen";restore.append(exit,native);master.append(toggleTop,full);tools.append(master);v.append(restore);
 const resize=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")));
 function setTop(on){b.classList.toggle("ui-top-collapsed",on);toggleTop.textContent=on?"Expand top":"Collapse top";toggleTop.setAttribute("aria-expanded",String(!on));resize();}
-function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){if(!["imaging","combined","result"].includes(b.dataset.uiWorkspace))open("anatomy");exit.focus({preventScroll:true});}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
+function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute("aria-pressed",String(on));if(on){if(!["imaging","combined","result"].includes(b.dataset.uiWorkspace))open("anatomy");requestAnimationFrame(()=>exit.focus({preventScroll:true}));}else{if(document.fullscreenElement===v)document.exitFullscreen().catch(()=>{});full.focus({preventScroll:true});}resize();}
 toggleTop.onclick=()=>setTop(!b.classList.contains("ui-top-collapsed"));full.onclick=()=>setCanvas(true);exit.onclick=()=>setCanvas(false);
 native.onclick=async()=>{if(document.fullscreenElement===v){await document.exitFullscreen().catch(()=>{});return;}try{await v.requestFullscreen();}catch{native.textContent="Fullscreen unavailable · workspace maximized";}};
 document.addEventListener("fullscreenchange",()=>{native.textContent=document.fullscreenElement===v?"Exit browser fullscreen":"Browser fullscreen";resize();});
@@ -1097,15 +1104,71 @@ new MutationObserver(()=>{if(!$("signin").hidden){if(b.classList.contains("ui-ca
 
 /* T01C: consolidate the master area without duplicating scientific actions. */
 const layoutMenu=make("details","ui-layout-menu"),layoutSummary=make("summary","");layoutSummary.textContent="Layout";const layoutBody=make("div","ui-layout-menu-body");layoutMenu.append(layoutSummary,layoutBody);
-layoutBody.append($("toggle-focus"));layoutBody.append(resultToggle,toggleTop);
+layoutBody.append(toggleTop); // Maximize is the single focus control; a result cannot be hidden independently of its active tab.
+$("toggle-focus").hidden=true;resultToggle.hidden=true;
 tools.prepend($("toggle-cases"),$("toggle-inspector"),layoutMenu); // direct recovery remains accessible after top collapse
 const caseStrip=make("div","ui-case-strip"),actionMenu=make("details","ui-action-menu"),actionSummary=make("summary",""),actionBody=make("div","ui-action-menu-body");actionSummary.textContent="Open anatomy";actionMenu.append(actionSummary,actionBody);
 const viewTools=v.querySelector(".case-view-tools");for(const id of ["show-atlas","show-surface","open-immersive"])actionBody.append($(id));viewTools.hidden=true;caseStrip.append(heading,actionMenu,tools);v.insertBefore(caseStrip,status);
+const main=document.querySelector("main");main.prepend(caseStrip);
 for(const button of actionBody.querySelectorAll("button"))button.addEventListener("click",()=>{actionMenu.open=false;});for(const button of layoutBody.querySelectorAll("button"))button.addEventListener("click",()=>{layoutMenu.open=false;});
 const layoutDismiss=e=>{if(!layoutMenu.contains(e.target))layoutMenu.open=false;if(!actionMenu.contains(e.target))actionMenu.open=false;};document.addEventListener("pointerdown",layoutDismiss);
-for(const pane of [document.querySelector(".navigator"),inspector]){const sizes=pane.querySelector(".ui-size"),menu=make("details","ui-panel-width"),summary=make("summary","");summary.textContent="Panel size";menu.append(summary,sizes);pane.prepend(menu);}
+// Responsive panel manager. A single grid owns every dock; compact views replace, rather than cover, the stage.
+const panelNodes={cases:navigator,inspector};
+const panelBounds={cases:[180,224,340],inspector:[240,320,440]};
+const panelWidth={};
+const getWidth=k=>{try{return Number(localStorage.getItem("pulmo.ui15.width."+k))||panelBounds[k][1];}catch{return panelBounds[k][1];}};
+const updateWidth=(k,n,save=true)=>{
+ const [lo,def,hi]=panelBounds[k];n=Math.max(lo,Math.min(hi,Math.round(n)||def));
+ panelWidth[k]=n;main.style.setProperty("--dock-"+k,n+"px");
+ const separator=$("resize-"+k);if(separator)separator.setAttribute("aria-valuenow",String(n));
+ if(save)try{localStorage.setItem("pulmo.ui15.width."+k,String(n));}catch{}
+ resize();
+};
+const isOpen=k=>!b.classList.contains("layout-"+k);
+function choosePanel(k){lastPanel=k;if(compact.matches){const other=k==="cases"?"inspector":"cases";setPanel(other,false);}}
+for(const k of ["cases","inspector"]){
+ const pane=panelNodes[k],toggle=$("toggle-"+k),head=pane.querySelector(".pane-head"),closePanel=make("button","ui-panel-close"),actions=make("div","ui-panel-actions");
+ pane.id="dock-"+k;toggle.setAttribute("aria-controls",pane.id);head.querySelector("h2").textContent=k==="cases"?"Cases":"Case details";
+ closePanel.type="button";closePanel.textContent="×";closePanel.setAttribute("aria-label","Close "+(k==="cases"?"case list":"case details"));closePanel.title=closePanel.getAttribute("aria-label");
+ closePanel.onclick=()=>{setPanel(k,false);toggle.focus({preventScroll:true});};
+ if(k==="cases")actions.append($("refresh"));actions.append(closePanel);head.append(actions);
+ const sizes=pane.querySelector(".ui-size");sizes.remove();
+ toggle.addEventListener("click",()=>{if(!isOpen(k))choosePanel(k);},true);
+ const sep=make("div","ui-resize-handle ui-resize-"+k);sep.id="resize-"+k;sep.tabIndex=0;sep.setAttribute("role","separator");sep.setAttribute("aria-orientation","vertical");sep.setAttribute("aria-label","Resize "+(k==="cases"?"case list":"case details"));sep.setAttribute("aria-controls",pane.id);
+ sep.setAttribute("aria-valuemin",String(panelBounds[k][0]));sep.setAttribute("aria-valuemax",String(panelBounds[k][2]));main.append(sep);updateWidth(k,getWidth(k),false);
+ let drag=null;const direction=k==="cases"?1:-1;
+ sep.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();drag={x:e.clientX,width:panelWidth[k]};sep.setPointerCapture(e.pointerId);b.classList.add("ui-resizing");});
+ sep.addEventListener("pointermove",e=>{if(drag)updateWidth(k,drag.width+(e.clientX-drag.x)*direction,false);});
+ const end=()=>{if(drag){drag=null;updateWidth(k,panelWidth[k]);b.classList.remove("ui-resizing");}};
+ for(const ev of ["pointerup","pointercancel","lostpointercapture"])sep.addEventListener(ev,end);
+ sep.addEventListener("dblclick",()=>updateWidth(k,panelBounds[k][1]));
+ sep.addEventListener("keydown",e=>{let n=panelWidth[k];if(e.key==="ArrowLeft")n-=16*direction;else if(e.key==="ArrowRight")n+=16*direction;else if(e.key==="Home")n=panelBounds[k][0];else if(e.key==="End")n=panelBounds[k][2];else return;e.preventDefault();updateWidth(k,n);});
+}
+function syncResponsive(){
+ if(!$("signin").hidden){if(b.classList.contains("ui-compact-panel"))b.classList.remove("ui-compact-panel");v.inert=false;v.removeAttribute("aria-hidden");return;}
+ if(compact.matches&&isOpen("cases")&&isOpen("inspector"))setPanel(lastPanel==="cases"?"inspector":"cases",false);
+ const active=single.matches&&!b.classList.contains("ui-canvas-max")&&(isOpen("cases")||isOpen("inspector"));if(b.classList.contains("ui-compact-panel")!==active)b.classList.toggle("ui-compact-panel",active);
+ v.inert=b.classList.contains("ui-compact-panel");v.setAttribute("aria-hidden",String(v.inert));
+ resize();
+}
+compact.addEventListener("change",syncResponsive);single.addEventListener("change",syncResponsive);
+navigator.addEventListener("click",e=>{if(single.matches&&e.target.closest(".record")){setPanel("cases",false);requestAnimationFrame(()=>buttons.anatomy.focus({preventScroll:true}));}});
+const resetLayout=make("button","");resetLayout.type="button";resetLayout.textContent="Reset layout";resetLayout.onclick=()=>{panelPreferences.clear();setTop(false);setCanvas(false);setPanel("cases",!compact.matches&&mode==="anatomy");setPanel("inspector",false);for(const k of ["cases","inspector"])updateWidth(k,panelBounds[k][1]);layoutMenu.open=false;};layoutBody.append(resetLayout);
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Escape"||e.defaultPrevented||!$("signin").hidden||b.classList.contains("ui-canvas-max"))return;
+ const menus=[layoutMenu,actionMenu,...v.querySelectorAll(".atlas-toolbar-overlay,.atlas-report")].filter(x=>x.open);
+ if(menus.length){menus.at(-1).open=false;e.preventDefault();return;}
+ // Escape closes a dock only when focus is inside it, or it occupies the compact workspace.
+ const k=[lastPanel,lastPanel==="cases"?"inspector":"cases"].find(k=>isOpen(k)&&(single.matches||panelNodes[k].contains(document.activeElement)));
+ if(k){setPanel(k,false);$("toggle-"+k).focus({preventScroll:true});e.preventDefault();}
+});
+document.addEventListener("toggle",e=>{
+ const target=e.target;if(!(target instanceof HTMLDetailsElement)||!target.open)return;
+ if(target===layoutMenu)actionMenu.open=false;else if(target===actionMenu)layoutMenu.open=false;
+ if(target.matches(".atlas-toolbar-overlay,.atlas-report"))for(const peer of v.querySelectorAll(".atlas-toolbar-overlay,.atlas-report"))if(peer!==target)peer.open=false;
+},true);
 for(const section of sections.slice(0,-1)){const h=section.querySelector("h3");if(!h)continue;const content=make("div","ui-inspector-content"),toggle=make("button","ui-inspector-toggle");toggle.type="button";toggle.textContent=h.textContent;toggle.setAttribute("aria-expanded",String(section.dataset.uiGroup==="volume"));content.hidden=section.dataset.uiGroup!=="volume";for(const child of [...section.childNodes])if(child!==h)content.append(child);h.replaceChildren(toggle);section.append(content);toggle.onclick=()=>{content.hidden=!content.hidden;toggle.setAttribute("aria-expanded",String(!content.hidden));};}
-const panelObserver=new MutationObserver(()=>{for(const key of ["cases","inspector"]){const node=$("toggle-"+key),hidden=b.classList.contains("layout-"+key);node.textContent=key==="cases"?"Cases":"Case details";node.setAttribute("aria-expanded",String(!hidden));node.setAttribute("title",(hidden?"Show ":"Hide ")+(key==="cases"?"case list":"case details"));}if(buttons.result){buttons.result.hidden=!b.classList.contains("experiment-open");if(mode==="result"&&buttons.result.hidden)open("anatomy");}});panelObserver.observe(b,{attributes:true,attributeFilter:["class"]});
-let lastSigned=$("signin").hidden;const signInObserver=new MutationObserver(()=>{const signed=$("signin").hidden;if(signed===lastSigned)return;lastSigned=signed;uploadDetails.hidden=!signed;if(!$("signin").hidden){setPanel("cases",true);setPanel("inspector",true);open("anatomy");}else{setPanel("cases",true);setPanel("inspector",false);}});signInObserver.observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
-b.classList.add("ui-docked","ui-workspace-v2");open("anatomy");uploadDetails.hidden=!$("signin").hidden;if($("signin").hidden)setPanel("inspector",false);
+const panelObserver=new MutationObserver(()=>{for(const key of ["cases","inspector"]){const node=$("toggle-"+key),hidden=b.classList.contains("layout-"+key);node.textContent=key==="cases"?"Cases":"Case details";node.setAttribute("aria-expanded",String(!hidden));node.setAttribute("title",(hidden?"Show ":"Hide ")+(key==="cases"?"case list":"case details"));}syncResponsive();if(buttons.result){buttons.result.hidden=!b.classList.contains("experiment-open");if(mode==="result"&&buttons.result.hidden)open("anatomy");}});panelObserver.observe(b,{attributes:true,attributeFilter:["class"]});
+let lastSigned=$("signin").hidden;const signInObserver=new MutationObserver(()=>{const signed=$("signin").hidden;if(signed===lastSigned)return;lastSigned=signed;uploadDetails.hidden=!signed;if(!$("signin").hidden){setPanel("cases",true);setPanel("inspector",true);open("anatomy");}else{setPanel("cases",true);setPanel("inspector",false);}syncResponsive();});signInObserver.observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
+b.classList.add("ui-docked","ui-workspace-v2");open("anatomy");uploadDetails.hidden=!$("signin").hidden;if($("signin").hidden)setPanel("inspector",false);syncResponsive();
 })();

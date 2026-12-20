@@ -38,3 +38,16 @@ Manual acceptance case 7f682fe8: the regional breathing job reached RESULT_REVIE
 - Evidence, Workflow and Physiology are separate central workspaces. Case upload is collapsed by default; local signed-out report integrity remains accessible. All existing source/authorization/attestation checks remain.
 - Neutral slate/blue design tokens, clear type hierarchy, reduced competing button treatments and responsive layout. Desktop primary canvases tested at 1920x1000 and 1366x768; mobile 390x844 verified for horizontal page overflow and non-overlapping scrollable tabs.
 - Actual case acceptance remains separate from the synthetic authenticated browser fixture; no engine or storage deployment is needed for this presentation-only change.
+
+### UI.15 — adaptive docking and workspace geometry
+
+UI.14 used browser-width breakpoints and independent side panels. At narrow widths those panels stacked around the viewer; two open docks could exhaust the available centre width. UI.15 introduces a shared grid with a persistent command row and explicit dock/viewport regions:
+
+- At 1280 CSS px and above: two non-overlapping docks; drag handles, keyboard separators, double-click width reset and browser-local width preferences. Widths are bounded by the viewport.
+- At 840–1279 CSS px: one dock at a time with the scientific stage still visible.
+- Below 840 CSS px: an open dock temporarily replaces the stage; the command bar and the dock's sticky close control stay reachable. Closing returns to the same active scientific task, not a new experiment.
+- Available centre width (container query), rather than only browser width, determines form and simulation layout. On compact widths CT/3D views stack.
+- The active task remains visible in the horizontal task bar. Panel closure returns focus to the associated control; Escape dismisses an active menu or focused/compact dock. Reset layout resets panel sizes and preferences. Maximize is the single focus mode; collapsing global chrome does not remove task navigation.
+- Atlas tools and atlas report are mutually exclusive when expanded, as are the two command menus. Scientific outputs, source data, review gates, solver parameters, and backend execution are unchanged.
+
+Browser acceptance extends the synthetic end-to-end coupled and cardiopulmonary fixture: wide dock non-intersection, pointer and keyboard resize, direct close/focus return, exclusive docks at 1100 px, 390 px single-panel recovery via Escape, compact canvas fit, header collapse/reset, and existing playback, maximization and continuation paths. Real-case appearance still requires author-side testing on the authenticated deployment.
