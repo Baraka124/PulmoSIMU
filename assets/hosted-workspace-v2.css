@@ -315,3 +315,20 @@ body.shell-cases.ui-workspace-v2{
 }
 .shell-cases.ui-workspace-v2 .dynamic-pane-heading>button{margin:0;padding:4px 8px;min-height:26px;font-size:11px}
 .shell-cases.ui-workspace-v2 .dynamic-pane-heading>button[aria-pressed=true]{border-color:#65c3de;background:#203e50;color:#e8f7ff}
+
+/* AR.06 playback stability: frame readouts must never resize their instruments. */
+.shell-cases.ui-workspace-v2 .results{scrollbar-gutter:stable;overflow-anchor:none}
+.shell-cases.ui-workspace-v2 .dynamic-transport .dynamic-play{min-width:88px;flex-shrink:0}
+.shell-cases.ui-workspace-v2 .dynamic-timeline{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:8px;align-items:center}
+.shell-cases.ui-workspace-v2 .dynamic-timeline input[type=range]{width:100%;min-width:0}
+.shell-cases.ui-workspace-v2 .dynamic-timeline .dynamic-time-status{width:100%;max-width:none;height:32px;line-height:16px;overflow:auto;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.shell-cases.ui-workspace-v2 .dynamic-perfusion-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:7px 10px;font-variant-numeric:tabular-nums}
+.shell-cases.ui-workspace-v2 .dynamic-perfusion-summary>div{min-width:0;display:grid;gap:2px;white-space:nowrap;overflow-x:auto}
+.shell-cases.ui-workspace-v2 .dynamic-perfusion-summary span{font-size:10px;color:#aabbd0}
+.shell-cases.ui-workspace-v2 .dynamic-perfusion-summary strong{font-size:12px;color:#e3eaf5;font-weight:600}
+.shell-cases.ui-workspace-v2 .dynamic-metrics p{white-space:nowrap}
+.shell-cases.ui-workspace-v2 .dynamic-metrics table{table-layout:fixed;min-width:720px}
+@container(max-width:550px){
+ .shell-cases.ui-workspace-v2 .dynamic-timeline{grid-template-columns:minmax(0,1fr);gap:3px}
+ .shell-cases.ui-workspace-v2 .dynamic-timeline .dynamic-time-status{height:48px}
+}

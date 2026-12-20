@@ -99,8 +99,13 @@
   // Inferior source-plane guide, not a segmented diaphragm: outline at the lowest source knot.
   const y=(g.knots_superior_mm[0]-r[2][3])*.001,spanX=parsed.extent*.36,spanZ=parsed.extent*.19,guide=upload({name:"inferior-plane-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ]),nor:new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),idx:new Uint32Array([0,1,1,2,2,3,3,0])});
   function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;contextRadius=Math.max(radius,bounds(ls));return network.map(x=>x.l.name);}
+  function resize(){
+   const width=canvas.clientWidth,height=canvas.clientHeight;if(disposed||width<1||height<1)return;
+   const scale=Math.min(globalThis.devicePixelRatio||1,1440/width,1440/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  }
   function paint(frame,l,yaw,pitch,zoom,baseline=false,material="tissue",options={}){
-   if(disposed||gl.isContextLost()||canvas.clientWidth<1||canvas.clientHeight<1)return;const w=Math.max(300,Math.min(1440,Math.round(canvas.clientWidth*(globalThis.devicePixelRatio||1)))),h=Math.max(240,Math.min(1440,Math.round(canvas.clientHeight*(globalThis.devicePixelRatio||1))));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+   if(disposed||gl.isContextLost())return;const w=canvas.width,h=canvas.height;
    const scene=options.scene||"lungs",context=scene!=="lungs",fit=context?contextRadius:radius,pan=options.pan||[0,0];
    gl.viewport(0,0,w,h);gl.clearColor(.055,.078,.105,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pro);
    const d=options.motion||frame.deformation;gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,parsed.center);gl.uniform3f(loc.view,yaw,pitch,.89*zoom/fit);gl.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);
@@ -111,7 +116,7 @@
    canvas.dataset.renderScene=scene;canvas.dataset.renderMaterial=material;
   }
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
-  return {paint,clear,setContext};
+  resize();return {paint,resize,clear,setContext};
  }
  return {mapPoint,validate,displayArtifacts,validateDisplayQuality,interpolateMotion,cameraViews,contextLayers,create};
 });

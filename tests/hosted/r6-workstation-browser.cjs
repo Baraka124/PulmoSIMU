@@ -9,6 +9,11 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.route('http://pulmo-test.local/**',async route=>{
   const u=new URL(route.request().url()),p=u.pathname.slice(1);
   if(p.endsWith('hosted-client.js'))return route.fulfill({contentType:'application/javascript',body:mock});
+  // The manufactured fixture has no LIMITED frames. Stress the display status transition
+  // after validation, without changing fixture files, evidence hashes, motion or results.
+  if(p.endsWith('hosted-dynamic.js'))return route.fulfill({contentType:'application/javascript',body:fs.readFileSync(p,'utf8')+
+   '\n;{const original=PulmoHostedDynamic.mount;PulmoHostedDynamic.mount=(host,d,...args)=>{const copy=structuredClone(d);copy.last_cycle.frames.forEach((f,i)=>{if(i%7<3)f.deformation.fit_state="LIMITED";});return original(host,copy,...args);};}'});
+
   if(!fs.existsSync(p)||fs.statSync(p).isDirectory())return route.fulfill({status:404,body:''});
   const mime=p.endsWith('.html')?'text/html':p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
   return route.fulfill({contentType:mime,body:fs.readFileSync(p)});
@@ -82,6 +87,33 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.keyboard.press("[");assert.ok(await page.locator(".navigator").isVisible());await page.keyboard.press("[");assert.equal(await page.locator(".navigator").isVisible(),false);
  await page.keyboard.press("f");assert.ok(await page.getByRole("button",{name:"Restore workspace"}).isVisible());await page.keyboard.press("f");assert.equal(await page.getByRole("button",{name:"Restore workspace"}).isVisible(),false);
 
+ // Selecting the static source must pause playback; pressing Play restores modeled motion.
+ await page.getByRole("button",{name:"Show source shape"}).click();
+ assert.ok(await page.getByText("Source anatomy · static reference").isVisible());
+ await page.getByRole("button",{name:"Play cycle"}).click();
+ assert.ok(await page.getByRole("button",{name:"Show source shape"}).isVisible());
+ assert.ok(await page.getByText("3D respiratory motion",{exact:true}).isVisible());
+ await page.getByRole("button",{name:"Show source shape"}).click();
+ assert.ok(await page.getByRole("button",{name:"Play cycle"}).isVisible());
+ await page.getByRole("button",{name:"Show modeled shape"}).click();
+ // AR.06 playback QA: sample real animation frames, not just endpoint screenshots.
+ const stablePlayback=async(width,height,mode,duration)=>{
+  await page.setViewportSize({width,height});await view.selectOption(mode);await frame.fill("0");
+  await page.getByLabel("Playback speed").selectOption("2");await page.waitForTimeout(300);
+  const stats=await page.evaluate(async duration=>{
+   const selectors=[".dynamic-controls",".dynamic-transport",".dynamic-timeline",".dynamic-time-status",".dynamic-timeline input",".dynamic-grid",".dynamic-model-pane",".dynamic-model-pane canvas",".dynamic-trace-pane",".dynamic-trace-pane canvas",".dynamic-anatomy-review",".dynamic-metric-details"];
+   const take=()=>{const v=[];for(const selector of selectors){const el=document.querySelector(selector);if(!el)continue;const r=el.getBoundingClientRect();v.push(r.x,r.y,r.width,r.height);if(el.tagName==="CANVAS")v.push(el.width,el.height);}v.push(document.querySelector(".results").scrollTop);return v;};
+   const base=take(),slider=document.querySelector(".dynamic-timeline input"),seen=new Set(),texts=new Set();let max=0,frames=0;
+   document.querySelector(".dynamic-play").click();
+   await new Promise(resolve=>{const end=performance.now()+duration;function sample(){const now=take();max=Math.max(max,...now.map((x,i)=>Math.abs(x-base[i])));seen.add(slider.value);texts.add(document.querySelector(".dynamic-time-status").textContent);frames++;if(performance.now()<end)requestAnimationFrame(sample);else resolve();}requestAnimationFrame(sample);});
+   document.querySelector(".dynamic-play").click();return {max,frames,distinct:seen.size,statuses:texts.size,repeated:[...texts].some(t=>/repeat [2-9]/.test(t)),limited:[...texts].some(t=>t.includes("geometry fit limited")),unlimited:[...texts].some(t=>!t.includes("geometry fit limited"))};
+  },duration);
+  console.log("PLAYBACK STABILITY",width,height,mode,stats);assert.ok(stats.distinct>5&&stats.statuses>5&&stats.repeated&&stats.limited&&stats.unlimited,"real repeated breathing animation must advance");assert.ok(stats.max<=1,"playback must not move any layout or resize any framebuffer: "+JSON.stringify(stats));
+ };
+ await page.getByRole("button",{name:"Maximize canvas"}).click();await stablePlayback(1920,928,"anatomy",4600);await page.getByRole("button",{name:"Restore workspace"}).click();
+ await stablePlayback(1366,768,"compare",2800);
+ await stablePlayback(390,844,"compare",2800);
+ await page.setViewportSize({width:1920,height:1000});await view.selectOption("compare");await frame.fill("20");await page.getByLabel("Playback speed").selectOption("1");await page.waitForTimeout(300);
  await page.getByRole('button',{name:'Play cycle'}).click();await page.waitForTimeout(1000);assert.ok(Number(await page.getByLabel('Cycle time frame').inputValue())>0);
  assert.ok(await page.getByLabel('Continuous loop').isChecked());
  await page.getByLabel('Playback speed').selectOption('2');
@@ -113,7 +145,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.locator('#research-example').click();await page.locator('#experiment-review').check();await page.locator('#run').click();
  await page.getByText('Cardiopulmonary motion · research candidate',{exact:true}).waitFor({timeout:15000});
  assert.ok(await page.getByText(/Instantaneous perfusion/).isVisible());
- await page.getByLabel('Cycle time frame').fill('20');
+ await stablePlayback(1366,768,"compare",2800);
+ await page.setViewportSize({width:1920,height:1000});await page.getByLabel('Cycle time frame').fill('20');
  await page.screenshot({path:'/tmp/pulmo-qa-cardio.png'});
  await page.getByRole('button',{name:'Close result'}).click();
  await page.getByRole('button',{name:'Experiments',exact:true}).first().click();
