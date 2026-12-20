@@ -49,6 +49,7 @@
   for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(Math.abs(m[i][j]-linear[i][j])>1e-10)throw Error("Unsupported native model orientation");
   for(let i=0;i<4;i++)for(let j=0;j<4;j++)if(Math.abs(m[i].reduce((s,v,l)=>s+v*r[l][j],0)-(i===j?1:0))>1e-6)throw Error("Inconsistent surface transform");
   if(p.constraint_profile!==undefined)validateBoundaryEvidence(d);
+  if(d.network_motion!==undefined)validateNetworkEvidence(d,assets);
   for(const f of d.last_cycle.frames){const x=f.deformation,a=x.transverse_R_amplitude,b=x.transverse_A_amplitude;
    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>.350001||Math.abs(b)>.350001||Math.hypot(a*g.acquisition_half_extent_RA_mm[0],b*g.acquisition_half_extent_RA_mm[1])>p.max_radial_wall_displacement_mm+1e-6||Math.max(...x.axial_displacement_mm.map(Math.abs))>p.max_diaphragm_displacement_mm+1e-6||!finite(f.resistance_ratio,5)||f.resistance_ratio.some(v=>v<=0)||!finite(f.effective_resistance_Pa_s_m3,5)||f.effective_resistance_Pa_s_m3.some(v=>v<=0)||!Number.isInteger(f.coupling_iterations)||f.coupling_iterations<0||f.coupling_iterations>32)throw Error("Coupled boundary or resistance violation");
    const lower=Math.min(1,1+a)*Math.min(1,1+b)*(1+Math.min(...x.axial_strain));if(Math.abs(lower-x.jacobian_min)>1e-6)throw Error("Inconsistent Jacobian bound");
@@ -65,6 +66,20 @@
   if(!close(R,e.observed_max_lateral_displacement_bound_mm)||!close(A,e.observed_max_AP_displacement_bound_mm)||!close(S,e.observed_max_abs_inferior_displacement_mm)||R>p.max_lateral_displacement_mm+1e-6||A>p.max_AP_displacement_mm+1e-6||S>p.max_diaphragm_displacement_mm+1e-6||!observed.every((v,i)=>close(v,e.observed_max_abs_strain_by_slab[i])&&v<=limit[i]+1e-6))throw Error("Assumed boundary envelope exceeded");
   return true;
  }
+ function validateNetworkEvidence(d,assets){
+  const n=d.network_motion,names=["airway","artery","vein"],fields=["length_ratio","effective_area_ratio","rms_midpoint_displacement_mm","max_sample_midpoint_displacement_mm"],states=["REVIEW_PENDING","PARTIAL_REVIEW_PENDING","UNAVAILABLE","REJECTED"],nonnegative=x=>Number.isFinite(x)&&x>=0;
+  const keys=(x,ks)=>x&&typeof x==="object"&&Object.keys(x).length===ks.length&&ks.every(k=>Object.hasOwn(x,k));
+  const metric=x=>keys(x,fields)&&fields.every(k=>nonnegative(x[k]))&&x.length_ratio>0&&x.effective_area_ratio>0&&x.rms_midpoint_displacement_mm<=x.max_sample_midpoint_displacement_mm+1e-8;
+  if(!n||n.profile!=="AR09-10/1"||n.geometry_only!==true||n.feedback_applied!==false||!keys(n.networks,names)||!(n.source_graph_sha256===null||typeof n.source_graph_sha256==="string"&&assets.some(a=>a.group==="anatomy"&&a.name==="atlas/network-graph.json"&&a.sha256===n.source_graph_sha256)))throw Error("Network motion evidence identity mismatch");
+  const ready=[];for(const name of names){const q=n.networks[name];if(!q||!states.includes(q.state))throw Error("Invalid network motion state");
+   if(!["REVIEW_PENDING","PARTIAL_REVIEW_PENDING"].includes(q.state)){if(q.frames!==undefined||typeof q.reason!=="string")throw Error("Unavailable network has motion data");continue;}
+   ready.push(q.state);if(n.source_graph_sha256===null||!keys(q.lobes,lobes)||![q.sampled_edges,q.eligible_edges,q.source_edges,q.excluded_edges].every(Number.isInteger)||!(q.sampled_edges>0&&q.sampled_edges<=q.eligible_edges&&q.eligible_edges<=q.source_edges&&q.source_edges<=300000&&q.excluded_edges>=0&&q.eligible_edges+q.excluded_edges===q.source_edges)||!Array.isArray(q.frames)||q.frames.length!==d.last_cycle.frames.length)throw Error("Network sample/time budget mismatch");
+   const coverage=Object.values(q.lobes);if(coverage.reduce((s,x)=>s+x.sampled_edges,0)!==q.sampled_edges||coverage.reduce((s,x)=>s+x.eligible_edges,0)!==q.eligible_edges)throw Error("Network sample counts mismatch");
+   for(const v of coverage){if(![v.sampled_edges,v.eligible_edges].every(Number.isInteger)||v.sampled_edges<0||v.sampled_edges>Math.min(2048,v.eligible_edges)||!nonnegative(v.eligible_source_length_mm)||!nonnegative(v.sampled_source_length_mm)||v.sampled_source_length_mm>v.eligible_source_length_mm+1e-8||(v.sampled_edges===0)!==(v.eligible_edges===0)||(v.sampled_edges===0)!==(v.sampled_source_length_mm===0))throw Error("Invalid regional network sample");}
+   for(const [i,row] of q.frames.entries()){if(row.time_s!==d.last_cycle.frames[i].time_s||!metric(row.total)||!keys(row.lobes,lobes)||!lobes.every(l=>q.lobes[l].sampled_edges?metric(row.lobes[l]):row.lobes[l]===null))throw Error("Invalid network motion frame");}
+  }
+  const state=ready.length===3&&ready.every(s=>s==="REVIEW_PENDING")?"REVIEW_PENDING":ready.length?"PARTIAL_REVIEW_PENDING":"UNAVAILABLE";if(n.state!==state)throw Error("Network motion state mismatch");return true;
+ }
  // Display-only interpolation: never interpolate the numerical tables or mutate a frame.
  function interpolateMotion(a,b,t){
   if(t<=0||a===b)return a;if(t>=1)return b;
@@ -78,7 +93,7 @@
   if(atlas?.schema!=="pulmo.computational-atlas/1"||atlas.ct_sha256!==data.ct_sha256||atlas.clinical_navigation_allowed!==false||quality?.schema!=="pulmo.atlas-surfaces/1"||quality.ct_sha256!==data.ct_sha256||quality.clinical_navigation_allowed!==false||quality.glb!=="atlas.glb"||quality.glb_units!=="m"||!same(quality.model_from_ras_mm,data.source_geometry.model_from_ras_mm)||!same(quality.ras_from_model,data.source_geometry.ras_from_model)||quality.triangles!==parsed.triangles)throw Error("Context atlas frame or identity mismatch");
   const layers=parsed.layers.filter(l=>networkNames.includes(l.name));
   if(!layers.length)throw Error("No source airway or vascular surfaces published");
-  for(const l of layers){const q=quality.layers?.[l.name];if(!q||q.state!=="SURFACE_REVIEW_PENDING"||!Number.isInteger(q.source_voxels)||q.source_voxels<=0||q.faces!==l.idx.length/3)throw Error("Context layer audit mismatch: "+l.name);}
+  for(const l of layers){const q=quality.layers?.[l.name];if(!q||q.state!=="SURFACE_REVIEW_PENDING"||!Number.isInteger(q.source_voxels)||q.source_voxels<=0||q.faces!==l.idx.length/3||(atlas.sources?.[l.name]!==undefined&&(atlas.sources[l.name].state!=="AVAILABLE"||typeof atlas.sources[l.name].sha256!=="string"||q.source_mask_sha256!==atlas.sources[l.name].sha256))||(!atlas.sources?.[l.name]&&q.source_mask_sha256!==undefined))throw Error("Context layer audit mismatch: "+l.name);}
   return layers;
  }
  function create(canvas,parsed,data){
@@ -118,7 +133,7 @@
   function draw(x,color,style,cut=false,mode=gl.TRIANGLES){gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[1]);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
   // Inferior source-plane guide, not a segmented diaphragm: outline at the lowest source knot.
   const y=(g.knots_superior_mm[0]-r[2][3])*.001,spanX=parsed.extent*.36,spanZ=parsed.extent*.19,guide=upload({name:"inferior-plane-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ]),nor:new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),idx:new Uint32Array([0,1,1,2,2,3,3,0])});
-  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;contextRadius=Math.max(radius,bounds(ls));return network.map(x=>x.l.name);}
+  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;contextRadius=Math.max(radius,bounds(ls)+.001*Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm));return network.map(x=>x.l.name);}
   function resize(){
    const width=canvas.clientWidth,height=canvas.clientHeight;if(disposed||width<1||height<1)return;
    const scale=Math.min(globalThis.devicePixelRatio||1,1440/width,1440/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
@@ -131,12 +146,12 @@
    const d=options.motion||frame.deformation;gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,parsed.center);gl.uniform3f(loc.view,yaw,pitch,.89*zoom/fit);gl.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);
    motion(d,baseline);
    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],material==="tissue"?0:1,scene==="cutaway");}
-   if(context){motion(d,true);for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name)draw(x,networkColors[x.l.name],2);}
+   if(context){motion(d,baseline||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name)draw(x,networkColors[x.l.name],2);}
    if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!baseline){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
-   canvas.dataset.renderScene=scene;canvas.dataset.renderMaterial=material;
+   canvas.dataset.renderScene=scene;canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
   }
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};
  }
- return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,interpolateMotion,cameraViews,contextLayers,create};
+ return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,validateNetworkEvidence,interpolateMotion,cameraViews,contextLayers,create};
 });

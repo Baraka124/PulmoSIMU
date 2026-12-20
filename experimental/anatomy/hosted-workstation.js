@@ -237,7 +237,7 @@ async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
  required.push(pub,...extras);
  const publication=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,pub)));
  const manifest=publication?.assets?.[asset.name],mode=Object.keys(respiratoryResults).find(k=>respiratoryResults[k]===asset.name);
- if(publication?.schema!=="pulmo.hosted-publication/1"||publication.experiment_id!==asset.group||publication.request?.mode!==mode||publication.request?.review_attested!==true||publication.request?.parent_sha256!==data.territories_sha256||manifest?.sha256!==asset.sha256||manifest?.bytes!==asset.bytes||extras.some(a=>publication.assets?.[a.name]?.sha256!==a.sha256||publication.assets?.[a.name]?.bytes!==a.bytes))throw Error("Respiratory publication identity mismatch");
+ if((mode==="coupled_respiration"&&(publication?.request?.network_motion_profile??null)!==(data.network_motion?.profile??null))||publication?.schema!=="pulmo.hosted-publication/1"||publication.experiment_id!==asset.group||publication.request?.mode!==mode||publication.request?.review_attested!==true||publication.request?.parent_sha256!==data.territories_sha256||manifest?.sha256!==asset.sha256||manifest?.bytes!==asset.bytes||extras.some(a=>publication.assets?.[a.name]?.sha256!==a.sha256||publication.assets?.[a.name]?.bytes!==a.bytes))throw Error("Respiratory publication identity mismatch");
  if(run!==epoch||id!==selected||!client.valid())return null;
  if(!await campusAccess.revalidate(id,required))throw Error("Respiratory source authorization changed");
  return run===epoch&&id===selected&&client.valid()?required:null;
@@ -263,6 +263,7 @@ function sourceContextLoader(data,id,run){
 async function loadCoupledView(asset,data,id,run){
  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
  const needs=regionalRequirements.map((n,i)=>[n,[data.territories_sha256,data.atlas_quality_sha256,data.lobes_mask_sha256][i]]);
+ if(data.network_motion?.source_graph_sha256)needs.push(["atlas/network-graph.json",data.network_motion.source_graph_sha256]);
  let surface,quality,displayQuality=null,extras=[];
  if(data.surface_representation==="MASK_DERIVED_DISPLAY"){
   ({surface,quality}=PulmoHostedCoupledRespiration.displayArtifacts(data,assets,asset.group));extras=[surface,quality];

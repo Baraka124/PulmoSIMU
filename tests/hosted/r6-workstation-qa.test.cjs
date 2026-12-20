@@ -102,3 +102,18 @@ test("AR08 verifies envelope evidence against all frame bounds",async()=>{
  const d={parameters:{boundary:p},source_geometry:{knots_superior_mm:k,acquisition_half_extent_RA_mm:[10,10]},last_cycle:{frames:[f]},boundary_evidence:{profile:p.constraint_profile,state:"WITHIN_ASSUMED_ENVELOPE",measured_boundary:false,axial_strain_limits_by_slab:lim,observed_max_abs_strain_by_slab:Array(12).fill(0),observed_max_lateral_displacement_bound_mm:1,observed_max_AP_displacement_bound_mm:2,observed_max_abs_inferior_displacement_mm:0}};
  assert.ok(api.validateBoundaryEvidence(d));f.deformation.transverse_R_amplitude=.11;assert.throws(()=>api.validateBoundaryEvidence(d),/envelope/);
 });
+
+test('AR09-10 network evidence ties exact regional metrics to source graph and frame',async()=>{
+ await import('../../experimental/anatomy/hosted-coupled-respiration.js');
+ const api=globalThis.PulmoHostedCoupledRespiration,names=['LUL','LLL','RUL','RML','RLL'];
+ const metric={length_ratio:1.04,effective_area_ratio:1.02,rms_midpoint_displacement_mm:1,max_sample_midpoint_displacement_mm:2};
+ const lobes=Object.fromEntries(names.map((l,i)=>[l,{sampled_edges:i?0:3,eligible_edges:i?0:3,eligible_source_length_mm:i?0:4,sampled_source_length_mm:i?0:4}]));
+ const net={state:'REVIEW_PENDING',source_edges:3,eligible_edges:3,excluded_edges:0,sampled_edges:3,lobes,frames:[{time_s:0,total:metric,lobes:Object.fromEntries(names.map((l,i)=>[l,i?null:{...metric}]))}]};
+ const d={last_cycle:{frames:[{time_s:0}]},network_motion:{profile:'AR09-10/1',geometry_only:true,feedback_applied:false,source_graph_sha256:'graph',state:'PARTIAL_REVIEW_PENDING',networks:{airway:net,artery:{state:'UNAVAILABLE',reason:'missing'},vein:{state:'REJECTED',reason:'invalid'}}}};
+ const assets=[{name:'atlas/network-graph.json',group:'anatomy',sha256:'graph'}];
+ assert.equal(api.validateNetworkEvidence(d,assets),true);
+ assert.throws(()=>api.validateNetworkEvidence(d,[]),/identity/);
+ for(const mutate of [x=>x.network_motion.networks.airway.frames[0].time_s=1,x=>x.network_motion.networks.airway.frames[0].lobes.LLL=metric,x=>x.network_motion.networks.airway.frames[0].total.effective_area_ratio=-1,x=>x.network_motion.networks.airway.lobes.LUL.sampled_edges=2049]){
+  const altered=structuredClone(d);mutate(altered);assert.throws(()=>api.validateNetworkEvidence(altered,assets));
+ }
+});

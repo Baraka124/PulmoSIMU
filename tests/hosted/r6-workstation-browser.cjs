@@ -129,8 +129,24 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.getByLabel("Surface appearance").selectOption("clay");assert.equal(await surface.getAttribute("data-render-material"),"clay");await page.getByLabel("Surface appearance").selectOption("tissue");
  await page.getByRole("button",{name:"Motion guide"}).click();assert.ok(await page.getByText(/not a segmented diaphragm/).first().isVisible());await page.getByRole("button",{name:"Motion guide"}).click();
  if(fixture.assets.some(a=>a.name==="atlas/surfaces/atlas.glb")){
-  await context.selectOption("cutaway");await page.waitForFunction(()=>document.querySelector(".dynamic-model-pane canvas").dataset.renderScene==="cutaway");assert.ok(await page.getByText(/Source context fixed.*airways.*arteries.*veins/).isVisible());await page.screenshot({path:"/tmp/pulmo-ar06-cutaway.png"});
-  await context.selectOption("airway");assert.equal(await surface.getAttribute("data-render-scene"),"airway");await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");
+  await context.selectOption("cutaway");await page.waitForFunction(()=>document.querySelector(".dynamic-model-pane canvas").dataset.renderScene==="cutaway");assert.ok(await page.getByText(/Coupled network geometry.*airways.*arteries.*veins/).isVisible());
+  const network=page.getByLabel("Network motion");assert.equal(await surface.getAttribute("data-render-network-motion"),"coupled");
+  for(const name of ["airway","artery","vein"]){
+   await context.selectOption(name);assert.equal(await surface.getAttribute("data-render-scene"),name);
+   await network.selectOption("source");assert.equal(await surface.getAttribute("data-render-network-motion"),"source");
+   await frame.fill("0");await page.waitForTimeout(100);const fixedA=await surface.screenshot();
+   await frame.fill("50");await page.waitForTimeout(100);const fixedB=await surface.screenshot();assert.ok(fixedA.equals(fixedB),name+" fixed geometry must not move");
+   await network.selectOption("coupled");await frame.fill("0");await page.waitForTimeout(100);const coupledA=await surface.screenshot();
+   await frame.fill("50");await page.waitForTimeout(100);const coupledB=await surface.screenshot();assert.ok(!coupledA.equals(coupledB),name+" modeled geometry must move");
+  }
+  await network.selectOption("source");await page.getByRole("button",{name:"Play cycle"}).click();assert.equal(await network.inputValue(),"coupled");await network.selectOption("source");assert.ok(await page.getByRole("button",{name:"Play cycle"}).isVisible());await network.selectOption("coupled");
+  await stablePlayback(1366,768,"anatomy",2800);
+  await page.setViewportSize({width:1920,height:1000});await view.selectOption("compare");await page.getByLabel("Playback speed").selectOption("1");await frame.fill("20");await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");assert.ok(!(await network.isVisible()));
+  const networkReview=page.locator(".dynamic-network-review");await networkReview.locator("summary").click();
+  if(fixture.assets.some(a=>a.name==="coupled-respiration-experiment.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).network_motion)){
+   assert.ok(await networkReview.getByText(/Source graph ·/).isVisible());assert.ok(await networkReview.getByText("Effective area Δ %",{exact:true}).isVisible());
+  }else assert.ok(await networkReview.getByText(/predates published network-motion evidence/).isVisible());
+  await networkReview.locator("summary").click();
  }else assert.ok(await context.isDisabled());
  assert.equal(await frame.inputValue(),"20");await page.getByRole("button",{name:"Reset view"}).click();
  await page.screenshot({path:'/tmp/pulmo-qa-coupled.png'});

@@ -262,4 +262,13 @@ def run(parent,out,p):
             "state":"WITHIN_ASSUMED_ENVELOPE","measured_boundary":False}
         verify_boundary_evidence(report)
         report["limitations"].append("AR08 directional transverse caps and apex-to-base axial strain envelope are explicitly assumed, not a segmented thorax, diaphragm, lung sliding, or measured contact. The source acquisition box conservatively bounds transverse excursion. No chest-wall collision test.")
+    from r6_network_motion import PROFILE as NETWORK_PROFILE, derive as derive_network_motion, validate_evidence
+    profile=os.environ.get("PULMO_NETWORK_MOTION_PROFILE",NETWORK_PROFILE)
+    if profile==NETWORK_PROFILE:
+        evidence=derive_network_motion(parent,q,labels,a,g,frames)
+        validate_evidence(evidence,frames,q.get("assets",{}).get("atlas/network-graph.json",{}).get("sha256"))
+        report["network_motion"]=evidence
+        report["limitations"].append("AR09–10: network geometry follows the same lung kinematic map; graph metrics are descriptive and not used for airway or vascular resistance feedback.")
+    elif profile!="LEGACY":raise ValueError("Unknown network motion profile")
+    if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during network motion")
     write("coupled-respiration-experiment.json",report);return report

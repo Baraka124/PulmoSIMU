@@ -201,6 +201,7 @@ def queue(case,data):
         # and permit the same physical parameters to produce a new display.
         if mode=="coupled_respiration" and data["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
             req["display_refinement_profile"]="AR07/1"
+        if mode=="coupled_respiration":req["network_motion_profile"]="AR09-10/1"
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
@@ -264,6 +265,7 @@ def run_job(case,job):
         env={"PATH":os.defpath,"HOME":str(work),"TMPDIR":str(work),"OPENBLAS_NUM_THREADS":"1",
              "OMP_NUM_THREADS":"1","MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1"}
         if req["mode"]=="coupled_respiration" and req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":env["PULMO_MOTION_DISPLAY_PROFILE"]=req.get("display_refinement_profile","AR01-03/1")
+        if req["mode"]=="coupled_respiration":env["PULMO_NETWORK_MOTION_PROFILE"]=req.get("network_motion_profile","LEGACY")
         anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
         summary=verified_anatomy(case)
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
@@ -320,6 +322,10 @@ def run_job(case,job):
             if req["parameters"]["boundary"].get("constraint_profile")=="APEX_TO_BASE/1":
                 from r6_coupled_respiration import verify_boundary_evidence
                 verify_boundary_evidence(coupled)
+            if req.get("network_motion_profile")=="AR09-10/1":
+                from r6_network_motion import validate_evidence
+                validate_evidence(coupled["network_motion"],coupled["last_cycle"]["frames"],summary["assets"].get("atlas/network-graph.json",{}).get("sha256"))
+            elif "network_motion" in coupled:raise ValueError("Unexpected network motion profile")
         if req["mode"]=="dynamic_respiration":
             dynamic=flow.read(package/"dynamic-respiration-experiment.json")
             if dynamic.get("atlas_quality_sha256")!=summary["assets"]["atlas/quality.json"]["sha256"] or dynamic.get("lobes_mask_sha256")!=summary["assets"]["lung-model/lobes.nii.gz"]["sha256"] or dynamic.get("parameters")!=req["parameters"]:
