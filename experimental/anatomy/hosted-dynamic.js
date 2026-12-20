@@ -21,7 +21,7 @@
   const frames=d.last_cycle.frames,a=frames[0],b=frames.at(-1),v=Math.max(...a.volume_ml.map((x,i)=>Math.abs(x-b.volume_ml[i]))),q=Math.max(...a.flow_L_s.map((x,i)=>Math.abs(x-b.flow_L_s[i])));
   return {periodic:v<=.1&&q<=.0001,volumeDrift:v,flowDifference:q};
  }
- function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,revalidateSource=null,displayQuality=null,loadContext=null,validationSource=null,validateExport=null}={}){
+ function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,revalidateSource=null,displayQuality=null,loadContext=null,validationSource=null,validateExport=null,loadMicroSource=null}={}){
   const e=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
   const wrap=e("section");wrap.className="dynamic-respiration";host.append(wrap);
   const renderBudget=globalThis.PulmoRenderBudget?.create("balanced")||null;
@@ -127,7 +127,7 @@
    wrap.insertBefore(review,metricDetails);
   }
   let scenarioField=null;const scenarioOption=e("option","Scenario Δ · lobar modeled change");scenarioOption.value="scenario-delta";scenarioOption.disabled=true;scenarioOption.hidden=true;if(functional?.gas&&acinarSource)material.append(scenarioOption);
-  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional,{acinarSource,valid,revalidateSource,onScenarioMap:showScenarioMap});else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
+  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional,{acinarSource,valid,revalidateSource,onScenarioMap:showScenarioMap,loadMicroSource,revalidateMicroSource:validateExport});else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
   let performanceText=null;const performanceReview=e("details");if(renderBudget){performanceReview.className="dynamic-performance-review";const profile=e("select");profile.setAttribute("aria-label","Rendering quality");for(const [v,t] of [["balanced","Balanced · 30 FPS target"],["high","High · 60 FPS target"],["economy","Economy · 24 FPS target"]]){const o=e("option",t);o.value=v;profile.append(o);}performanceText=e("p","No playback samples yet.");performanceText.setAttribute("role","status");performanceReview.append(e("summary","Rendering performance"),e("p","Changes only display cadence and backing pixel resolution. All source triangles, numerical samples, model time and verified results remain unchanged. FPS is a target, not a guarantee."),profile,performanceText);profile.onchange=()=>{renderBudget.set(profile.value);renderBudget.reset();refreshLayout();reportPerformance();};performanceReview.ontoggle=()=>{if(performanceReview.open)reportPerformance();};wrap.insertBefore(performanceReview,metricDetails);}
   if(globalThis.PulmoValidation&&functional&&validationSource&&validateExport){
    const validation=e("details");validation.className="dynamic-validation-review";

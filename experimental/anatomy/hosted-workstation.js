@@ -391,6 +391,26 @@ function sourceContextLoader(data,id,run){
   }finally{current.contextLoading=false;}
  };
 }
+// Native vascular context is optional and is never connected to the assumed plexus.
+function microSourceLoader(data,id,run){
+ const api=PulmoMultiscale,inv=[...assets],ct=data.ct_sha256,atlasMeta=api.meta(inv,"atlas/quality.json"),graphMeta=api.meta(inv,"atlas/network-graph.json"),lobesMeta=api.meta(inv,"lung-model/lobes.nii.gz");
+ if(!atlasMeta||!graphMeta||!lobesMeta||atlasMeta.sha256!==data.atlas_quality_sha256||lobesMeta.sha256!==data.lobes_mask_sha256||data.network_motion?.source_graph_sha256&&graphMeta.sha256!==data.network_motion.source_graph_sha256)return null;
+ return async()=>{
+  const current=inspection,active=()=>current?.id===id&&current===inspection&&epoch===run&&selected===id&&client.valid()&&record?.workflow?.normalized?.sha256===ct;
+  const guard=()=>{if(!active())throw Error("Native vascular source or result changed");};
+  const read=async(meta,limit)=>{guard();if(meta.bytes>limit)throw Error("Source metadata exceeds inspection budget");const bytes=await client.asset(id,meta);guard();return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));};
+  guard();current.contextLoading=true;
+  try{
+   const atlas=await read(atlasMeta,2097152);if(atlas.ct_sha256!==ct||!api.matches(atlas,graphMeta))throw Error("Native graph identity mismatch");
+   const graph=await read(graphMeta,64*1024*1024),model=api.contract({caseId:id,ct,inventory:inv,atlas,graph});
+   if(!model.required.some(a=>a.asset_id===lobesMeta.asset_id)||!["artery","vein"].some(k=>model.networks[k]))throw Error("No verified lobar vascular context available");
+   const revalidate=async()=>active()&&await campusAccess.revalidate(id,model.required)&&active();
+   if(!await revalidate())throw Error("Native vascular source authorization changed");guard();
+   for(const a of model.required)if(!current.required.some(v=>v.asset_id===a.asset_id))current.required.push(a);
+   return {model,revalidate};
+  }finally{current.contextLoading=false;}
+ };
+}
 async function loadCoupledView(asset,data,id,run){
  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
  if(globalThis.PulmoFunctionalPhysiology)PulmoFunctionalPhysiology.build(data);
@@ -637,7 +657,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   const view=await loadCoupledView(parent,breathing,id,run);if(!view)return;
   if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
   if(run!==epoch||id!==selected||!client.valid())return;
-  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,acinarSource:{ct_sha256:data.ct_sha256,cardiopulmonary_sha256:asset.sha256,respiration_sha256:parent.sha256,review:"PENDING"},revalidateSource:async()=>run===epoch&&id===selected&&client.valid()&&await campusAccess.revalidate(id,[asset,pubAsset,parent])&&run===epoch&&id===selected&&client.valid(),displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run),validationSource:{ct_sha256:breathing.ct_sha256,lobes_mask_sha256:breathing.lobes_mask_sha256,respiration_sha256:parent.sha256,cardiopulmonary_sha256:asset.sha256},validateExport:async()=>run===epoch&&id===selected&&client.valid()&&await campusAccess.revalidate(id,[asset,pubAsset,...view.required])&&run===epoch&&id===selected&&client.valid()});
+  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,acinarSource:{ct_sha256:data.ct_sha256,cardiopulmonary_sha256:asset.sha256,respiration_sha256:parent.sha256,review:"PENDING"},revalidateSource:async()=>run===epoch&&id===selected&&client.valid()&&await campusAccess.revalidate(id,[asset,pubAsset,parent])&&run===epoch&&id===selected&&client.valid(),displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run),loadMicroSource:microSourceLoader(breathing,id,run),validationSource:{ct_sha256:breathing.ct_sha256,lobes_mask_sha256:breathing.lobes_mask_sha256,respiration_sha256:parent.sha256,cardiopulmonary_sha256:asset.sha256},validateExport:async()=>run===epoch&&id===selected&&client.valid()&&await campusAccess.revalidate(id,[asset,pubAsset,...view.required])&&run===epoch&&id===selected&&client.valid()});
   if(!globalThis.PulmoFunctionalPhysiology){const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);}
   presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
