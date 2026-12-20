@@ -21,3 +21,11 @@
 @media(max-width:900px){.experiment-open .dynamic-grid{grid-template-columns:1fr}}
 
 .cycle-status{color:#a7d6de;font-size:.86rem}.dynamic-controls label{display:flex;align-items:center;gap:6px;white-space:nowrap}#coupled-timing{border:1px solid #284253;border-radius:6px;min-width:0;padding:8px;display:grid;gap:6px}#coupled-timing[hidden]{display:none}#coupled-timing input{width:100%;min-width:0}
+
+/* LL.11–15: compact exact-frame lobar values; no animation-driven reflow. */
+.ll-physiology-readout{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;min-width:0;padding:2px 0;font-variant-numeric:tabular-nums;font-size:.73rem}
+.ll-physiology-readout[hidden]{display:none}
+.ll-physiology-readout>div{display:grid;grid-template-columns:8px minmax(0,1fr);column-gap:4px;row-gap:2px;align-items:center;min-width:0;background:#162431;border-radius:4px;padding:4px}
+.ll-physiology-readout i{width:7px;height:7px;border-radius:2px}.ll-physiology-readout strong{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2;font-size:clamp(.65rem,.8vw,.82rem)}
+.ll-physiology-readout span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a7bac8}.ll-physiology-readout .ll-dim{opacity:.42}
+.ll-functional-evidence h4{margin:12px 0 6px;font-size:.88rem;color:#c6d8e6}.ll-functional-evidence pre{max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -613,7 +613,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
   if(run!==epoch||id!==selected||!client.valid())return;
   PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run)});
-  const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);
+  if(!globalThis.PulmoFunctionalPhysiology){const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);}
   presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
  if(data.schema==="pulmo.coupled-respiration-experiment/1"){

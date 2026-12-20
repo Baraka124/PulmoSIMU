@@ -177,7 +177,7 @@
    function pass(x0,width,fixed,record){
     gl.viewport(x0,0,width,h);gl.uniform2f(loc.aspect,Math.min(1,h/width),Math.min(1,width/h));motion(d,fixed);
     if(scene==="cutaway"){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;const style=material==="displacement"?4:material==="expansion"?5:material==="tissue"?0:1;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],style,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);if(record)drawn.push(x.l.name);}
+    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;const style=material==="displacement"?4:material==="expansion"?5:material==="tissue"?0:1;draw(x,options.physiologyColors?(fixed?[.72,.76,.78]:options.physiologyColors[i]):material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],style,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);if(record)drawn.push(x.l.name);}
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
     if(context){motion(d,fixed||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name){draw(x,networkColors[x.l.name],2);if(record)drawn.push(x.l.name);}}
     if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!fixed){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
