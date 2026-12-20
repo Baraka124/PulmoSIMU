@@ -243,7 +243,7 @@ async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
 async function loadCoupledView(asset,data,id,run){
  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
  const needs=regionalRequirements.map((n,i)=>[n,[data.territories_sha256,data.atlas_quality_sha256,data.lobes_mask_sha256][i]]);
- let surface,quality,extras=[];
+ let surface,quality,displayQuality=null,extras=[];
  if(data.surface_representation==="MASK_DERIVED_DISPLAY"){
   ({surface,quality}=PulmoHostedCoupledRespiration.displayArtifacts(data,assets,asset.group));extras=[surface,quality];
  }else{
@@ -253,11 +253,11 @@ async function loadCoupledView(asset,data,id,run){
  const required=await respiratoryEvidence(asset,data,id,run,needs,extras);if(!required)return null;
  const bytes=await client.asset(id,surface);if(run!==epoch||id!==selected||!client.valid())return null;
  const parsed=PulmoHostedAtlas.parse(bytes);
- if(quality){const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,quality)));PulmoHostedCoupledRespiration.validateDisplayQuality(data,q,parsed);}
+ if(quality){const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,quality)));PulmoHostedCoupledRespiration.validateDisplayQuality(data,q,parsed);displayQuality=q;}
  if(run!==epoch||id!==selected||!client.valid())return null;
  if(!await campusAccess.revalidate(id,required))throw Error("Motion source authorization changed");
  if(run!==epoch||id!==selected||!client.valid())return null;
- return {parsed,required};
+ return {parsed,required,displayQuality};
 }
 function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
@@ -465,13 +465,13 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
   const view=await loadCoupledView(parent,breathing,id,run);if(!view)return;
   if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
   if(run!==epoch||id!==selected||!client.valid())return;
-  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data});
+  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,displayQuality:view.displayQuality});
   const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);
   presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
  if(data.schema==="pulmo.coupled-respiration-experiment/1"){
   const id=selected,view=await loadCoupledView(asset,data,id,run);if(!view)return;
-  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,data)});
+  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,data),displayQuality:view.displayQuality});
   presentRespiratoryResult(host,id,view.required,"Coupled 3D respiratory model");
   return;
  }

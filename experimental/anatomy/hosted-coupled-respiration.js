@@ -19,6 +19,14 @@
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   if(q?.schema!=="pulmo.motion-display/1"||q.ct_sha256!==d.ct_sha256||q.lobes_mask_sha256!==d.lobes_mask_sha256||q.display_sha256!==d.display_surface_sha256||q.display_only!==true||q.review!=="PENDING"||q.clinical_navigation_allowed!==false||!same(q.model_from_ras_mm,d.source_geometry.model_from_ras_mm)||!same(q.ras_from_model,d.source_geometry.ras_from_model)||parsed.layers.length!==5||parsed.triangles!==q.triangles)throw Error("Motion display quality mismatch");
   for(const name of lobes){const l=q.layers?.[name],m=parsed.layers.find(x=>x.name===name);if(!l||!m||l.source_voxels!==d.source_geometry.voxel_counts?.[name]||!Number.isFinite(l.volume_difference_fraction)||Math.abs(l.volume_difference_fraction)>.20||l.closed_edges!==true||l.display_triangles!==m.idx.length/3||l.display_vertices!==m.pos.length/3)throw Error("Motion display layer quality mismatch: "+name);}
+  if(q.refinement!==undefined){
+   const r=q.refinement,p=r?.partition,nonnegative=x=>Number.isFinite(x)&&x>=0;
+   if(r?.profile!=="AR01-03/1"||!finite(r.native_spacing_mm,3)||r.native_spacing_mm.some(x=>x<=0)||!["SHARED_PARTITION","LEGACY_FALLBACK"].includes(p?.state)||!lobes.every(l=>r.source_lobes?.[l]?.source_voxels===q.layers[l].source_voxels))throw Error("Motion refinement provenance mismatch");
+   if(p.state==="SHARED_PARTITION"){
+    if(!["overlap_samples","unassigned_inside_samples","outside_samples"].every(k=>p[k]===0)||!Array.isArray(p.new_contact_pairs)||p.new_contact_pairs.length)throw Error("Motion shared partition guard mismatch");
+    for(const l of lobes){const f=q.layers[l].fairing;if(!f||!nonnegative(f.max_shift_mm)||f.max_shift_mm>.85||!nonnegative(f.free_vertex_laplacian_rms_before_mm)||!nonnegative(f.free_vertex_laplacian_rms_after_mm)||f.free_vertex_laplacian_rms_after_mm>f.free_vertex_laplacian_rms_before_mm+1e-10||f.triangle_orientation_guard_passed!==true)throw Error("Motion exterior fairing guard mismatch: "+l);}
+   }
+  }
  }
  function validate(d,assets,ct,base,group){
   const match=(name,sha)=>typeof sha==="string"&&assets.some(a=>a.group==="anatomy"&&a.name===name&&a.sha256===sha);

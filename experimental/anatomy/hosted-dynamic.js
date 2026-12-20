@@ -21,7 +21,7 @@
   const frames=d.last_cycle.frames,a=frames[0],b=frames.at(-1),v=Math.max(...a.volume_ml.map((x,i)=>Math.abs(x-b.volume_ml[i]))),q=Math.max(...a.flow_L_s.map((x,i)=>Math.abs(x-b.flow_L_s[i])));
   return {periodic:v<=.1&&q<=.0001,volumeDrift:v,flowDifference:q};
  }
- function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null}={}){
+ function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,displayQuality=null}={}){
   const e=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
   const wrap=e("section");wrap.className="dynamic-respiration";host.append(wrap);
   const isDisplay=d.surface_representation==="MASK_DERIVED_DISPLAY";
@@ -44,6 +44,19 @@
   const metrics=e("div"),details=e("details"),metricDetails=e("details");metrics.className="dynamic-metrics";metricDetails.className="dynamic-metric-details";metricDetails.append(e("summary","Regional values & numerical checks"),metrics);details.append(e("summary","Model inputs, conservation and limitations"));
   const pre=e("pre",JSON.stringify(d.parameters,null,2));pre.className="dynamic-inputs";
   details.append(note,pre,...d.limitations.map(x=>e("p",x)));const mechanics=d.parameters.mechanics||d.parameters;cycleInfo.className="cycle-status";cycleInfo.textContent=(cycle.periodic?"Periodic within technical tolerance":"Transient · looping disabled")+" · "+mechanics.cycles+" simulated breaths / "+(mechanics.cycles*mechanics.period_s).toFixed(1)+" s · final cycle shown · max lobar drift "+cycle.volumeDrift.toFixed(3)+" mL";const resultHeader=e("div"),safety=e("span","Research model · not measured");resultHeader.className="dynamic-result-heading";safety.className="dynamic-safety";resultHeader.append(title,safety);modelPane.append(legend);legend.className="dynamic-legend";wrap.append(resultHeader,cycleInfo,controls,grid,metricDetails,details);
+  if(isDisplay&&surfaceFactory){
+   const review=e("details");review.className="dynamic-anatomy-review";const r=displayQuality?.refinement,p=r?.partition;
+   review.append(e("summary",r?"Anatomy display review · AR.01–03 · "+(p.state==="SHARED_PARTITION"?"shared partition":"legacy fallback"):"Anatomy display review · legacy"));
+   if(!r)review.append(e("p","This published experiment predates AR.01–03. Queue a new coupled experiment to generate refined display geometry."));
+   else{
+    review.append(e("p","Source spacing: "+r.native_spacing_mm.map(v=>v.toFixed(2)).join(" × ")+" mm · display only; original masks and numerical solver unchanged."));
+    if(p.state==="SHARED_PARTITION")review.append(e("p","Common-grid checks: "+p.overlap_samples+" overlapping / "+p.unassigned_inside_samples+" unassigned / "+p.outside_samples+" outside samples. New contact pairs: "+p.new_contact_pairs.length+". Lost sampled source contacts: "+(p.lost_source_contact_pairs?.length||0)+"."));
+    else review.append(e("p","Shared geometry did not pass the candidate guards. Prior bounded display used; no shared partition guarantee. "+(p.candidate_failures||[]).map(x=>x.reason).join("; ")));
+    for(const name of lobes){const a=r.source_lobes[name],l=displayQuality.layers[name],f=l.fairing;review.append(e("p",name+" · source components "+a.component_count_6+" · acquisition boundary "+(a.source_boundary_contact?"contact":"none")+" · volume difference "+(100*l.volume_difference_fraction).toFixed(2)+"%"+(f?" · fairing "+f.max_shift_mm.toFixed(2)+" mm max · boundary-center p95 "+l.display_to_source_boundary_center_p95_mm.toFixed(2)+" mm":"")));}
+    review.append(e("p","Sampled occupancy is not an exact triangle-intersection test. Surface smoothness and sampled boundary distances do not establish anatomical accuracy."));
+   }
+   wrap.insertBefore(review,metricDetails);
+  }
   const frames=d.last_cycle.frames,knots=d.source_geometry.knots_superior_mm,samples=d.source_geometry.source_mask_samples_ras_mm;
   const points=lobes.flatMap((l,i)=>samples[l].map(p=>({p,i}))),center=[0,1,2].map(j=>(Math.min(...points.map(q=>q.p[j]))+Math.max(...points.map(q=>q.p[j])))/2);
   const radius=Math.max(1,...points.map(q=>Math.hypot(...q.p.map((x,j)=>x-center[j]))))+Math.max(...frames.flatMap(f=>f.deformation.axial_displacement_mm.map(Math.abs)));

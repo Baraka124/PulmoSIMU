@@ -102,6 +102,13 @@ class CoupledTests(unittest.TestCase):
                 quality=json.loads((root/"out"/"motion-display-quality.json").read_text())
                 self.assertEqual(set(quality["layers"]),set(LOBES));self.assertTrue(quality["display_only"])
                 self.assertTrue(all(v["closed_edges"] and abs(v["volume_difference_fraction"])<=.20 for v in quality["layers"].values()))
+                refinement=quality["refinement"];partition=refinement["partition"]
+                self.assertEqual(refinement["profile"],"AR01-03/1")
+                self.assertEqual(partition["state"],"SHARED_PARTITION")
+                self.assertEqual([partition[k] for k in ("overlap_samples","unassigned_inside_samples","outside_samples")],[0,0,0])
+                self.assertEqual(partition["new_contact_pairs"],[])
+                self.assertTrue(all(v["fairing"]["free_vertex_laplacian_rms_after_mm"]<=v["fairing"]["free_vertex_laplacian_rms_before_mm"] and v["fairing"]["max_shift_mm"]<=.85 for v in quality["layers"].values()))
+
                 raw=(root/"out"/"motion-display.glb").read_bytes()
                 j=struct.unpack_from("<I",raw,12)[0];doc=json.loads(raw[20:20+j])
                 self.assertEqual([n["name"] for n in doc["nodes"]],list(LOBES))
@@ -113,5 +120,34 @@ class CoupledTests(unittest.TestCase):
                 self.assertEqual(frames,r["last_cycle"]["frames"])
                 lab[lab==4]=0
                 with self.assertRaises(ValueError):run(a,root/"rejected",p)
+
+    def test_shared_lobar_interfaces_acquisition_contact_and_fallback(self):
+        from r6_motion_surface import build,source_audit
+        # Large touching synthetic lobes, anisotropic slices, deliberate inferior acquisition contact.
+        x,y,z=np.ogrid[:104,:84,:64];lab=np.zeros((104,84,64),dtype=np.uint8)
+        left=((x-25)/20)**2+((y-42)/28)**2+((z-26)/32)**2<=1
+        right=((x-78)/20)**2+((y-42)/28)**2+((z-26)/32)**2<=1
+        lab[left&(z>=25)]=1;lab[left&(z<25)]=2
+        lab[right&(z>=40)]=3;lab[right&(z>=19)&(z<40)]=4;lab[right&(z<19)]=5
+        a=np.diag([.8,1.,2.8,1.]);original=lab.copy()
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td);build(lab,a,out,"a"*64,"b"*64)
+            q=json.loads((out/"motion-display-quality.json").read_text());r=q["refinement"];p=r["partition"]
+            self.assertEqual(p["state"],"SHARED_PARTITION")
+            self.assertGreater(p["source_interfaces"]["LUL:LLL"]["area_mm2"],0)
+            self.assertGreater(p["display_grid_interfaces"]["LUL:LLL"]["area_mm2"],0)
+            self.assertEqual(p["new_contact_pairs"],[])
+            self.assertTrue(r["source_lobes"]["LLL"]["source_boundary_contact"])
+            self.assertGreater(r["source_lobes"]["LLL"]["acquisition_face_voxels"]["2:min"],0)
+            self.assertGreater(q["layers"]["LLL"]["acquisition_pinned_vertices"],0)
+            self.assertGreater(q["layers"]["LUL"]["seam_pinned_vertices"],0)
+            self.assertEqual(p["overlap_samples"],0);self.assertEqual(p["unassigned_inside_samples"],0)
+            np.testing.assert_array_equal(lab,original)
+            # Failure must be visible, not reported as AR shared-partition success.
+            with patch("r6_motion_surface.shared_candidate",side_effect=ValueError("test guard")):
+                build(lab,a,out,"a"*64,"b"*64)
+            fallback=json.loads((out/"motion-display-quality.json").read_text())["refinement"]["partition"]
+            self.assertEqual(fallback["state"],"LEGACY_FALLBACK");self.assertEqual(len(fallback["candidate_failures"]),5)
+            self.assertNotIn("overlap_samples",fallback)
 
 if __name__=="__main__":unittest.main()

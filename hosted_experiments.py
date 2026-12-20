@@ -197,6 +197,10 @@ def queue(case,data):
             cases.fail(409,"PARENT_HASH_MISMATCH")
         req={"schema":"pulmo.hosted-experiment-request/1",**data,
              "anatomy_receipt_sha256":w().sha(case/"anatomy"/"anatomy-receipt.json")}
+        # Geometry revision is server-owned; preserve prior published requests
+        # and permit the same physical parameters to produce a new display.
+        if mode=="coupled_respiration" and data["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
+            req["display_refinement_profile"]="AR01-03/1"
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
@@ -275,6 +279,17 @@ def run_job(case,job):
             if req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
                 display=flow.read(package/"motion-display-quality.json")
                 if coupled.get("surface_representation")!="MASK_DERIVED_DISPLAY" or display.get("schema")!="pulmo.motion-display/1" or display.get("display_only") is not True or display.get("ct_sha256")!=coupled.get("ct_sha256") or display.get("lobes_mask_sha256")!=coupled.get("lobes_mask_sha256") or display.get("display_sha256")!=coupled.get("display_surface_sha256") or set(display.get("layers",{}))!={"LUL","LLL","RUL","RML","RLL"}:raise ValueError("Motion display lineage mismatch")
+                refinement=display.get("refinement",{})
+                partition=refinement.get("partition",{})
+                if refinement.get("profile")!="AR01-03/1" or set(refinement.get("source_lobes",{}))!=set(display["layers"]) or partition.get("state") not in {"SHARED_PARTITION","LEGACY_FALLBACK"}:
+                    raise ValueError("Motion refinement provenance mismatch")
+                if partition["state"]=="SHARED_PARTITION":
+                    if any(partition.get(k)!=0 for k in ("overlap_samples","unassigned_inside_samples","outside_samples")) or partition.get("new_contact_pairs")!=[]:
+                        raise ValueError("Motion shared partition guard mismatch")
+                    for layer in display["layers"].values():
+                        fair=layer.get("fairing",{})
+                        if not (0<=fair.get("max_shift_mm",-1)<=.85 and 0<=fair.get("free_vertex_laplacian_rms_after_mm",-1)<=fair.get("free_vertex_laplacian_rms_before_mm",-1)+1e-10 and fair.get("triangle_orientation_guard_passed") is True):
+                            raise ValueError("Motion exterior fairing guard mismatch")
                 for key,rel in (("display_surface_sha256","motion-display.glb"),("display_quality_sha256","motion-display-quality.json")):
                     if coupled.get(key)!=flow.sha(package/rel) or coupled.get("assets",{}).get(rel,{}).get("sha256")!=coupled.get(key):raise ValueError("Motion display asset mismatch")
             else:needed.extend([("native_surface_sha256","atlas/surfaces/atlas.glb"),("surface_quality_sha256","atlas/surfaces/quality.json")])

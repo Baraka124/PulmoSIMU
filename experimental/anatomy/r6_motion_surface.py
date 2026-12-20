@@ -1,19 +1,25 @@
 """Bounded five-lobe display derivation from immutable native labels.
 
 Motion and all numerical mechanics remain defined on native voxel centers.
-The GLB is an independently extracted, smoothed display candidate, not an
+The GLB is a shared-partition or explicitly audited fallback display candidate, not an
 anatomical measurement, a registration, or a replacement for atlas surfaces.
 """
 import json
 from pathlib import Path
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.sparse import csr_matrix
+from scipy.spatial import cKDTree
 from atlas_territories import grid,validate_labels,LOBES
 from atlas_mesh import frame,glb
 from regional_twin import sha
 
 MAX_FACES=300_000
 MAX_VOLUME_ERROR=.20
+MAX_SHARED_POINTS=9_000_000
+MAX_NATIVE_CROP=60_000_000
+MAX_FAIR_SHIFT_MM=.85
+PROFILE="AR01-03/1"
 
 def extract(mask,a,s):
     from skimage.measure import marching_cubes
@@ -55,17 +61,190 @@ def extract(mask,a,s):
                     "self_intersections_assessed":False}
     raise ValueError("Bounded five-lobe display derivation failed volume or topology guard")
 
+def native_contacts(labels,s):
+    """Count source/display-grid shared voxel faces. Not observed fissures."""
+    counts=np.zeros((36,3),dtype=np.int64)
+    for axis in range(3):
+        left=[slice(None)]*3;right=left.copy();left[axis]=slice(None,-1);right[axis]=slice(1,None)
+        u,v=labels[tuple(left)],labels[tuple(right)]
+        valid=(u!=v)&(u!=0)&(v!=0)
+        x,y=u[valid],v[valid]
+        counts[:,axis]=np.bincount(np.minimum(x,y)*6+np.maximum(x,y),minlength=36)
+    return {f"{LOBES[i]}:{LOBES[j]}":{"faces":counts[i*6+j].tolist(),"area_mm2":float(counts[i*6+j]@(np.prod(s)/s))}
+            for i in LOBES for j in LOBES if i<j}
+
+def source_audit(labels,a,s):
+    boxes=ndi.find_objects(labels,max_label=5);quality={};samples={}
+    for i,name in LOBES.items():
+        box=boxes[i-1]
+        if box is None:raise ValueError("Missing source lobe")
+        mask=labels[box]==i;origin=np.array([v.start for v in box]);n=int(mask.sum())
+        cc,nc=ndi.label(mask);sizes=np.bincount(cc.ravel())[1:];del cc
+        faces={}
+        for axis,v in enumerate(box):
+            for side,index in (("min",0),("max",-1)):
+                if (v.start==0 if side=="min" else v.stop==labels.shape[axis]):
+                    faces[f"{axis}:{side}"]=int(np.count_nonzero(np.take(mask,index,axis=axis)))
+        # Changes in occupied cross-section along each acquired index axis.
+        deltas=[]
+        for axis in range(3):
+            area=mask.sum(axis=tuple(k for k in range(3) if k!=axis),dtype=np.int64)*np.prod(s)/s[axis]
+            deltas.append(float(np.percentile(np.abs(np.diff(area)),95)) if len(area)>1 else 0.)
+        boundary=mask&~ndi.binary_erosion(mask,border_value=0)
+        ids=np.flatnonzero(boundary.ravel());ids=ids[::max(1,int(np.ceil(len(ids)/12000)))]
+        points=np.column_stack(np.unravel_index(ids,mask.shape))+origin
+        samples[name]=points@a[:3,:3].T+a[:3,3]
+        quality[name]={"source_voxels":n,"component_count_6":int(nc),
+            "largest_component_fraction":float(sizes.max()/n),"acquisition_face_voxels":faces,
+            "source_boundary_contact":bool(faces),"slice_area_step_p95_mm2":deltas,
+            "source_boundary_sample_count":int(len(ids))}
+    return quality,samples
+
+def closed_edges(f):
+    edges=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),axis=1)
+    _,multiplicity=np.unique(edges,axis=0,return_counts=True)
+    return bool(np.all(multiplicity==2))
+
+def volume(p,f):
+    tri=p[f]-p.mean(axis=0)
+    return float(np.einsum("ij,ij->i",tri[:,0],np.cross(tri[:,1],tri[:,2])).sum()/6)
+
+def fair_surface(p,f,pinned,source_mm3):
+    """Feature-aware bounded Taubin pass on exterior vertices only.
+    Ownership seams and acquisition caps are pinned; no connectivity changes.
+    Reject triangle inversions, excessive drift, or non-improvement.
+    """
+    pairs=np.unique(np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),axis=1),axis=0)
+    rows=np.r_[pairs[:,0],pairs[:,1]];cols=np.r_[pairs[:,1],pairs[:,0]]
+    deg=np.bincount(rows,minlength=len(p))
+    if np.any(deg==0):raise ValueError("Unconnected display vertex")
+    adj=csr_matrix((1./deg[rows],(rows,cols)),shape=(len(p),len(p)))
+    tri=p[f];original_cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]);norm=np.zeros_like(p)
+    for i in range(3):np.add.at(norm,f[:,i],original_cross)
+    length=np.linalg.norm(norm,axis=1)
+    if np.any(length<=1e-12):raise ValueError("Undefined surface normal")
+    norm/=length[:,None]
+    curvature=np.clip(1.-np.sum(norm*(adj@norm),axis=1),0.,2.)
+    weights=np.clip((.30-curvature)/.25,0.,1.);weights[pinned]=0.
+    free=weights>0
+    def rough(q):
+        return float(np.sqrt(np.mean(np.sum(((adj@q)-q)[free]**2,axis=1)))) if np.any(free) else 0.
+    before=rough(p);q=p.copy()
+    for _ in range(3):
+        for factor in (.36,-.37):
+            q+=factor*weights[:,None]*((adj@q)-q)
+            displacement=q-p;distance=np.linalg.norm(displacement,axis=1)
+            q=p+displacement*np.minimum(1,MAX_FAIR_SHIFT_MM/np.maximum(distance,1e-12))[:,None]
+    t=q[f];cross=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])
+    shift=float(np.max(np.linalg.norm(q-p,axis=1)));after=rough(q)
+    valid=np.all(np.linalg.norm(cross,axis=1)>1e-10) and np.all(np.sum(cross*original_cross,axis=1)>0) and abs(volume(q,f)/source_mm3-1)<=MAX_VOLUME_ERROR and after<=before+1e-10
+    if not valid:q=p;after=before;shift=0.
+    return q,{"state":"APPLIED" if valid and shift>1e-8 else "UNCHANGED_GUARD",
+              "pinned_vertices":int(pinned.sum()),"feature_protected_vertices":int((~pinned&~free).sum()),
+              "max_shift_mm":shift,"displacement_limit_mm":MAX_FAIR_SHIFT_MM,
+              "free_vertex_laplacian_rms_before_mm":before,"free_vertex_laplacian_rms_after_mm":after,
+              "triangle_orientation_guard_passed":bool(valid or np.array_equal(q,p))}
+
+def shared_candidate(labels,a,s,source,samples,source_interfaces,spacing,sigma):
+    """Common physical grid, common envelope, disjoint continuous ownership.
+    Five score fields share one zero-level interface wherever two labels meet.
+    This checks sample occupancy, not exact continuous triangle intersections.
+    """
+    from skimage.measure import marching_cubes
+    boxes=ndi.find_objects(labels,max_label=5)
+    lo=np.min([[v.start for v in box] for box in boxes],axis=0);hi=np.max([[v.stop for v in box] for box in boxes],axis=0)
+    pad=np.ceil(4*sigma/s).astype(int)+2
+    shape=hi-lo+2*pad
+    if np.prod(shape)>MAX_NATIVE_CROP:raise ValueError("Native crop budget")
+    start=lo-pad
+    native=np.pad(labels[tuple(slice(int(x),int(y)) for x,y in zip(lo,hi))],[(int(n),int(n)) for n in pad])
+    dims=np.maximum(3,np.ceil((shape-1)*s/spacing).astype(int)+1)
+    if np.prod(dims)>MAX_SHARED_POINTS:raise ValueError("Shared grid budget")
+    step=(shape-1)/(dims-1);resampled_s=s*step
+    scores=[];envelope=np.full(tuple(dims),-.5,dtype=np.float32)
+    top=np.full(tuple(dims),-np.inf,dtype=np.float32);second=top.copy();owner=np.zeros(tuple(dims),dtype=np.uint8)
+    for i in LOBES:
+        f=ndi.gaussian_filter((native==i).astype(np.float32),sigma/s,mode="constant")
+        f=ndi.zoom(f,dims/shape,order=1,mode="constant",prefilter=False)
+        envelope+=f
+        # Deterministic sub-precision preference breaks exact ownership ties.
+        f+=np.float32(i*1e-6);scores.append(f)
+        above=f>top;second=np.where(above,top,np.maximum(second,f));top=np.maximum(top,f);owner[above]=i
+    del native
+    # Never create a display surface outside the native acquisition voxel extent.
+    for axis in range(3):
+        ix=start[axis]+step[axis]*np.arange(dims[axis]);bound=np.minimum(ix+.5,labels.shape[axis]-.5-ix)*s[axis]/max(sigma,1.)
+        broadcast=[1,1,1];broadcast[axis]=len(ix)
+        np.minimum(envelope,bound.reshape(broadcast),out=envelope)
+    inside=envelope>0;partition=np.where(inside,owner,0).astype(np.uint8)
+    interfaces=native_contacts(partition,resampled_s)
+    new=[k for k,q in interfaces.items() if q["area_mm2"]>0 and source_interfaces[k]["area_mm2"]==0]
+    if new:raise ValueError("New lobar contacts on shared grid")
+    occupancy=np.zeros(tuple(dims),dtype=np.uint8);layers=[];quality={}
+    for i,name in LOBES.items():
+        score=scores[i-1];competitor=np.where(owner==i,second,top)
+        margin=score-competitor;field=np.minimum(envelope,margin)
+        occupancy+=(field>0)
+        try:ijk,f,_,_=marching_cubes(field,0.,allow_degenerate=False,method="lewiner")
+        except (ValueError,RuntimeError) as e:raise ValueError("Empty shared surface") from e
+        if not 0<len(f)<=MAX_FACES:raise ValueError("Shared face budget")
+        native_ijk=ijk*step+start;p=native_ijk@a[:3,:3].T+a[:3,3];f=f.astype(np.int32)
+        vol=volume(p,f)
+        if vol<0:f=f[:,[0,2,1]];vol=-vol
+        source_mm3=source[name]["source_voxels"]*abs(np.linalg.det(a[:3,:3]))
+        if vol<=0 or abs(vol/source_mm3-1)>MAX_VOLUME_ERROR or not closed_edges(f):raise ValueError("Shared geometry volume or edge guard")
+        # Ownership seam and its transition band stay fixed under exterior fairing.
+        seam=ndi.map_coordinates(margin,ijk.T,order=1,mode="nearest")<.22
+        cap=np.any((native_ijk+.5)*s<1.5,axis=1)|np.any((np.asarray(labels.shape)-.5-native_ijk)*s<1.5,axis=1)
+        p,smooth=fair_surface(p,f,seam|cap,source_mm3);vol=volume(p,f);err=vol/source_mm3-1
+        # Sampled point-to-boundary-center distances; not triangle Hausdorff distances.
+        p_sample=p[::max(1,int(np.ceil(len(p)/12000)))]
+        d=cKDTree(samples[name]).query(p_sample,k=1)[0];reverse=cKDTree(p_sample).query(samples[name],k=1)[0]
+        p95=float(np.percentile(d,95));reverse95=float(np.percentile(reverse,95))
+        if p95>max(4.,1.8*np.linalg.norm(s)) or reverse95>max(5.,2.2*np.linalg.norm(s)):raise ValueError("Source boundary-center fidelity guard")
+        layers.append((name,p,f));quality[name]={"source_voxels":source[name]["source_voxels"],"source_volume_mm3":source_mm3,"display_volume_mm3":vol,
+          "volume_difference_fraction":err,"display_triangles":len(f),"display_vertices":len(p),"filter_sigma_mm":sigma,
+          "interpolation":"LINEAR_COMMON_GRID","sampling_spacing_mm":resampled_s.tolist(),"closed_edges":True,
+          "source_boundary_contact":source[name]["source_boundary_contact"],"self_intersections_assessed":False,
+          "seam_pinned_vertices":int(seam.sum()),"acquisition_pinned_vertices":int(cap.sum()),"fairing":smooth,
+          "display_to_source_boundary_center_p95_mm":p95,"source_boundary_center_to_display_vertex_p95_mm":reverse95}
+    overlaps=int(np.count_nonzero(occupancy>1));unassigned=int(np.count_nonzero(inside&(occupancy==0)));outside=int(np.count_nonzero((~inside)&(occupancy>0)))
+    if overlaps or unassigned or outside:raise ValueError("Shared sample occupancy guard")
+    return layers,quality,{"state":"SHARED_PARTITION","sample_grid_shape":dims.tolist(),"sample_spacing_mm":resampled_s.tolist(),
+        "envelope_sigma_mm":sigma,"overlap_samples":overlaps,"unassigned_inside_samples":unassigned,"outside_samples":outside,
+        "new_contact_pairs":new,"source_interfaces":source_interfaces,"display_grid_interfaces":interfaces,
+        "lost_source_contact_pairs":[k for k,q in source_interfaces.items() if q["area_mm2"]>0 and interfaces[k]["area_mm2"]==0],
+        "triangle_intersections_assessed":False}
+
 def build(labels,affine,out,ct,mask_sha):
     a,s=grid(labels.shape,affine);validate_labels(labels)
-    out=Path(out);transform=frame(labels.shape,a);layers=[];quality={}
-    for i,name in LOBES.items():
-        p,f,q=extract(labels==i,a,s);layers.append((name,p,f));quality[name]=q
+    out=Path(out);transform=frame(labels.shape,a)
+    source,samples=source_audit(labels,a,s);contacts=native_contacts(labels,s)
+    sigma=float(np.clip(.8*max(s),2.3,3.2))
+    failures=[];layers=quality=partition=None
+    # Prefer gentle physical low-pass filtering, then reduce the strength if
+    # source fidelity or contact guards fail. No source label is relabeled.
+    for spacing,strength in [(1.15,sigma),(1.5,sigma),(1.8,1.8),(2.2,1.25),(2.6,.8)]:
+        try:
+            layers,quality,partition=shared_candidate(labels,a,s,source,samples,contacts,spacing,strength);break
+        except (ValueError,RuntimeError,MemoryError) as e:
+            failures.append({"nominal_spacing_mm":spacing,"sigma_mm":strength,"reason":str(e)[:100]})
+    if layers is None:
+        # Keep prior bounded display behavior available for difficult cases.
+        # Explicit fallback — never claim the newer partition guarantees.
+        layers=[];quality={}
+        for i,name in LOBES.items():
+            p,f,q=extract(labels==i,a,s);layers.append((name,p,f));quality[name]=q
+        partition={"state":"LEGACY_FALLBACK","source_interfaces":contacts,"triangle_intersections_assessed":False}
+    partition["candidate_failures"]=failures
     mesh=out/"motion-display.glb";mesh.write_bytes(glb(layers,transform))
     report={"schema":"pulmo.motion-display/1","ct_sha256":ct,"lobes_mask_sha256":mask_sha,
             "display_sha256":sha(mesh),"display_only":True,"clinical_navigation_allowed":False,"review":"PENDING",
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),
             "layers":quality,"triangles":sum(q["display_triangles"] for q in quality.values()),
-            "limitations":["Independent physically smoothed, cubic-resampled (or native fallback) 0.5 iso-surfaces of verified lobar masks; volume difference and closed-edge checks are technical display guards only.",
-                           "Gaps or intersections at lobar interfaces, acquisition caps, and segmentation errors may remain. No actual breathing scan or tissue mechanics."]}
+            "refinement":{"profile":PROFILE,"native_spacing_mm":s.tolist(),"acquisition_anisotropy_ratio":float(max(s)/min(s)),
+              "source_shape":list(labels.shape),"source_lobes":source,"partition":partition},
+            "limitations":["AR01–03 common-grid display candidates use physical low-pass smoothing, continuous label ownership and bounded exterior fairing. Legacy fallback is explicitly recorded. Native source and numerical physiology are unchanged.",
+                           "Sample occupancy and shared voxel faces are not exact triangle intersection or observed fissure tests. Boundary-center distances are sampled proxies, not Hausdorff distances. Acquisition caps, contacts, and segmentation errors may remain. No actual breathing scan or tissue mechanics."]}
     path=out/"motion-display-quality.json";path.write_text(json.dumps(report,allow_nan=False,separators=(",",":"))+"\n")
     return {f.name:{"sha256":sha(f),"bytes":f.stat().st_size} for f in (mesh,path)}

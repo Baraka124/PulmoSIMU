@@ -46,6 +46,12 @@ test('motion display assets must belong to exact result group and match five aud
  const q={schema:'pulmo.motion-display/1',ct_sha256:'ct',lobes_mask_sha256:'mask',display_sha256:'mesh',display_only:true,review:'PENDING',clinical_navigation_allowed:false,model_from_ras_mm:matrix,ras_from_model:matrix,triangles:5,layers:Object.fromEntries(names.map(l=>[l,{source_voxels:100,volume_difference_fraction:.02,closed_edges:true,display_triangles:1,display_vertices:3}]))};
  const parsed={triangles:5,layers:names.map(name=>({name,idx:[0,1,2],pos:Array(9).fill(0)}))};
  assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
+ q.refinement={profile:"AR01-03/1",native_spacing_mm:[.55,.55,2],source_lobes:Object.fromEntries(names.map(l=>[l,{source_voxels:100}])),partition:{state:"SHARED_PARTITION",overlap_samples:0,unassigned_inside_samples:0,outside_samples:0,new_contact_pairs:[]}};
+ for(const l of names)q.layers[l].fairing={max_shift_mm:.3,free_vertex_laplacian_rms_before_mm:.5,free_vertex_laplacian_rms_after_mm:.3,triangle_orientation_guard_passed:true};
+ assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
+ q.refinement.partition.overlap_samples=1;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/partition/);q.refinement.partition.overlap_samples=0;
+ q.layers.RML.fairing.max_shift_mm=1;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/fairing/);q.layers.RML.fairing.max_shift_mm=.3;
+ q.refinement.partition.state="LEGACY_FALLBACK";assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
  q.layers.RML.volume_difference_fraction=.21;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/RML/);
 });
 

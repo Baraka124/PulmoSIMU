@@ -123,8 +123,16 @@ class Experiments(unittest.TestCase):
         from fastapi import HTTPException
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
             with self.assertRaises(HTTPException):e.queue(self.case,{**data,"parameters":config()})
+            old_req={"schema":"pulmo.hosted-experiment-request/1",**data,"anatomy_receipt_sha256":w.sha(self.case/"anatomy"/"anatomy-receipt.json")}
+            old_job=self.case/"experiments"/e.digest(old_req);old_job.mkdir(parents=True)
+            w.atomic(old_job/"request.json",old_req)
+            e.set_state(old_job,"FAILED",mode="coupled_respiration")
             queued=e.queue(self.case,data);job=e.job_dir(self.case,queued["experiment_id"]);e.run_job(self.case,job)
             self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            self.assertNotEqual(job,old_job)
+            self.assertEqual(e.request_of(job)["display_refinement_profile"],"AR01-03/1")
+            self.assertEqual(e.queue(self.case,data)["experiment_id"],job.name)
+            self.assertEqual(e.request_of(old_job),old_req)
             pub=e.verify_result(job);self.assertIn("motion-display.glb",pub["assets"])
             self.assertIn("motion-display-quality.json",pub["assets"])
             self.assertFalse((a/"surfaces").exists())
