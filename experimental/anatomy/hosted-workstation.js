@@ -184,20 +184,82 @@ function controls(){
  const boundaryBox=$("coupled-boundary"),bound=draft?.boundary;boundaryBox.hidden=timing.hidden||bound?.constraint_profile!=="APEX_TO_BASE/1";
  if(!boundaryBox.hidden){let ok=true;for(const [id,key] of boundaryFields()){const input=$(id),v=bound[key];if(document.activeElement!==input)input.value=Number.isFinite(v)?(key==="apical_strain_fraction"?100*v:v):"";input.disabled=!signed||busy;ok=ok&&Number.isFinite(v)&&v>=0&&v<=(key==="apical_strain_fraction"?1:100);}$("boundary-summary").textContent=ok?"Assumed limits, not measured chest wall or diaphragm.":"Enter all motion limits within the stated ranges.";if(!ok)$("run").disabled=true;}
  const gate=$("experiment-gate");if(gate){const checks=[["Authorized session",signed],["Solver configuration",!!caps?.physiology_configured],["Parent selected",!!$("parent").value],["Explicit parameters present",!!$("parameters").value.trim()],["Research review attested",$("experiment-review").checked]];gate.replaceChildren(...checks.map(([name,ok])=>el("div",(ok?"✓ ":"○ ")+name)));}
+ for(const b of document.querySelectorAll(".lifecycle-delete"))b.disabled=!signed||busy||refreshing||b.dataset.blocked==="true";
  $("connection").textContent=signed?"CONNECTED":caps?.ready?"RUNTIME READY":caps?"SERVICE REACHABLE":"OFFLINE";
 }
 function resetView(){endInspection();surface.clear();$("surface-pane").hidden=true;$("graph-pane").hidden=false;$("ct-overview").replaceChildren();$("ct-overview").hidden=true;graph=null;flow=null;branchHighlight=null;unsupportedEdges=null;rodPreview=null;$("result").replaceChildren();draw();}
 function clearCase(){pendingResult=null;ctLink=null;setLayout("focus",false);$("report-downloads").replaceChildren();registry.clear();campusStation='anatomy';closeImmersive();campusAccess.clear();renderCampusAccess();selected=null;record=null;assets=[];jobs=[];resetView();$("anatomy-review").checked=false;$("experiment-review").checked=false;$("parameters").value="";render();}
-function reset(){diagnosticHistory.clear();epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
+function reset(){newCases.clear();newRuns.clear();reusedRuns.clear();diagnosticHistory.clear();epoch++;busy=false;refreshing=false;client.clear();rows=[];$("source").value="";$("password").value="";$("research").checked=false;$("hu").checked=false;clearCase();renderList();}
 async function action(fn){
  if(busy||refreshing)return;busy=true;const token=epoch;controls();
  try{await fn(token);}
  catch(e){if(token===epoch){if(!client.valid()&&!$("signin").hidden)status("Sign-in or service request failed.");else if(!client.valid()){reset();status("Session ended. Sign in again.");}else status(e.message?.includes("CT_INTENSITY_NOT_SUITABLE")?"Input blocked: use the original CT volume, not a segmentation mask.":e.message||"Request failed.");}}
  finally{if(token===epoch){busy=false;controls();}}
 }
+const newCases=new Set(),newRuns=new Set(),reusedRuns=new Set();
+const lifecycleEnabled=()=>!!caps?.release_features?.includes("case_experiment_lifecycle");
+const runKey=(id,j)=>id+":"+j;
+function dateStamp(value,legacy=false){
+ const time=new Date(value||"");if(!Number.isFinite(time.getTime()))return legacy?"Date unavailable · legacy":"Date unavailable";
+ return time.toLocaleString(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+(legacy?" · file date (legacy)":"");
+}
+function deletionError(e){
+ return ({EXPERIMENT_HAS_DEPENDENTS:"This experiment has dependent results. Delete those first.",
+  CASE_PROCESSING:"This case is processing. Wait until it finishes.",
+  EXPERIMENT_PROCESSING:"This experiment is running. Wait until it finishes.",
+  INGESTION_BUSY:"The computational service is busy. Wait until the current job finishes and retry.",
+  DELETE_INTEGRITY_FAILURE:"Deletion stopped because storage integrity could not be verified.",
+  CASE_NOT_FOUND:"This case no longer exists. Refresh the case list.",
+  EXPERIMENT_NOT_FOUND:"This experiment no longer exists. Refresh the run history."})[e.code]||(e.status===429?"The computational service is busy. Wait until the current job finishes and retry.":e.message);
+}
+function deleteButton(label,blocked,reason,click){
+ const b=el("button","Delete","lifecycle-delete");b.type="button";b.setAttribute("aria-label",label);b.dataset.blocked=String(blocked);b.disabled=busy||refreshing||blocked;b.title=reason||label;b.onclick=click;return b;
+}
+function removeCase(r){
+ if(busy||refreshing||!lifecycleEnabled())return;
+ const id=r.case_id;
+ if(!window.confirm("Permanently delete case "+id.slice(0,8)+"?\n\nThis removes its original CT, normalized images, anatomy, ALL experiments and derived results. This cannot be undone. Export anything you need first."))return;
+ action(async run=>{
+  let result;try{result=await client.deleteCase(id);}catch(e){if(run===epoch)throw Error(deletionError(e));return;}
+  if(run!==epoch)return;
+  if(result?.deleted!==true||result.case_id!==id)throw Error("Deletion was not confirmed. Refresh before retrying.");
+  rows=rows.filter(x=>x.case_id!==id);newCases.delete(id);diagnosticHistory.delete(id);
+  for(const set of [newRuns,reusedRuns])for(const key of set)if(key.startsWith(id+":"))set.delete(key);
+  if(selected===id){clearCase();document.dispatchEvent(new Event("pulmo-open-anatomy"));}
+  renderList();status(result.cleanup_pending?"Case removed from inventory; storage cleanup pending.":"Case permanently deleted.");await refresh();
+ });
+}
+function removeRun(j){
+ if(busy||refreshing||!lifecycleEnabled())return;
+ const id=selected,job=j.experiment_id;
+ if(!id||!window.confirm("Permanently delete experiment "+job.slice(0,8)+"?\n\nIts parameters, results and derived files will be removed. The source CT, anatomical model and other experiments remain. This cannot be undone."))return;
+ action(async run=>{
+  let result;try{result=await client.deleteExperiment(id,job);}catch(e){if(run===epoch)throw Error(deletionError(e));return;}
+  if(run!==epoch||selected!==id)return;
+  if(result?.deleted!==true||result.experiment_id!==job)throw Error("Deletion was not confirmed. Refresh before retrying.");
+  newRuns.delete(runKey(id,job));reusedRuns.delete(runKey(id,job));
+  if(pendingResult?.experimentId===job)pendingResult=null;
+  closeImmersive();resetView();campusAccess.clear();registry.clear();$("report-downloads").replaceChildren();
+  assets=assets.filter(a=>a.group!==job);jobs=jobs.filter(x=>x.experiment_id!==job).map(x=>({...x,dependent_experiment_ids:(x.dependent_experiment_ids||[]).filter(v=>v!==job)}));
+  $("experiment-review").checked=false;render();document.dispatchEvent(new Event("pulmo-open-experiments"));
+  status(result.cleanup_pending?"Experiment removed from inventory; storage cleanup pending.":"Experiment permanently deleted.");await refresh();
+ });
+}
 function renderList(){
  const list=$("case-list");list.replaceChildren();
- for(const r of rows){if(!uuid.test(r.case_id))continue;const b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.dataset.state=labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":r.workflow?.state||r.state||"";b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT INPUT BLOCKED":(r.workflow?.state||r.state||"").replaceAll("_"," ")));b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;status("Research case selected · inspect available source evidence.");renderList();render();refresh();});list.append(b);}
+ const ordered=[...rows].filter(r=>uuid.test(r.case_id)).sort((a,b)=>(Date.parse(b.received_at)||0)-(Date.parse(a.received_at)||0)||String(a.case_id).localeCompare(String(b.case_id)));
+ if(client.valid()){const label=el("div",ordered.length+" research case"+(ordered.length===1?"":"s")+" · newest first","lifecycle-list-label");list.append(label);}
+ for(const r of ordered){
+  const row=el("div",undefined,"case-history-row"),b=el("button",undefined,"record");b.type="button";b.setAttribute("aria-pressed",String(selected===r.case_id));b.dataset.state=labelLikeInput(r.workflow)&&r.workflow?.state!=="ANATOMY_REVIEW_PENDING"?"CT_INPUT_BLOCKED":r.workflow?.state||r.state||"";
+  b.append(el("strong","Case "+r.case_id.slice(0,8)),el("span",b.dataset.state.replaceAll("_"," ")),el("small","Created: "+dateStamp(r.received_at),"lifecycle-date"));
+  if(newCases.has(r.case_id))b.append(el("small","Created this session","lifecycle-new"));
+  b.addEventListener("click",()=>{if(busy)return;epoch++;busy=false;refreshing=false;clearCase();selected=r.case_id;record=r;status("Research case selected · inspect available source evidence.");renderList();render();refresh();});row.append(b);
+  if(lifecycleEnabled()){
+   const blocked=["NORMALIZING","ANATOMY_RUNNING"].includes(r.workflow?.state)||(r.case_id===selected&&jobs.some(j=>j.state==="RUNNING"));
+   row.append(deleteButton("Delete case "+r.case_id.slice(0,8),blocked,blocked?"Wait for active processing to finish":"Delete this case and all its experiments",()=>removeCase(r)));
+  }
+  list.append(row);
+ }
 }
 function stages(state){
  const steps=["Receipt","Normalization","Reconstruction","Geometry","Experiments"];
@@ -284,7 +346,7 @@ function parentOptions(){
  const previous=$("parent").value,mode=$("mode").value;
  const list=assets.filter(a=>mode==="cardiopulmonary"?a.group!=="anatomy"&&a.name==="coupled-respiration-experiment.json":mode==="coupled_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&coupledRequirements.every(n=>assets.some(x=>x.group==="anatomy"&&x.name===n)):mode==="dynamic_respiration"?a.group==="anatomy"&&a.name==="atlas/territories.json"&&assets.some(x=>x.group==="anatomy"&&x.name==="lung-model/lobes.nii.gz")&&assets.some(x=>x.group==="anatomy"&&x.name==="atlas/quality.json"):mode==="spatial_twin"?a.name==="atlas/network-graph.json"&&a.group==="anatomy":mode==="regional_twin"?a.name==="atlas/vascular.json"&&a.group==="anatomy":mode==="prepare_wall_domains"?a.name==="anatomy-receipt.json"&&assets.some(x=>x.name==="regions/airway-wall/mask.nii.gz"):["linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.name==="coupled-preparation.json"&&a.group!=="anatomy":mode==="steady_airway"?a.name==="branches/branch-analysis.json":(mode==="fluid_fem"||mode==="transient_fem")?a.name==="domain/domain.json"&&record?.workflow?.anatomy?.domain?.volume_mesh===true&&!record?.workflow?.anatomy?.domain?.solver_budget_exceeded:mode==="arterial_haemodynamics"?a.name==="regions/artery/branches/branch-analysis.json":mode==="venous_haemodynamics"?a.name==="regions/vein/branches/branch-analysis.json":a.name==="flow-experiment.json"&&a.group!=="anatomy");
  $("parent").replaceChildren(el("option","Select verified parent"));$("parent").firstChild.value="";
- for(const a of list){const op=el("option",a.name+(a.group==="anatomy"?"":" · "+a.group.slice(0,8)));op.value=a.asset_id;$("parent").append(op);}
+ for(const a of list){const j=typeof jobs!=="undefined"?jobs.find(x=>x.experiment_id===a.group):null;const op=el("option",a.name+(a.group==="anatomy"?"":" · "+a.group.slice(0,8)+(j?.created_at?" · "+dateStamp(j.created_at,j.created_at_source==="REQUEST_FILE_MTIME"):"")));op.value=a.asset_id;$("parent").append(op);}
  if(list.some(a=>a.asset_id===previous))$("parent").value=previous;
  else if(list.length===1)$("parent").value=list[0].asset_id;
  $("parent").disabled=!list.length;
@@ -326,22 +388,40 @@ function render(){
   const b=el("button","Save");b.addEventListener("click",()=>action(async run=>{const bytes=await client.asset(selected,a);if(run!==epoch)return;const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"})),link=el("a");link.href=url;link.download=a.name.split("/").pop();link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));r.append(b);r.dataset.assetGroup=a.group==="anatomy"?(a.name.startsWith("atlas/")?"atlas":"anatomy"):"experiment";r.dataset.assetName=a.name.toLowerCase();list.append(r);
  }
  const applyFilter=()=>{let n=0;for(const row of list.children){row.hidden=!(row.dataset.assetName.includes(search.value.trim().toLowerCase())&&(filter.value==="all"||row.dataset.assetGroup===filter.value));if(!row.hidden)n++;}count.textContent=n+" of "+assets.length+" listed artifacts";};search.oninput=filter.onchange=applyFilter;applyFilter();
- $("jobs").replaceChildren(...jobs.map(j=>{const row=el("div",undefined,"job");row.dataset.state=j.state;const names={dynamic_respiration:"Regional breathing",coupled_respiration:"Coupled 3D breathing",cardiopulmonary:"Perfusion and gas exchange"};row.append(el("strong",names[j.mode]||String(j.mode||"Experiment").replaceAll("_"," ")),el("span",j.state.replaceAll("_"," ").toLowerCase(),"job-state"),el("small",j.experiment_id.slice(0,8),"job-id"));
- const result=resultForJob(j);
- if(result){const b=el("button","Open result");b.type="button";b.onclick=()=>action(run=>openResult(result,run));row.append(b);}
+ const orderedJobs=[...jobs].sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||a.experiment_id.localeCompare(b.experiment_id));
+ $("jobs").replaceChildren();
+ if(orderedJobs.length)$("jobs").append(el("div",orderedJobs.length+" run"+(orderedJobs.length===1?"":"s")+" · newest first","lifecycle-list-label"));
+ for(const j of orderedJobs){const row=el("div",undefined,"job");row.dataset.state=j.state;
+ const names={dynamic_respiration:"Regional breathing",coupled_respiration:"Coupled 3D breathing",cardiopulmonary:"Perfusion and gas exchange"};row.append(el("strong",names[j.mode]||String(j.mode||"Experiment").replaceAll("_"," ")),el("span",j.state.replaceAll("_"," ").toLowerCase(),"job-state"),el("small",j.experiment_id.slice(0,8),"job-id"));
+ const date=el("small","Created: "+dateStamp(j.created_at,j.created_at_source==="REQUEST_FILE_MTIME"),"lifecycle-date job-date");row.append(date);
+ if(j.updated_at&&j.updated_at!==j.created_at)row.append(el("small","Updated: "+dateStamp(j.updated_at),"lifecycle-date job-date"));
+ const key=runKey(selected,j.experiment_id);
+ if(newRuns.has(key))row.append(el("small","Created this session","lifecycle-new job-date"));
+ else if(reusedRuns.has(key))row.append(el("small","Existing request reused","lifecycle-new job-date"));
+ if(j.parent_experiment_id)row.append(el("small","Parent: "+j.parent_experiment_id.slice(0,8),"lifecycle-date job-date"));
+ const result=resultForJob(j),actions=el("div",undefined,"lifecycle-job-actions");
+ if(result){const b=el("button","Open result");b.type="button";b.onclick=()=>action(run=>openResult(result,run));actions.append(b);}
  if(j.reason)row.append(el("p",j.reason));
- if(caps?.release_features?.includes("bounded_retry")&&caps?.physiology_configured&&j.state==="FAILED"&&["EXECUTION_TIMEOUT","ENGINE_REJECTED_CONFIGURATION_OR_RESOURCE_FAILURE"].includes(j.reason)&&(j.manual_retries||0)<2){const b=el("button","Retry same experiment");b.addEventListener("click",()=>{if(!window.confirm("Retry the same immutable experiment?"))return;action(async run=>{await client.retryExperiment(selected,j.experiment_id);if(run!==epoch)return;status("Experiment requeued.");await refresh();});});row.append(b);}return row;}));parentOptions();controls();
+ if(caps?.release_features?.includes("bounded_retry")&&caps?.physiology_configured&&j.state==="FAILED"&&["EXECUTION_TIMEOUT","ENGINE_REJECTED_CONFIGURATION_OR_RESOURCE_FAILURE"].includes(j.reason)&&(j.manual_retries||0)<2){const b=el("button","Retry same experiment");b.addEventListener("click",()=>{if(!window.confirm("Retry the same immutable experiment?"))return;action(async run=>{await client.retryExperiment(selected,j.experiment_id);if(run!==epoch)return;status("Experiment requeued.");await refresh();});});actions.append(b);}
+ if(lifecycleEnabled()){
+  const dependencies=j.dependent_experiment_ids||[],blocked=j.state==="RUNNING"||dependencies.length>0;
+  if(dependencies.length)row.append(el("small","Required by "+dependencies.length+" dependent run"+(dependencies.length===1?"":"s")+" · delete dependent results first","lifecycle-dependency"));
+  actions.append(deleteButton("Delete experiment "+j.experiment_id.slice(0,8),blocked,dependencies.length?"Delete dependent results first":blocked?"Wait until the experiment finishes":"Permanently delete experiment",()=>removeRun(j)));
+ }
+ if(actions.childNodes.length)row.append(actions);$("jobs").append(row);}
+ parentOptions();controls();
 }
 async function refresh(){
  if(!client.valid()||refreshing||immersiveViewer||inspection)return;refreshing=true;controls();const run=epoch,id=selected;
  try{
   const list=await client.list();if(run!==epoch)return;rows=list.cases||[];renderList();
+  if(id&&!rows.some(r=>r.case_id===id)){clearCase();renderList();document.dispatchEvent(new Event("pulmo-open-anatomy"));status("The selected case was removed.");return;}
   if(id){const next=await client.case(id);if(run!==epoch)return;record=next;
    try{await campusAccess.select(id);}catch(e){if(run===epoch)campusAccess.clear();}if(run!==epoch)return;renderCampusAccess();
    if(next.workflow?.state==="ANATOMY_REVIEW_PENDING"){
     const [a,j]=await Promise.all([client.assets(id),client.jobs(id)]);if(run!==epoch)return;assets=a.assets||[];jobs=j.experiments||[];
    }else{assets=[];jobs=[];}
-   render();
+   renderList();render();
    if(pendingResult?.caseId===id){
     const job=jobs.find(j=>j.experiment_id===pendingResult.experimentId),result=job&&resultForJob(job);
     if(result){pendingResult=null;try{await openResult(result,run);}catch(e){if(run===epoch)status("Result ready; open it in Experiments. "+e.message);}}
@@ -947,9 +1027,9 @@ async function loadCt(run,indices=null,mask=null,window=[-600,1500]){
  status(mask?"Verified binary segmentation overlay · native voxel planes.":"Source-verified CT overview loaded. Native voxel planes; not anatomical orientation labels.");
 }
 $("inspect-ct").addEventListener("click",()=>action(run=>loadCt(run)));
-$("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
+$("upload").addEventListener("click",()=>action(async run=>{status("Transferring original CT…");const r=await client.upload($("source").files[0],$("research").checked,$("hu").checked,caps.research_intake_max_bytes);if(run!==epoch)return;refreshing=false;clearCase();selected=r.case_id;record=r;newCases.add(r.case_id);$("source").value="";$("research").checked=false;$("hu").checked=false;status("Case received; workflow state will update automatically.");await refresh();}));
 $("anatomy").addEventListener("click",()=>action(async run=>{await client.anatomy(selected,record.workflow.normalized.sha256);if(run!==epoch)return;$("anatomy-review").checked=false;status("Reconstruction request queued.");await refresh();}));
-$("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);const queued=await client.experiment(selected,{mode,parent_experiment_id:["cardiopulmonary","transient_airway","linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;if(respiratoryResults[mode]&&typeof (queued?.experiment_id??queued?.experiment?.experiment_id)==="string"){pendingResult={caseId:selected,experimentId:queued.experiment_id??queued.experiment.experiment_id};if(inspection)resetView();document.dispatchEvent(new Event("pulmo-open-experiments"));}status("Experiment queued.");await refresh();}));
+$("run").addEventListener("click",()=>action(async run=>{const a=assets.find(x=>x.asset_id===$("parent").value),mode=$("mode").value;if(!a)throw Error("Verified parent required");const parameters=JSON.parse($("parameters").value);const queued=await client.experiment(selected,{mode,parent_experiment_id:["cardiopulmonary","transient_airway","linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"].includes(mode)?a.group:null,parent_sha256:a.sha256,parameters,review_attested:$("experiment-review").checked});if(run!==epoch)return;$("experiment-review").checked=false;const jobId=queued?.experiment_id??queued?.experiment?.experiment_id;if(typeof jobId==="string"){if(queued.reused===false)newRuns.add(runKey(selected,jobId));else if(queued.reused===true)reusedRuns.add(runKey(selected,jobId));}if(respiratoryResults[mode]&&typeof (queued?.experiment_id??queued?.experiment?.experiment_id)==="string"){pendingResult={caseId:selected,experimentId:queued.experiment_id??queued.experiment.experiment_id};if(inspection)resetView();document.dispatchEvent(new Event("pulmo-open-experiments"));}status(queued?.reused===true?"Identical experiment already exists · reusing existing run.":"Experiment queued.");await refresh();}));
 $("research-example").addEventListener("click",()=>{
  const mode=$("mode").value;if(!respiratoryResults[mode])return;
  if($("parameters").value.trim()&&!window.confirm("Replace parameter draft with the assumed research example?"))return;
@@ -1097,6 +1177,7 @@ $("parameter-template").addEventListener("click",()=>{advanced.open=true;});
 $("physio-draft").addEventListener("click",()=>{if($("parameters").value.trim()){open("experiments");advanced.open=true;}});
 evidenceTask.addEventListener("click",e=>{if(e.target instanceof HTMLButtonElement&&e.target.textContent==="Inspect")open("anatomy");});
 document.addEventListener("pulmo-open-experiments",()=>open("experiments"));
+document.addEventListener("pulmo-open-anatomy",()=>open("anatomy"));
 document.addEventListener("pulmo-open-ct",()=>open("imaging"));close.onclick=()=>open(b.classList.contains("experiment-open")?"result":"anatomy");
 $("toggle-workflow").hidden=true;
 

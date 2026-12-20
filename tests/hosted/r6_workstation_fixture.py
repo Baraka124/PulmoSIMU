@@ -44,5 +44,5 @@ with tempfile.TemporaryDirectory() as td:
   assert report["temporal_audit"]["alternate_steps_per_cycle"]==50;assert validate_evidence(report["temporal_audit"],report)
   c=e.queue(case,{"mode":"cardiopulmonary","parent_experiment_id":j["experiment_id"],"parent_sha256":w.sha(job/"result"/"coupled-respiration-experiment.json"),"review_attested":True,"parameters":params()});child=e.job_dir(case,c["experiment_id"]);e.run_job(case,child);assert e.job_status(child)["state"]=="RESULT_REVIEW_PENDING"
   inv=e.catalogue(case);payload={k:base64.b64encode((v[1]/v[2]).read_bytes()).decode() for k,v in inv.items()}
-  fixture={"record":{"case_id":id,"workflow":{"state":"ANATOMY_REVIEW_PENDING","normalized":{"sha256":"a"*64,"shape":list(lab.shape),"spacing_mm":[.8,1.1,2.4]},"anatomy":summary}},"assets":[v[0] for v in inv.values()],"jobs":[e.job_status(job),e.job_status(child)],"bytes":payload}
+  fixture={"record":{"case_id":id,"received_at":"2026-01-01T10:00:00+00:00","workflow":{"state":"ANATOMY_REVIEW_PENDING","normalized":{"sha256":"a"*64,"shape":list(lab.shape),"spacing_mm":[.8,1.1,2.4]},"anatomy":summary}},"assets":[v[0] for v in inv.values()],"jobs":e.list_jobs(case),"bytes":payload}
   Path(os.environ.get("PULMO_FIXTURE","/tmp/pulmo-fixture.json")).write_text(json.dumps(fixture))

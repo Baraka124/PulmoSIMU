@@ -28,6 +28,25 @@ class Experiments(unittest.TestCase):
         self.config={"mode":"steady_airway","parent_experiment_id":None,"parent_sha256":w.sha(index),"review_attested":True,
                      "parameters":{"selected_branch_ids":[0],"viscosity_Pa_s":1.8e-5,"density_kg_m3":1.2,"max_gap_mm":6,
                      "pressures_Pa":{"0":1.,"1":0.},"injections_m3_s":{},"operator_selection_attested":True}}
+    def test_queue_creation_and_reuse(self):
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
+            first=e.queue(self.case,self.config,include_disposition=True)
+            again=e.queue(self.case,self.config,include_disposition=True)
+            self.assertFalse(first["reused"]);self.assertTrue(again["reused"])
+            self.assertEqual(first["experiment_id"],again["experiment_id"])
+            self.assertEqual(first["created_at"],again["created_at"])
+            job=e.job_dir(self.case,first["experiment_id"])
+            e.set_state(job,"FAILED",reason="EXECUTION_TIMEOUT")
+            row=e.list_jobs(self.case)[0]
+            self.assertEqual(row["created_at"],first["created_at"])
+            self.assertEqual(row["created_at_source"],"RECORDED")
+            self.assertEqual(row["mode"],"steady_airway")
+            self.assertTrue(e.delete_experiment(self.case,job.name)["deleted"])
+            new=e.queue(self.case,self.config,include_disposition=True)
+            self.assertFalse(new["reused"])
+            self.assertEqual(new["experiment_id"],first["experiment_id"])
+            self.assertNotEqual(new["created_at"],first["created_at"])
+
     def test_execution_catalogue_and_tamper(self):
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary),patch.object(e,"RESERVE",1024**2):
             queued=e.queue(self.case,self.config)

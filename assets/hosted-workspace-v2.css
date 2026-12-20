@@ -349,3 +349,19 @@ body.shell-cases.ui-workspace-v2{
 .shell-cases.ui-workspace-v2 .dynamic-evidence-panels>details{min-width:0;max-width:100%;margin:0}
 .shell-cases.ui-workspace-v2 .dynamic-evidence-panels>details>summary{font-size:12px;overflow-wrap:anywhere}
 .shell-cases.ui-workspace-v2 .dynamic-temporal-review .dynamic-metrics{max-width:100%;overflow-x:auto}
+
+/* UI.18 · dated run history and unobtrusive, explicit destruction controls. */
+.shell-cases.ui-workspace-v2 .lifecycle-list-label{font-size:11px;color:#aabbd0;padding:5px 3px 4px;line-height:1.4}
+.shell-cases.ui-workspace-v2 .case-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;min-width:0}
+.shell-cases.ui-workspace-v2 .case-history-row .record{width:100%;margin:2px 0;min-width:0;gap:3px;text-align:left}
+.shell-cases.ui-workspace-v2 .case-history-row .record:only-child{grid-column:1/-1}
+.shell-cases.ui-workspace-v2 .lifecycle-date{font-size:11px;line-height:1.4;color:#aabbd0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.shell-cases.ui-workspace-v2 .lifecycle-new{font-size:11px;line-height:1.4;color:#9ec5fa;font-weight:600}
+.shell-cases.ui-workspace-v2 button.lifecycle-delete{min-height:32px;padding:5px 7px;border:1px solid transparent;background:transparent;color:#e5a69c;font-size:11px;white-space:nowrap;box-shadow:none}
+.shell-cases.ui-workspace-v2 button.lifecycle-delete:not(:disabled):hover,.shell-cases.ui-workspace-v2 button.lifecycle-delete:focus-visible{background:#3a272b;border-color:#805050;color:#ffd2c9}
+.shell-cases.ui-workspace-v2 button.lifecycle-delete:disabled{opacity:.42}
+.shell-cases.ui-workspace-v2 .job-date,.shell-cases.ui-workspace-v2 .lifecycle-dependency,.shell-cases.ui-workspace-v2 .lifecycle-job-actions{grid-column:1/-1;min-width:0}
+.shell-cases.ui-workspace-v2 .lifecycle-dependency{color:#d7b889;font-size:11px;line-height:1.4}
+.shell-cases.ui-workspace-v2 .lifecycle-job-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.shell-cases.ui-workspace-v2 .lifecycle-job-actions button{margin:0;min-height:34px}
+@media(max-width:839px){.shell-cases.ui-workspace-v2 button.lifecycle-delete{min-height:40px;padding:8px 10px}}

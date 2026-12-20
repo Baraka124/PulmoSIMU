@@ -43,7 +43,7 @@ jobs:
           assert caps["ready"] and caps["benchmark"]["status"]=="PASSED"
           assert all(x=="IMPORT_READY" for x in caps["workflows"].values())
           assert caps["medical_ingestion_enabled"] is False and caps["job_dispatch_enabled"] is False
-          for path,method in [("/v1/cases","POST"),("/v1/cases","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000/anatomy","POST"),("/v1/cases/00000000-0000-0000-0000-000000000000/experiments","POST"),("/v1/cases/00000000-0000-0000-0000-000000000000/assets","GET"),("/process","POST"),("/synthetic","POST"),("/jobs","GET"),("/docs","GET"),("/status/test","GET"),("/v1/capabilities","POST")]:
+          for path,method in [("/v1/cases","POST"),("/v1/cases","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000","GET"),("/v1/cases/00000000-0000-0000-0000-000000000000","DELETE"),("/v1/cases/00000000-0000-0000-0000-000000000000/experiments/"+("a"*64),"DELETE"),("/v1/cases/00000000-0000-0000-0000-000000000000/anatomy","POST"),("/v1/cases/00000000-0000-0000-0000-000000000000/experiments","POST"),("/v1/cases/00000000-0000-0000-0000-000000000000/assets","GET"),("/process","POST"),("/synthetic","POST"),("/jobs","GET"),("/docs","GET"),("/status/test","GET"),("/v1/capabilities","POST")]:
               try:
                   urllib.request.urlopen(urllib.request.Request(base+path,method=method),timeout=5)
               except urllib.error.HTTPError as e:

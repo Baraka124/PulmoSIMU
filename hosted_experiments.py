@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from datetime import datetime, timezone
 import re
 import shutil
 import subprocess
@@ -73,7 +74,7 @@ def job_dir(case,job_id):
     if not is_hash(job_id):
         cases.fail(404,"EXPERIMENT_NOT_FOUND")
     path=case/"experiments"/job_id
-    if path.is_symlink() or not (path/"request.json").is_file():
+    if (case/"experiments").is_symlink() or path.is_symlink() or (path/"request.json").is_symlink() or not (path/"request.json").is_file():
         cases.fail(404,"EXPERIMENT_NOT_FOUND")
     return path
 
@@ -92,6 +93,8 @@ def job_status(job):
 def set_state(job,state,**extra):
     previous=job_status(job) if (job/"state.json").is_file() else {}
     extra.setdefault("manual_retries",previous.get("manual_retries",0))
+    if "created_at" in previous: extra.setdefault("created_at",previous["created_at"])
+    extra.setdefault("updated_at",datetime.now(timezone.utc).isoformat())
     value={"schema":"pulmo.hosted-experiment-state/1","experiment_id":job.name,"state":state,
            "review":"PENDING","clinical_navigation_allowed":False,**extra}
     w().atomic(job/"state.json",value)
@@ -179,7 +182,7 @@ def parent_for(case,mode,parent_id,summary):
         cases.fail(409,"VOLUME_DOMAIN_REQUIRED")
     return case/"anatomy"/sub,summary["assets"][rel]["sha256"]
 
-def queue(case,data):
+def queue(case,data,*,include_disposition=False):
     if not enabled():
         cases.fail(503,"PHYSIOLOGY_NOT_CONFIGURED")
     if not isinstance(data,dict) or set(data)!={"mode","parent_experiment_id","parent_sha256","parameters","review_attested"} or data["review_attested"] is not True:
@@ -208,36 +211,64 @@ def queue(case,data):
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
+        if root.is_symlink(): raise ValueError("Unsafe experiment directory")
         dest=root/key
         if dest.exists():
             if request_of(dest)!=req:
                 raise ValueError("Experiment request collision")
-            return job_status(dest)
+            return {**job_view(dest),"reused":True} if include_disposition else job_status(dest)
         if len([p for p in root.iterdir() if is_hash(p.name)])>=MAX_EXPERIMENTS:
             cases.fail(507,"EXPERIMENT_COUNT_BUDGET")
         import tempfile
         stage=Path(tempfile.mkdtemp(prefix=".queue-",dir=root))
         try:
             w().atomic(stage/"request.json",req)
-            w().atomic(stage/"state.json",{"schema":"pulmo.hosted-experiment-state/1","experiment_id":key,
+            now=datetime.now(timezone.utc).isoformat()
+            w().atomic(stage/"state.json",{"created_at":now,"updated_at":now,"mode":mode,"schema":"pulmo.hosted-experiment-state/1","experiment_id":key,
                     "state":"QUEUED","review":"PENDING","clinical_navigation_allowed":False})
             stage.rename(dest)
             cases.syncdir(root)
         finally:
             if stage.exists(): shutil.rmtree(stage,ignore_errors=True)
-        return job_status(dest)
+        return {**job_view(dest),"reused":False} if include_disposition else job_status(dest)
     except (ValueError,TypeError,KeyError,OSError):
         cases.fail(409,"EXPERIMENT_INTEGRITY_OR_CONFIGURATION_FAILURE")
 
-def list_jobs(case):
+def job_paths(case):
     root=case/"experiments"
+    if root.is_symlink(): raise ValueError("Unsafe experiment directory")
     if not root.is_dir(): return []
-    return [job_status(p) for p in sorted(root.iterdir()) if is_hash(p.name) and p.is_dir() and not p.is_symlink()]
+    return [p for p in root.iterdir() if is_hash(p.name) and p.is_dir() and not p.is_symlink()]
+
+def file_date(path):
+    return datetime.fromtimestamp(path.stat().st_mtime,timezone.utc).isoformat()
+
+def job_view(job):
+    state=job_status(job);req=request_of(job)
+    return {**state,"mode":req["mode"],"parent_experiment_id":req.get("parent_experiment_id"),
+        "created_at":state.get("created_at") or file_date(job/"request.json"),
+        "created_at_source":"RECORDED" if state.get("created_at") else "REQUEST_FILE_MTIME",
+        "updated_at":state.get("updated_at") or file_date(job/"state.json")}
+
+def list_jobs(case):
+    jobs=[job_view(p) for p in job_paths(case)]
+    for row in jobs:
+        row["dependent_experiment_ids"]=[x["experiment_id"] for x in jobs if x["parent_experiment_id"]==row["experiment_id"]]
+    return sorted(jobs,key=lambda x:(x["created_at"],x["experiment_id"]),reverse=True)
+
+def delete_experiment(case,job_id):
+    """Only leaf runs may be withdrawn, under the shared worker lock."""
+    job=job_dir(case,job_id)
+    request_of(job)
+    if job_status(job)["state"]=="RUNNING": cases.fail(409,"EXPERIMENT_PROCESSING")
+    for sibling in job_paths(case):
+        if sibling!=job and request_of(sibling).get("parent_experiment_id")==job_id:
+            cases.fail(409,"EXPERIMENT_HAS_DEPENDENTS")
+    complete=cases.remove_tree(job,"experiment")
+    return {"experiment_id":job_id,"deleted":True,"cleanup_pending":not complete}
 
 def pending(case):
-    root=case/"experiments"
-    if not root.is_dir(): return []
-    return [p for p in sorted(root.iterdir()) if is_hash(p.name) and p.is_dir() and not p.is_symlink() and job_status(p)["state"] in PENDING]
+    return [p for p in sorted(job_paths(case)) if job_status(p)["state"] in PENDING]
 
 def run_job(case,job):
     flow=w()

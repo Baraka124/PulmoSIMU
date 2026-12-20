@@ -194,11 +194,14 @@ def tick():
         for uid in sorted(allowed):
             owner=root/uid
             if not owner.is_dir() or owner.is_symlink(): continue
+            cases.cleanup_deleted(owner)
             for case in owner.iterdir():
                 try:
                     if str(UUID(case.name))!=case.name: continue
                 except ValueError:
                     continue
+                if case.is_dir() and not case.is_symlink():
+                    cases.cleanup_deleted(case/"experiments")
                 if case.is_dir() and not case.is_symlink() and (case/"receipt.json").is_file() and status(case)["state"] in ("RECEIVED_UNVALIDATED","NORMALIZING","WAITING_STORAGE"):
                     pending.append(case)
                 elif case.is_dir() and not case.is_symlink() and (case/"receipt.json").is_file() and anatomy.enabled() and status(case)["state"] in ("ANATOMY_QUEUED","ANATOMY_RUNNING","ANATOMY_WAITING_STORAGE"):

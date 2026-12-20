@@ -57,6 +57,7 @@ async def hosted_guard(request: Request,call_next):
         request.method in ("GET","POST") and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments",path)) or (
         request.method=="GET" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/assets(?:/[a-f0-9]{64})?",path))
     case_route=case_route or (request.method=="POST" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}/experiments/[a-f0-9]{64}/retry",path))
+    case_route=case_route or (request.method=="DELETE" and re.fullmatch(r"/v1/cases/[a-f0-9-]{36}(?:/experiments/[a-f0-9]{64})?",path))
     if not read_only and not (case_route and cases.config() is not None):
         response=JSONResponse(status_code=503,content={"detail":"Processing disabled or route unavailable","code":"PROCESSING_NOT_ENABLED"})
     elif not getattr(request.app.state,"runtime",{}).get("ready"):
@@ -68,7 +69,7 @@ async def hosted_guard(request: Request,call_next):
 
 allowed=os.getenv("ALLOWED_ORIGIN","https://pulmosimu.vercel.app")
 app.add_middleware(CORSMiddleware,allow_origins=[allowed] if allowed.startswith("https://") or allowed.startswith("http://localhost:") else [],
-    allow_methods=["GET","POST"],allow_headers=["Authorization","Content-Type","X-Pulmo-Research-Attestation","X-Pulmo-CT-Quantity","X-Pulmo-Normalized-Sha256"])
+    allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type","X-Pulmo-Research-Attestation","X-Pulmo-CT-Quantity","X-Pulmo-Normalized-Sha256","X-Pulmo-Delete-Confirmation"])
 
 @app.get("/")
 async def root(request: Request):
@@ -88,7 +89,7 @@ async def capabilities(request: Request):
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
-            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight"]}
+            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight","case_experiment_lifecycle"]}
 
 @app.post("/v1/cases",status_code=201)
 async def create_case(request: Request):
@@ -107,6 +108,26 @@ async def get_case(case_id: str,request: Request):
     uid,root=await cases.authorized(request)
     receipt=await asyncio.to_thread(cases.read_receipt,root,uid,case_id)
     return {**receipt,"workflow":workflow.status(root/uid/case_id)}
+
+def confirmed_delete(request,identity):
+    if request.headers.get("content-length","0")!="0" or request.headers.get("transfer-encoding"):
+        cases.fail(400,"NO_BODY_EXPECTED")
+    if request.headers.get("x-pulmo-delete-confirmation")!=identity:
+        cases.fail(400,"EXPLICIT_DELETE_CONFIRMATION_REQUIRED")
+
+@app.delete("/v1/cases/{case_id}")
+async def delete_case(case_id: str,request: Request):
+    uid,root=await cases.authorized(request)
+    confirmed_delete(request,"case:"+case_id)
+    def claim():
+        lock=cases.acquire(root)
+        try:
+            return cases.delete_case(root,uid,case_id)
+        except (ValueError,KeyError,TypeError,OSError):
+            cases.fail(409,"DELETE_INTEGRITY_FAILURE")
+        finally:
+            os.close(lock)
+    return await asyncio.to_thread(claim)
 
 @app.get("/v1/cases/{case_id}/preview")
 async def preview_case(case_id: str,request: Request):
@@ -172,9 +193,25 @@ async def retry_anatomy(case_id: str,request: Request):
     def claim():
         lock=cases.acquire(root)
         try:
+            cases.read_receipt(root,case.parent.name,case.name)
             return hosted_release.retry_anatomy(case,expected)
         except (ValueError,KeyError,TypeError,OSError):
             cases.fail(409,"RETRY_INTEGRITY_FAILURE")
+        finally:
+            os.close(lock)
+    return await asyncio.to_thread(claim)
+
+@app.delete("/v1/cases/{case_id}/experiments/{job_id}")
+async def delete_experiment(case_id: str,job_id: str,request: Request):
+    uid,root=await cases.authorized(request)
+    confirmed_delete(request,"experiment:"+job_id)
+    def claim():
+        lock=cases.acquire(root)
+        try:
+            cases.read_receipt(root,uid,case_id)
+            return experiments.delete_experiment(root/uid/case_id,job_id)
+        except (ValueError,KeyError,TypeError,OSError):
+            cases.fail(409,"DELETE_INTEGRITY_FAILURE")
         finally:
             os.close(lock)
     return await asyncio.to_thread(claim)
@@ -187,6 +224,7 @@ async def retry_experiment(case_id: str,job_id: str,request: Request):
     def claim():
         lock=cases.acquire(root)
         try:
+            cases.read_receipt(root,case.parent.name,case.name)
             return hosted_release.retry_experiment(case,job_id)
         except (ValueError,KeyError,TypeError,OSError):
             cases.fail(409,"RETRY_INTEGRITY_FAILURE")
@@ -215,7 +253,8 @@ async def create_experiment(case_id: str,request: Request):
     def claim():
         lock=cases.acquire(root)
         try:
-            return experiments.queue(case,value)
+            cases.read_receipt(root,case.parent.name,case.name)
+            return experiments.queue(case,value,include_disposition=True)
         finally:
             os.close(lock)
     return await asyncio.to_thread(claim)
@@ -223,7 +262,10 @@ async def create_experiment(case_id: str,request: Request):
 @app.get("/v1/cases/{case_id}/experiments")
 async def list_experiments(case_id: str,request: Request):
     _,case=await owned_case(request,case_id)
-    return {"experiments":await asyncio.to_thread(experiments.list_jobs,case)}
+    try:
+        return {"experiments":await asyncio.to_thread(experiments.list_jobs,case)}
+    except (ValueError,TypeError,KeyError,OSError):
+        cases.fail(409,"EXPERIMENT_INTEGRITY_FAILURE")
 
 @app.get("/v1/cases/{case_id}/assets")
 async def list_assets(case_id: str,request: Request):
@@ -250,3 +292,4 @@ async def download_asset(case_id: str,asset_id: str,request: Request):
 if __name__=="__main__":
     import uvicorn
     uvicorn.run(app,host="0.0.0.0",port=int(os.getenv("PORT","8001")))
+

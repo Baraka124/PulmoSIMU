@@ -111,7 +111,8 @@ def check_capacity(root, length):
         for case in owner.iterdir():
             if not case.is_dir() or case.is_symlink():
                 continue
-            count += 1
+            if not case.name.startswith("."):
+                count += 1
             for asset in case.rglob("*"):
                 if asset.is_file() and not asset.is_symlink():
                     total += asset.stat().st_size
@@ -196,10 +197,15 @@ def read_receipt(root, uid, case_id):
         cid = str(UUID(case_id))
         if cid != case_id:
             raise ValueError()
-        path = root / uid / cid / "receipt.json"
-        if not path.is_file():
+        owner = root / uid
+        folder = owner / cid
+        path = folder / "receipt.json"
+        if owner.is_symlink() or folder.is_symlink() or path.is_symlink() or not path.is_file():
             fail(404, "CASE_NOT_FOUND")
-        return json.loads(path.read_text())
+        receipt = json.loads(path.read_text())
+        if receipt.get("case_id") != cid or receipt.get("schema") != "pulmo.case-receipt/1":
+            fail(409, "CASE_RECEIPT_INTEGRITY_FAILURE")
+        return receipt
     except (ValueError, FileNotFoundError):
         fail(404, "CASE_NOT_FOUND")
     except OSError:
@@ -208,7 +214,7 @@ def read_receipt(root, uid, case_id):
 
 def list_receipts(root, uid):
     owner = root / uid
-    if not owner.exists():
+    if not owner.exists() or owner.is_symlink():
         return []
     result = []
     for path in owner.iterdir():
@@ -218,8 +224,12 @@ def list_receipts(root, uid):
             cid = str(UUID(path.name))
         except ValueError:
             continue
-        if (path / "receipt.json").is_file():
-            result.append(read_receipt(root, uid, cid))
+        if cid == path.name and path.is_dir() and not path.is_symlink() and (path / "receipt.json").is_file():
+            try:
+                result.append(read_receipt(root, uid, cid))
+            except HTTPException as e:
+                if e.status_code != 404: raise
+                # Another authenticated request may have removed it during listing.
     return sorted(result, key=lambda r: r["received_at"], reverse=True)
 
 
@@ -229,3 +239,49 @@ async def authorized(request):
         fail(503, "PROCESSING_NOT_ENABLED")
     uid = await asyncio.to_thread(authenticate, request.headers.get("authorization"), cfg)
     return uid, cfg[3]
+
+
+# Lifecycle mutations share the intake/worker lock. Hide atomically first so
+# a partially removed tree can never be offered as a verified case or result.
+TOMBSTONE = re.compile(r"\.deleted-(?:case|experiment)-[0-9a-f]{32}")
+
+def remove_tree(path, kind):
+    if path.is_symlink() or not path.is_dir() or path.resolve() != path.absolute():
+        fail(409, "DELETE_INTEGRITY_FAILURE")
+    tomb = path.parent / (".deleted-"+kind+"-"+uuid4().hex)
+    try:
+        path.rename(tomb)
+    except OSError:
+        fail(503, "DELETE_STORAGE_UNAVAILABLE")
+    try:
+        syncdir(tomb.parent)
+        shutil.rmtree(tomb)
+        syncdir(tomb.parent)
+        return True
+    except OSError:
+        # The record is already withdrawn. The next worker pass retries
+        # physical cleanup; never restore a partially purged tree.
+        return False
+
+def cleanup_deleted(folder):
+    if not folder.is_dir() or folder.is_symlink(): return
+    for target in folder.iterdir():
+        if TOMBSTONE.fullmatch(target.name) and target.is_dir() and not target.is_symlink():
+            try:
+                shutil.rmtree(target)
+                syncdir(folder)
+            except OSError:
+                pass
+
+def delete_case(root,uid,case_id):
+    """Delete the entire authorized case while holding the shared lock."""
+    import hosted_workflow as workflow
+    import hosted_experiments as experiments
+    read_receipt(root,uid,case_id)
+    case=root/uid/case_id
+    if workflow.status(case)["state"] in ("NORMALIZING","ANATOMY_RUNNING"):
+        fail(409,"CASE_PROCESSING")
+    if any(experiments.job_status(p)["state"]=="RUNNING" for p in experiments.job_paths(case)):
+        fail(409,"CASE_PROCESSING")
+    complete=remove_tree(case,"case")
+    return {"case_id":case_id,"deleted":True,"cleanup_pending":not complete}

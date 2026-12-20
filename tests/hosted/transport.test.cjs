@@ -31,3 +31,13 @@ test("session expiry blocks backend",async()=>{
  let t=0,calls=0;const c=create(async()=>{calls++;return response({access_token:"fixture",expires_in:1,user:{id}});},()=>t,config);
  await c.signIn("x","y");t=2000;await assert.rejects(c.list());assert.equal(calls,1);
 });
+
+test("owner-scoped deletion uses exact identifiers and explicit confirmation",async()=>{
+ const calls=[],job="a".repeat(64),c=create(async(url,opts)=>{calls.push({url,opts});if(url.includes("/auth/v1/token"))return response({access_token:"test-token",expires_in:100,user:{id}});return response({deleted:true});},Date.now,config);
+ await c.signIn("x","y");
+ await c.deleteExperiment(id,job);await c.deleteCase(id);
+ assert.equal(calls[1].url,config.backendOrigin+"/v1/cases/"+id+"/experiments/"+job);
+ assert.equal(calls[1].opts.method,"DELETE");assert.equal(calls[1].opts.headers["X-Pulmo-Delete-Confirmation"],"experiment:"+job);
+ assert.equal(calls[2].url,config.backendOrigin+"/v1/cases/"+id);assert.equal(calls[2].opts.headers["X-Pulmo-Delete-Confirmation"],"case:"+id);
+ assert.throws(()=>c.deleteExperiment(id,"../bad"));assert.throws(()=>c.deleteCase("../bad"));c.clear();await assert.rejects(c.deleteCase(id));assert.equal(calls.length,3);
+});

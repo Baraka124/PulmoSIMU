@@ -24,7 +24,10 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
    if(generation!==epoch||(authenticated&&!valid()))throw Error("Session changed");
    if(!r.ok){
     if(authenticated&&(r.status===401||r.status===403))clear();
-    const e=Error("Service request rejected ("+r.status+")");e.status=r.status;throw e;
+    const e=Error("Service request rejected ("+r.status+")");e.status=r.status;
+    // Structured error codes only: no arbitrary backend text or raw payloads.
+    try{const length=Number(r.headers?.get("content-length"));if(length>0&&length<=4096){const payload=await r.json();const code=payload?.detail?.code??payload?.code;if(typeof code==="string"&&/^[A-Z_]{1,80}$/.test(code))e.code=code;}}catch{}
+    throw e;
    }
    return await consume(r,generation);
   }finally{clearTimeout(timer);globalSignal.removeEventListener("abort",abort);}
@@ -71,8 +74,11 @@ function create(fetcher=globalThis.fetch.bind(globalThis),clock=()=>Date.now(),c
   evidence:id=>api(path(id)+"/evidence",{limit:120000}),
   retryAnatomy:(id,digest)=>{if(!hash.test(digest))throw Error("Normalized hash required");return api(path(id)+"/anatomy/retry",{method:"POST",headers:{"X-Pulmo-Normalized-Sha256":digest}});},
   retryExperiment:(id,job)=>{if(!hash.test(job))throw Error("Invalid experiment ID");return api(path(id)+"/experiments/"+job+"/retry",{method:"POST"});},
+  deleteCase:id=>api(path(id),{method:"DELETE",headers:{"X-Pulmo-Delete-Confirmation":"case:"+id},limit:120000}),
+  deleteExperiment:(id,job)=>{if(!hash.test(job))throw Error("Invalid experiment ID");return api(path(id)+"/experiments/"+job,{method:"DELETE",headers:{"X-Pulmo-Delete-Confirmation":"experiment:"+job},limit:120000});},
   jobs:id=>api(path(id)+"/experiments"),assets:id=>api(path(id)+"/assets"),asset,
   experiment:(id,request)=>api(path(id)+"/experiments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)})});
 }
 root.PulmoHostedClient=Object.freeze({create});
 })(globalThis);
+
