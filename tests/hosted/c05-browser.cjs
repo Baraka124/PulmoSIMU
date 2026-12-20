@@ -6,15 +6,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),http
  try{
   const page=await browser.newPage({viewport:{width:1366,height:900},acceptDownloads:true}),errors=[],external=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(!r.url().startsWith("http://127.0.0.1")&&!r.url().startsWith("blob:"))external.push(r.url());});
   await page.goto("http://127.0.0.1:"+server.address().port+"/experimental/validation-laboratory.html");
-  const modeNames=["Lobar segmentation","Respiratory motion","Airflow waveform","Cycle-mean physiology"];
-  for(const name of modeNames){await page.getByRole("button",{name,exact:true}).click();assert.ok(await page.locator("#run").isDisabled());
+  const modeNames=["Lobar segmentation","Respiratory motion","Airflow waveform","Cycle-mean physiology"],modeIds=["mask","landmarks","flow","scalar"];
+  for(const name of modeNames){await page.getByRole("button",{name,exact:true}).click();assert.equal(await page.getByRole("button",{name,exact:true}).getAttribute("aria-pressed"),"true");assert.ok(await page.locator("#run").isDisabled());
    await page.getByRole("button",{name:"Load manufactured example"}).click();await page.getByRole("button",{name:"Lock protocol",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#protocol-status").textContent.startsWith("Locked"));assert.ok(await page.locator("#dataset").isDisabled());assert.ok(await page.locator("#run").isEnabled());
    if(name==="Lobar segmentation"){ // Exercise gzip worker intake with the same manufactured mask.
     const raw=await page.locator("#reference").evaluate(async e=>Array.from(new Uint8Array(await e.files[0].arrayBuffer())));await page.locator("#reference").setInputFiles({name:"reference.nii.gz",mimeType:"application/gzip",buffer:gzipSync(Buffer.from(raw))});
    }
-   await page.getByRole("button",{name:"Run comparison",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#run-status").textContent.startsWith("Comparison completed"),{timeout:15000});
+   await page.getByRole("button",{name:"Run comparison",exact:true}).click();await page.waitForFunction(()=>document.querySelector("#run-status").textContent.startsWith("Comparison completed"),null,{timeout:15000});
    assert.match(await page.locator("#results").textContent(),/Within declared research tolerance/);assert.match(await page.locator("#results").textContent(),/not clinical acceptance/);
-   const dp=page.waitForEvent("download");await page.getByRole("button",{name:"Export research report",exact:true}).click();const dl=await dp,doc=JSON.parse(fs.readFileSync(await dl.path(),"utf8"));assert.equal(doc.protocol.relationship,"manufactured");assert.equal(doc.clinical_validated,false);assert.equal(doc.reference_independence_verified,false);assert.match(doc.inputs.candidate_sha256,/^[a-f0-9]{64}$/);assert.match(doc.protocol_sha256,/^[a-f0-9]{64}$/);
+   const dp=page.waitForEvent("download");await page.getByRole("button",{name:"Export research report",exact:true}).click();const dl=await dp,doc=JSON.parse(fs.readFileSync(await dl.path(),"utf8"));assert.equal(doc.protocol.mode,modeIds[modeNames.indexOf(name)]);assert.equal(doc.protocol.relationship,"manufactured");assert.equal(doc.clinical_validated,false);assert.equal(doc.reference_independence_verified,false);assert.match(doc.inputs.candidate_sha256,/^[a-f0-9]{64}$/);assert.match(doc.protocol_sha256,/^[a-f0-9]{64}$/);
    if(name==="Lobar segmentation")assert.ok(Math.abs(doc.results.rows[0].dice-6/7)<1e-10);
    if(name==="Respiratory motion")assert.ok(Math.abs(doc.results.metrics.rmse-1/Math.sqrt(3))<1e-10);
    if(name==="Airflow waveform")assert.ok(Math.abs(doc.results.metrics.rmse-.01)<1e-10);
