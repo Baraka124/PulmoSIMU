@@ -49,12 +49,16 @@ jobs:
 
   solver-browser-contract:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - run: python3 -m venv "$RUNNER_TEMP/pulmo-solver"
-      - run: '"$RUNNER_TEMP/pulmo-solver/bin/pip" install numpy==2.2.6 scipy==1.15.3'
+      - run: '"$RUNNER_TEMP/pulmo-solver/bin/python" -m pip install --only-binary=:all: numpy==2.2.6 scipy==1.15.3'
       - run: |
           PYTHONPATH=experimental/anatomy "$RUNNER_TEMP/pulmo-solver/bin/python" tests/hosted/c03-c04-solver-fixture.py > "$RUNNER_TEMP/c03-solver.json"
           node tests/hosted/c03-c04-solver-check.cjs "$RUNNER_TEMP/c03-solver.json"
