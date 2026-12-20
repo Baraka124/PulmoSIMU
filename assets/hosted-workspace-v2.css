@@ -268,3 +268,36 @@ body.shell-cases.ui-workspace-v2{
  .shell-cases.ui-workspace-v2 .dynamic-grid[data-view=compare]{grid-template-columns:minmax(0,1fr);gap:10px}
  .shell-cases.ui-workspace-v2 .dynamic-grid .dynamic-splitter{display:none!important}
 }
+
+/* UI.17 — semantic action hierarchy, contextual instruments and accessible keyboard reference. */
+.shell-cases.ui-workspace-v2:not([data-ui-workspace=anatomy]):not([data-ui-workspace=combined]) .ui-action-menu{display:none!important}
+.shell-cases.ui-workspace-v2{--ws-control:#202c3b;--ws-control-hover:#30445e;--ws-focus:#abc5fc;--ws-ui-radius:6px;--ws-data:#c0ccdc}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results,.inspector) button:not(:disabled):hover{background:var(--ws-control-hover);color:#f3f6fc}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results,.inspector) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--ws-focus);outline-offset:2px}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results,.inspector) :is(h3,h4){letter-spacing:.005em;text-transform:none;font-weight:600}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results) :is(table,dl){font-variant-numeric:tabular-nums;color:var(--ws-data)}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results) th{font-weight:600;color:#e0e8f4;background:#1a2533}
+.shell-cases.ui-workspace-v2 :is(.ui-task,.ui-dock,.results) td{border-color:#2b3849}
+.shell-cases.ui-workspace-v2 .dynamic-transport select{min-width:78px}
+.shell-cases.ui-workspace-v2 .dynamic-transport select[aria-label="Simulation view"]{background:#263a58;border-color:#516e9d;color:#e1ebff}
+.shell-cases.ui-workspace-v2 .dynamic-transport select[aria-label="Selected lobe"]{min-width:94px}
+.shell-cases.ui-workspace-v2 .dynamic-view-tools{border-top:0;border-bottom:1px solid #293748}
+.shell-cases.ui-workspace-v2 .dynamic-canvas:focus-visible{outline:2px solid var(--ws-focus);outline-offset:-3px}
+.shell-cases.ui-workspace-v2 :is(.atlas-toolbar-content,.atlas-object-body,.atlas-clip-body,.atlas-report,.physio-panel,.metric-grid,.linked-network){background:#151e2a;border-color:#334258;border-radius:var(--ws-ui-radius)}
+.shell-cases.ui-workspace-v2 :is(.atlas-toolbar-overlay,.atlas-object-panel,.atlas-clip-panel)>summary{background:#202c3b;border-color:#3a4d66;color:#dce7f7;font-weight:600}
+.shell-cases.ui-workspace-v2 :is(.atlas-object-select,.atlas-tools button)[aria-pressed=true]{background:#263b58;border-color:#688ac0;color:#e3edff}
+.shell-cases.ui-workspace-v2 .ui-shortcut-dialog{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:#182331;border:1px solid #455b79;border-radius:12px;padding:20px;color:#e4edf7;box-shadow:0 16px 70px #0009}
+.shell-cases.ui-workspace-v2 .ui-shortcut-dialog::backdrop{background:#070c14b8}
+.shell-cases.ui-workspace-v2 .ui-shortcut-dialog h2{margin:0 0 16px;font-size:19px;font-weight:620;letter-spacing:-.02em}
+.shell-cases.ui-workspace-v2 .ui-shortcut-list{display:grid;grid-template-columns:94px minmax(0,1fr);gap:10px 12px;font-size:13px;align-items:center;margin-bottom:20px}
+.shell-cases.ui-workspace-v2 .ui-shortcut-list dd{color:#c6d1e0}
+.shell-cases.ui-workspace-v2 .ui-shortcut-list kbd{display:inline-block;background:#111924;border:1px solid #536781;border-radius:4px;padding:3px 6px;font-size:11px;color:#e5edfc}
+.shell-cases.ui-workspace-v2 .ui-shortcut-dialog>button{display:block;margin-left:auto}
+@container(max-width:850px){.shell-cases.ui-workspace-v2 .dynamic-controls{grid-template-columns:minmax(0,1fr);gap:6px}}
+/* Explicit full-width compact command rows prevent the case title wrapping one letter at a time. */
+@media(max-width:839px){
+ .shell-cases.ui-workspace-v2 main>.ui-case-strip>.pane-head{flex:1 1 100%;width:100%;min-width:0;flex-wrap:wrap}
+ .shell-cases.ui-workspace-v2 main>.ui-case-strip .workspace-layout-tools{flex:1 1 auto;min-width:0;justify-content:flex-start}
+ .shell-cases.ui-workspace-v2 main>.ui-case-strip #case-state{max-width:100%;overflow-wrap:normal}
+}
+.shell-cases.ui-workspace-v2 :is(#run,#anatomy,#upload,.dynamic-play):hover:not(:disabled){background:#b3c9f8;color:#101a2d}

@@ -1044,6 +1044,7 @@ function open(name){
  const previous=mode;
  if(previous!==name)panelPreferences.set(previous,["cases","inspector"].filter(k=>!b.classList.contains("layout-"+k)));
  mode=name;b.dataset.uiWorkspace=name;
+ if(name!=="anatomy"&&name!=="combined")actionMenu.open=false;
  for(const [k,btn] of Object.entries(buttons)){btn.setAttribute("aria-pressed",String(k===name));if(k==="result")btn.hidden=!b.classList.contains("experiment-open");}
  const isDock=["workflow","physiology"].includes(name);
  dock.hidden=!isDock;workflow.hidden=name!=="workflow";imaging.hidden=!["imaging","combined"].includes(name);physiology.hidden=name!=="physiology";
@@ -1060,8 +1061,10 @@ function open(name){
  if(name==="workflow"&&b.classList.contains("layout-workflow"))$("toggle-workflow").click();
  if(name==="experiments"&&!["dynamic_respiration","coupled_respiration","cardiopulmonary"].includes($("mode").value))advanced.open=true;
  document.dispatchEvent(new CustomEvent("pulmo-workspace-change",{detail:name}));
- requestAnimationFrame(()=>{if(buttons[name]&&bar.scrollWidth>bar.clientWidth)buttons[name].scrollIntoView({block:"nearest",inline:"nearest"});window.dispatchEvent(new Event("resize"));});
+ requestAnimationFrame(()=>{revealTab();window.dispatchEvent(new Event("resize"));});
 }
+function revealTab(){const active=buttons[mode];if(!active||!bar.clientWidth||bar.scrollWidth<=bar.clientWidth)return;const r=active.getBoundingClientRect(),nav=bar.getBoundingClientRect();if(r.left<nav.left)bar.scrollLeft-=nav.left-r.left;else if(r.right>nav.right)bar.scrollLeft+=r.right-nav.right;}
+if(typeof ResizeObserver==="function")new ResizeObserver(revealTab).observe(bar);
 for(const [key,name] of [["anatomy","3D anatomy"],["imaging","CT imaging"],["combined","CT + 3D"],["experiments","Experiments"],["result","Simulation"],["physiology","Physiology"],["evidence","Evidence"],["workflow","Workflow"]]){
  const btn=make("button","");btn.type="button";btn.textContent=name;btn.onclick=()=>{if(key==="anatomy"&&b.classList.contains("experiment-open")){v.querySelector(".experiment-close")?.click();}open(key);};buttons[key]=btn;bar.append(btn);
 }
@@ -1097,7 +1100,7 @@ function setCanvas(on){b.classList.toggle("ui-canvas-max",on);full.setAttribute(
 toggleTop.onclick=()=>setTop(!b.classList.contains("ui-top-collapsed"));full.onclick=()=>setCanvas(true);exit.onclick=()=>setCanvas(false);
 native.onclick=async()=>{if(document.fullscreenElement===v){await document.exitFullscreen().catch(()=>{});return;}try{await v.requestFullscreen();}catch{native.textContent="Fullscreen unavailable · workspace maximized";}};
 document.addEventListener("fullscreenchange",()=>{native.textContent=document.fullscreenElement===v?"Exit browser fullscreen":"Browser fullscreen";resize();});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&b.classList.contains("ui-canvas-max")&&!document.fullscreenElement){e.preventDefault();setCanvas(false);}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&b.classList.contains("ui-canvas-max")&&!document.fullscreenElement&&!document.querySelector("dialog[open]")){e.preventDefault();setCanvas(false);}});
 $("signout").addEventListener("click",()=>{setCanvas(false);setTop(false);});
 new MutationObserver(()=>{if(!$("signin").hidden){if(b.classList.contains("ui-canvas-max"))setCanvas(false);if(b.classList.contains("ui-top-collapsed"))setTop(false);}}).observe($("signin"),{attributes:true,attributeFilter:["hidden"]});
 
@@ -1153,9 +1156,28 @@ function syncResponsive(){
 }
 compact.addEventListener("change",syncResponsive);single.addEventListener("change",syncResponsive);
 navigator.addEventListener("click",e=>{if(single.matches&&e.target.closest(".record")){setPanel("cases",false);requestAnimationFrame(()=>buttons.anatomy.focus({preventScroll:true}));}});
-const resetLayout=make("button","");resetLayout.type="button";resetLayout.textContent="Reset layout";resetLayout.onclick=()=>{panelPreferences.clear();setTop(false);setCanvas(false);setPanel("cases",!compact.matches&&mode==="anatomy");setPanel("inspector",false);for(const k of ["cases","inspector"])updateWidth(k,panelBounds[k][1]);layoutMenu.open=false;};layoutBody.append(resetLayout);
+const resetLayout=make("button","");resetLayout.type="button";resetLayout.textContent="Reset layout";resetLayout.onclick=()=>{panelPreferences.clear();try{localStorage.removeItem("pulmo.ui16.motionShare");}catch{}document.dispatchEvent(new Event("pulmo-reset-motion-layout"));setTop(false);setCanvas(false);setPanel("cases",!compact.matches&&mode==="anatomy");setPanel("inspector",false);for(const k of ["cases","inspector"])updateWidth(k,panelBounds[k][1]);layoutMenu.open=false;};layoutBody.append(resetLayout);
+// A context-aware command reference, using the existing controls rather than duplicate scientific actions.
+const shortcutDialog=make("dialog","ui-shortcut-dialog"),shortcutTitle=make("h2",""),shortcutList=make("dl","ui-shortcut-list"),shortcutClose=make("button","");
+shortcutTitle.id="shortcut-dialog-title";shortcutTitle.textContent="Keyboard shortcuts";shortcutDialog.setAttribute("aria-labelledby",shortcutTitle.id);shortcutClose.type="button";shortcutClose.textContent="Close";shortcutClose.onclick=()=>shortcutDialog.close();shortcutDialog.append(shortcutTitle,shortcutList,shortcutClose);b.append(shortcutDialog);
+const shortcutButton=make("button","");shortcutButton.type="button";shortcutButton.textContent="Keyboard shortcuts";shortcutButton.setAttribute("aria-keyshortcuts","?");layoutBody.append(shortcutButton);
+const sharedShortcuts=[["[","Toggle cases"],["]","Toggle case details"],["F","Maximize / restore visual workspace"],["?","Keyboard shortcuts"],["Esc","Close an open panel or restore workspace"]];
+const motionShortcuts=[["K / Space","Play or pause"],["J / L","Previous / next frame"],["R","Reset 3D camera"],["+ / −","Zoom 3D view"]];
+const atlasShortcuts=[["R","Reset atlas camera (focus canvas first)"],["+ / −","Zoom atlas (focus canvas first)"]];
+function showShortcuts(){if(shortcutDialog.open)return;layoutMenu.open=false;actionMenu.open=false;shortcutList.replaceChildren();const items=[...sharedShortcuts,...(mode==="result"&&v.querySelector(".dynamic-respiration")?motionShortcuts:mode==="anatomy"||mode==="combined"?atlasShortcuts:[])];for(const [key,desc] of items){const dt=make("dt",""),kbd=make("kbd",""),dd=make("dd","");kbd.textContent=key;dt.append(kbd);dd.textContent=desc;shortcutList.append(dt,dd);}shortcutDialog.showModal();}
+shortcutButton.onclick=showShortcuts;
+shortcutDialog.addEventListener("close",()=>{if(!b.classList.contains("ui-canvas-max"))layoutSummary.focus({preventScroll:true});else exit.focus({preventScroll:true});});
+$("toggle-cases").setAttribute("aria-keyshortcuts","[");$("toggle-inspector").setAttribute("aria-keyshortcuts","]");full.setAttribute("aria-keyshortcuts","F");exit.setAttribute("aria-keyshortcuts","F");
 document.addEventListener("keydown",e=>{
- if(e.key!=="Escape"||e.defaultPrevented||!$("signin").hidden||b.classList.contains("ui-canvas-max"))return;
+ if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.repeat||!$("signin").hidden||shortcutDialog.open||!(e.target instanceof Element)||e.target.closest("input,textarea,select,[contenteditable],[role=separator]"))return;
+ const key=e.key.toLowerCase(),max=b.classList.contains("ui-canvas-max");
+ if(key==="?"){showShortcuts();}
+ else if(key==="f"&&(max||(["anatomy","imaging","combined","result"].includes(mode)&&full.getClientRects().length))){setCanvas(!max);}
+ else if(!max&&(key==="["||key==="]")){$("toggle-"+(key==="["?"cases":"inspector")).click();}
+ else return;e.preventDefault();
+});
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Escape"||e.defaultPrevented||!$("signin").hidden||b.classList.contains("ui-canvas-max")||shortcutDialog.open)return;
  const menus=[layoutMenu,actionMenu,...v.querySelectorAll(".atlas-toolbar-overlay,.atlas-report")].filter(x=>x.open);
  if(menus.length){menus.at(-1).open=false;e.preventDefault();return;}
  // Escape closes a dock only when focus is inside it, or it occupies the compact workspace.
