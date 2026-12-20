@@ -36,6 +36,43 @@ class CoupledTests(unittest.TestCase):
         p=self.p["boundary"]|{"max_radial_wall_displacement_mm":0,"max_diaphragm_displacement_mm":0}
         m=fit3(self.g,[.2]*5,p);self.assertEqual(m["fit_state"],"LIMITED")
         self.assertEqual(m["jacobian_min"],1);np.testing.assert_allclose(m["achieved_voxel_center_volume_fraction"],0,atol=1e-12)
+    def test_ar08_directional_caps_zero_apical_and_conservation(self):
+        from r6_coupled_respiration import strain_envelope
+        p=copy.deepcopy(self.p);b=p["boundary"]
+        b.update(constraint_profile="APEX_TO_BASE/1",max_lateral_displacement_mm=.2,max_AP_displacement_mm=.1,apical_strain_fraction=0.)
+        validate(p);lim=strain_envelope(self.g["knots"],b)
+        self.assertEqual(lim[-1],0);self.assertGreater(lim[0],lim[-1])
+        for sign in (-1,1):
+            m=fit3(self.g,[sign*.3]*5,b)
+            self.assertLessEqual(abs(m["transverse_R_amplitude"]*self.g["half"][0]),.2000001)
+            self.assertLessEqual(abs(m["transverse_A_amplitude"]*self.g["half"][1]),.1000001)
+            self.assertEqual(m["axial_strain"][-1],0.)
+            self.assertTrue(np.all(np.abs(m["axial_strain"])<=lim+1e-8))
+            self.assertLessEqual(max(map(abs,m["axial_displacement_mm"])),5.0000001)
+            self.assertGreater(m["jacobian_min"],0)
+        f,s=mechanics(p,self.g)
+        self.assertLess(max(x["pressure_balance_residual_Pa"] for x in f),.01)
+        self.assertAlmostEqual(s["LUL"]["inspired_ml"]-s["LUL"]["expired_ml"],s["LUL"]["net_volume_drift_ml"],places=7)
+        m=fit3(self.g,[.3]*5,b|{"max_lateral_displacement_mm":0})
+        self.assertEqual(m["transverse_R_amplitude"],0)
+        self.assertGreater(m["transverse_A_amplitude"],0)
+        b["apical_strain_fraction"]=1.01
+        with self.assertRaises(ValueError):validate(p)
+
+    def test_ar07_detects_displaced_mesh_and_rejects_worse_fairing(self):
+        from r6_motion_surface import native_face_samples,surface_fidelity,fidelity_allows_fairing
+        from atlas_mesh import frame
+        from skimage.measure import marching_cubes
+        lab=mask();a=np.eye(4);s=np.ones(3);ref=native_face_samples(lab,a,s)["LUL"]
+        vox=np.pad(lab==1,1);p,f,_,_=marching_cubes(vox.astype(float),.5)
+        p-=1
+        original=surface_fidelity(p,f,ref,s);shift=surface_fidelity(p+20,f,ref,s)
+        self.assertEqual(original["state"],"WITHIN_DESCRIPTIVE_GUARD")
+        self.assertEqual(shift["state"],"REVIEW_REQUIRED")
+        self.assertGreater(shift["display_to_source"]["p95_mm"],original["display_to_source"]["p95_mm"]+10)
+        self.assertFalse(fidelity_allows_fairing(original,shift))
+        self.assertEqual(original,surface_fidelity(p,f,ref,s))
+
     def test_zero_feedback_matches_existing_solver(self):
         p=copy.deepcopy(self.p);p["feedback"]={"radius_exponent":0,"length_exponent":0}
         f,s=mechanics(p,self.g);old,_=axial(p["mechanics"])
@@ -77,6 +114,12 @@ class CoupledTests(unittest.TestCase):
                 report=run(a,root/"out",self.p)
                 self.assertEqual(report["native_surface_sha256"],sha(surface))
                 self.assertEqual(report["last_cycle"]["frames"][0]["time_s"],0.)
+                from r6_coupled_respiration import verify_boundary_evidence
+                p=copy.deepcopy(self.p);p["boundary"].update(constraint_profile="APEX_TO_BASE/1",max_lateral_displacement_mm=2,max_AP_displacement_mm=3,apical_strain_fraction=.2)
+                constrained=run(a,root/"constrained",p)
+                self.assertTrue(verify_boundary_evidence(constrained))
+                constrained["boundary_evidence"]["observed_max_AP_displacement_bound_mm"]+=1
+                with self.assertRaises(ValueError):verify_boundary_evidence(constrained)
                 surface.write_bytes(b"tampered")
                 with self.assertRaises(ValueError):run(a,root/"bad",self.p)
 
@@ -103,7 +146,8 @@ class CoupledTests(unittest.TestCase):
                 self.assertEqual(set(quality["layers"]),set(LOBES));self.assertTrue(quality["display_only"])
                 self.assertTrue(all(v["closed_edges"] and abs(v["volume_difference_fraction"])<=.20 for v in quality["layers"].values()))
                 refinement=quality["refinement"];partition=refinement["partition"]
-                self.assertEqual(refinement["profile"],"AR01-03/1")
+                self.assertEqual(refinement["profile"],"AR07/1")
+                self.assertTrue(all(v["fidelity"]["state"]=="WITHIN_DESCRIPTIVE_GUARD" and v["fidelity"]["samples_per_direction"]==24000 for v in quality["layers"].values()))
                 self.assertEqual(partition["state"],"SHARED_PARTITION")
                 self.assertEqual([partition[k] for k in ("overlap_samples","unassigned_inside_samples","outside_samples")],[0,0,0])
                 self.assertEqual(partition["new_contact_pairs"],[])
@@ -149,5 +193,15 @@ class CoupledTests(unittest.TestCase):
             fallback=json.loads((out/"motion-display-quality.json").read_text())["refinement"]["partition"]
             self.assertEqual(fallback["state"],"LEGACY_FALLBACK");self.assertEqual(len(fallback["candidate_failures"]),5)
             self.assertNotIn("overlap_samples",fallback)
+            q=json.loads((out/"motion-display-quality.json").read_text())
+            self.assertTrue(all(v["fidelity"]["samples_per_direction"]==24000 for v in q["layers"].values()))
+            with patch("r6_motion_surface.fidelity_allows_fairing",return_value=False):
+                build(lab,a,out,"a"*64,"b"*64)
+            q=json.loads((out/"motion-display-quality.json").read_text())
+            self.assertTrue(all(v["fairing"]["state"]=="UNCHANGED_FIDELITY_GUARD" and v["fairing"]["max_shift_mm"]==0 for v in q["layers"].values()))
+            build(lab,a,out,"a"*64,"b"*64,profile="AR01-03/1")
+            q=json.loads((out/"motion-display-quality.json").read_text())
+            self.assertEqual(q["refinement"]["profile"],"AR01-03/1")
+            self.assertTrue(all("fidelity" not in v for v in q["layers"].values()))
 
 if __name__=="__main__":unittest.main()

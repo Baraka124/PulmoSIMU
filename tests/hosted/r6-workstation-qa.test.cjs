@@ -53,6 +53,12 @@ test('motion display assets must belong to exact result group and match five aud
  q.layers.RML.fairing.max_shift_mm=1;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/fairing/);q.layers.RML.fairing.max_shift_mm=.3;
  q.refinement.partition.state="LEGACY_FALLBACK";assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
  q.layers.RML.volume_difference_fraction=.21;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/RML/);
+ q.layers.RML.volume_difference_fraction=.02;q.refinement.profile="AR07/1";q.refinement.partition.state="SHARED_PARTITION";
+ const stats={rms_mm:.5,median_mm:.4,p95_mm:.9,sample_max_mm:1.5,within_voxel_diagonal_fraction:1};
+ for(const n of names)q.layers[n].fidelity={method:"BIDIRECTIONAL_AREA_SAMPLED_NEAREST_POINT/1",samples_per_direction:24000,source_face_area_mm2:100,display_area_mm2:99,voxel_diagonal_mm:Math.hypot(.55,.55,2),candidate_p95_limit_mm:2*Math.hypot(.55,.55,2),state:"WITHIN_DESCRIPTIVE_GUARD",display_to_source:{...stats},source_to_display:{...stats},unfaired_candidate:{display_to_source:{...stats},source_to_display:{...stats}}};
+ assert.doesNotThrow(()=>api.validateDisplayQuality(d,q,parsed));
+ q.layers.RML.fidelity.display_to_source.p95_mm=1.2;assert.throws(()=>api.validateDisplayQuality(d,q,parsed),/fidelity guard/);
+
 });
 
 test('loop eligibility checks each lobe, not just net total volume',async()=>{
@@ -86,4 +92,13 @@ test('optional source context refuses stale atlas inventory and fails without re
  c.client={valid:()=>true,asset:async(id,x)=>{calls.push(x.name);return new TextEncoder().encode(JSON.stringify({assets:{[m.name]:{sha256:"wrong",bytes:100},[q.name]:{sha256:"quality",bytes:100}}}));}};c.campusAccess={revalidate:async()=>true};
  const read=c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",1);await assert.rejects(read,/identity/);assert.deepEqual(calls,[a.name]);assert.equal(c.inspection.required.length,1);
  c.epoch=2;await assert.rejects(read,/closed/);c.assets=[a];assert.equal(c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",2),null);
+});
+
+test("AR08 verifies envelope evidence against all frame bounds",async()=>{
+ await import("../../experimental/anatomy/hosted-coupled-respiration.js");const api=globalThis.PulmoHostedCoupledRespiration;
+ const p={constraint_profile:"APEX_TO_BASE/1",max_diaphragm_displacement_mm:3,max_lateral_displacement_mm:1,max_AP_displacement_mm:2,apical_strain_fraction:0};
+ const k=Array.from({length:13},(_,i)=>i),lim=Array.from({length:12},(_,i)=>.35*(1-i/11));
+ const f={deformation:{transverse_R_amplitude:.1,transverse_A_amplitude:.2,axial_displacement_mm:Array(13).fill(0),axial_strain:Array(12).fill(0)}};
+ const d={parameters:{boundary:p},source_geometry:{knots_superior_mm:k,acquisition_half_extent_RA_mm:[10,10]},last_cycle:{frames:[f]},boundary_evidence:{profile:p.constraint_profile,state:"WITHIN_ASSUMED_ENVELOPE",measured_boundary:false,axial_strain_limits_by_slab:lim,observed_max_abs_strain_by_slab:Array(12).fill(0),observed_max_lateral_displacement_bound_mm:1,observed_max_AP_displacement_bound_mm:2,observed_max_abs_inferior_displacement_mm:0}};
+ assert.ok(api.validateBoundaryEvidence(d));f.deformation.transverse_R_amplitude=.11;assert.throws(()=>api.validateBoundaryEvidence(d),/envelope/);
 });

@@ -118,7 +118,7 @@ class Experiments(unittest.TestCase):
         t=a/"territories.json";w.atomic(t,{"schema":"pulmo.atlas-territories/1","ct_sha256":"a"*64,"source_lobes_sha256":w.sha(mask),"lobar_geometry":{"lobes":{l:{"voxels":int(np.count_nonzero(lab==i))} for i,l in enumerate(LOBES,1)}}})
         q=a/"quality.json";w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":w.sha(mask)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{"atlas/territories.json":{"sha256":w.sha(t)}}})
         summary={"assets":{str(p.relative_to(self.case/"anatomy")):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask)}}
-        params=config();params["surface_representation"]="MASK_DERIVED_DISPLAY"
+        params=config();params["surface_representation"]="MASK_DERIVED_DISPLAY";params["boundary"].update(constraint_profile="APEX_TO_BASE/1",max_lateral_displacement_mm=2,max_AP_displacement_mm=3,apical_strain_fraction=.2)
         data={"mode":"coupled_respiration","parent_experiment_id":None,"parent_sha256":w.sha(t),"review_attested":True,"parameters":params}
         from fastapi import HTTPException
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
@@ -130,7 +130,7 @@ class Experiments(unittest.TestCase):
             queued=e.queue(self.case,data);job=e.job_dir(self.case,queued["experiment_id"]);e.run_job(self.case,job)
             self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
             self.assertNotEqual(job,old_job)
-            self.assertEqual(e.request_of(job)["display_refinement_profile"],"AR01-03/1")
+            self.assertEqual(e.request_of(job)["display_refinement_profile"],"AR07/1")
             self.assertEqual(e.queue(self.case,data)["experiment_id"],job.name)
             self.assertEqual(e.request_of(old_job),old_req)
             pub=e.verify_result(job);self.assertIn("motion-display.glb",pub["assets"])

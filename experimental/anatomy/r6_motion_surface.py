@@ -19,7 +19,8 @@ MAX_VOLUME_ERROR=.20
 MAX_SHARED_POINTS=9_000_000
 MAX_NATIVE_CROP=60_000_000
 MAX_FAIR_SHIFT_MM=.85
-PROFILE="AR01-03/1"
+PROFILE="AR07/1"
+FIDELITY_SAMPLES=24000
 
 def extract(mask,a,s):
     from skimage.measure import marching_cubes
@@ -100,6 +101,60 @@ def source_audit(labels,a,s):
             "source_boundary_sample_count":int(len(ids))}
     return quality,samples
 
+def native_face_samples(labels,a,s):
+    """Deterministic physical-area samples on exposed native voxel faces.
+    Includes inter-lobe interfaces and truncated acquisition faces, not CT intensity boundaries.
+    """
+    boxes=ndi.find_objects(labels,max_label=5);out={}
+    for i,name in LOBES.items():
+        box=boxes[i-1];mask=np.pad(labels[box]==i,1)
+        origin=np.array([v.start for v in box])-1
+        face_area=[];counts=[];directions=[]
+        for axis in range(3):
+            for side in (-1,1):
+                other=np.roll(mask,-side,axis=axis)
+                directions.append((axis,side));counts.append(int(np.count_nonzero(mask&~other)))
+                face_area.append(float(np.prod(s)/s[axis]))
+        area=np.array(counts)*face_area;total=float(area.sum())
+        rng=np.random.default_rng(202607+i);slots=np.searchsorted(np.cumsum(area),(np.arange(FIDELITY_SAMPLES)+.5)*total/FIDELITY_SAMPLES)
+        parts=[]
+        for j,(axis,side) in enumerate(directions):
+            n=int(np.sum(slots==j))
+            if not n:continue
+            ids=np.flatnonzero(mask&~np.roll(mask,-side,axis=axis))
+            # Uniform within each sampled face; replacement makes small masks auditable too.
+            ix=ids[np.minimum(len(ids)-1,((np.arange(n)+rng.random(n))*len(ids)/n).astype(int))]
+            p=np.column_stack(np.unravel_index(ix,mask.shape)).astype(float)+origin
+            jitter=rng.random((n,3))-.5;jitter[:,axis]=side*.5
+            parts.append((p+jitter)@a[:3,:3].T+a[:3,3])
+        out[name]=(np.concatenate(parts),total)
+    return out
+
+def surface_fidelity(p,f,reference,s):
+    """Bidirectional nearest-sample distances with physical area sampling.
+    The metric is a proxy for mask-to-mesh agreement, not exact Hausdorff or CT accuracy.
+    """
+    points,source_area=reference;tri=p[f];areas=.5*np.linalg.norm(np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]),axis=1)
+    area=float(areas.sum())
+    if not np.isfinite(area) or area<=0:raise ValueError("Invalid sampled mesh area")
+    rng=np.random.default_rng(202607);n=FIDELITY_SAMPLES
+    ids=np.searchsorted(np.cumsum(areas),(np.arange(n)+.5)*area/n)
+    ids=np.minimum(ids,len(tri)-1);t=tri[ids];u=np.sqrt(rng.random(n));v=rng.random(n)
+    sample=t[:,0]*(1-u[:,None])+t[:,1]*(u*(1-v))[:,None]+t[:,2]*(u*v)[:,None]
+    threshold=float(np.linalg.norm(s))
+    def stats(x):
+        return {"rms_mm":float(np.sqrt(np.mean(x*x))),"median_mm":float(np.median(x)),"p95_mm":float(np.percentile(x,95)),
+                "sample_max_mm":float(x.max()),"within_voxel_diagonal_fraction":float(np.mean(x<=threshold))}
+    forward=stats(cKDTree(points).query(sample)[0]);reverse=stats(cKDTree(sample).query(points)[0])
+    limit=max(4.,2*threshold)
+    return {"method":"BIDIRECTIONAL_AREA_SAMPLED_NEAREST_POINT/1","samples_per_direction":n,"source_face_area_mm2":source_area,"display_area_mm2":area,
+            "voxel_diagonal_mm":threshold,"candidate_p95_limit_mm":limit,"display_to_source":forward,"source_to_display":reverse,
+            "state":"WITHIN_DESCRIPTIVE_GUARD" if max(forward["p95_mm"],reverse["p95_mm"])<=limit else "REVIEW_REQUIRED"}
+
+def fidelity_allows_fairing(before,after):
+    # Bound degradation from the unfaired common-grid candidate in both directions.
+    return all(after[k][m]<=before[k][m]+.15 for k in ("display_to_source","source_to_display") for m in ("p95_mm","rms_mm"))
+
 def closed_edges(f):
     edges=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),axis=1)
     _,multiplicity=np.unique(edges,axis=0,return_counts=True)
@@ -145,7 +200,7 @@ def fair_surface(p,f,pinned,source_mm3):
               "free_vertex_laplacian_rms_before_mm":before,"free_vertex_laplacian_rms_after_mm":after,
               "triangle_orientation_guard_passed":bool(valid or np.array_equal(q,p))}
 
-def shared_candidate(labels,a,s,source,samples,source_interfaces,spacing,sigma):
+def shared_candidate(labels,a,s,source,samples,source_interfaces,spacing,sigma,references):
     """Common physical grid, common envelope, disjoint continuous ownership.
     Five score fields share one zero-level interface wherever two labels meet.
     This checks sample occupancy, not exact continuous triangle intersections.
@@ -196,17 +251,27 @@ def shared_candidate(labels,a,s,source,samples,source_interfaces,spacing,sigma):
         # Ownership seam and its transition band stay fixed under exterior fairing.
         seam=ndi.map_coordinates(margin,ijk.T,order=1,mode="nearest")<.22
         cap=np.any((native_ijk+.5)*s<1.5,axis=1)|np.any((np.asarray(labels.shape)-.5-native_ijk)*s<1.5,axis=1)
-        p,smooth=fair_surface(p,f,seam|cap,source_mm3);vol=volume(p,f);err=vol/source_mm3-1
+        original=p;p,smooth=fair_surface(p,f,seam|cap,source_mm3);audit=None
+        if references is not None:
+            before=surface_fidelity(original,f,references[name],s);audit=surface_fidelity(p,f,references[name],s)
+            if not fidelity_allows_fairing(before,audit):
+                p=original;audit=dict(before);smooth.update(state="UNCHANGED_FIDELITY_GUARD",max_shift_mm=0.,free_vertex_laplacian_rms_after_mm=smooth["free_vertex_laplacian_rms_before_mm"])
+            if audit["state"]!="WITHIN_DESCRIPTIVE_GUARD":raise ValueError("AR07 area-sampled fidelity guard")
+            audit["unfaired_candidate"]=before
+        vol=volume(p,f);err=vol/source_mm3-1
         # Sampled point-to-boundary-center distances; not triangle Hausdorff distances.
         p_sample=p[::max(1,int(np.ceil(len(p)/12000)))]
         d=cKDTree(samples[name]).query(p_sample,k=1)[0];reverse=cKDTree(p_sample).query(samples[name],k=1)[0]
         p95=float(np.percentile(d,95));reverse95=float(np.percentile(reverse,95))
-        if p95>max(4.,1.8*np.linalg.norm(s)) or reverse95>max(5.,2.2*np.linalg.norm(s)):raise ValueError("Source boundary-center fidelity guard")
+        # AR07 uses area-uniform physical samples rather than index-strided
+        # boundary centers/vertices (sparse on large volumes and biased by ordering).
+        # Keep the older proxy for comparison, but do not double-gate new profiles.
+        if references is None and (p95>max(4.,1.8*np.linalg.norm(s)) or reverse95>max(5.,2.2*np.linalg.norm(s))):raise ValueError("Source boundary-center fidelity guard")
         layers.append((name,p,f));quality[name]={"source_voxels":source[name]["source_voxels"],"source_volume_mm3":source_mm3,"display_volume_mm3":vol,
           "volume_difference_fraction":err,"display_triangles":len(f),"display_vertices":len(p),"filter_sigma_mm":sigma,
           "interpolation":"LINEAR_COMMON_GRID","sampling_spacing_mm":resampled_s.tolist(),"closed_edges":True,
           "source_boundary_contact":source[name]["source_boundary_contact"],"self_intersections_assessed":False,
-          "seam_pinned_vertices":int(seam.sum()),"acquisition_pinned_vertices":int(cap.sum()),"fairing":smooth,
+          **({"fidelity":audit} if audit is not None else {}),"seam_pinned_vertices":int(seam.sum()),"acquisition_pinned_vertices":int(cap.sum()),"fairing":smooth,
           "display_to_source_boundary_center_p95_mm":p95,"source_boundary_center_to_display_vertex_p95_mm":reverse95}
     overlaps=int(np.count_nonzero(occupancy>1));unassigned=int(np.count_nonzero(inside&(occupancy==0)));outside=int(np.count_nonzero((~inside)&(occupancy>0)))
     if overlaps or unassigned or outside:raise ValueError("Shared sample occupancy guard")
@@ -216,17 +281,18 @@ def shared_candidate(labels,a,s,source,samples,source_interfaces,spacing,sigma):
         "lost_source_contact_pairs":[k for k,q in source_interfaces.items() if q["area_mm2"]>0 and interfaces[k]["area_mm2"]==0],
         "triangle_intersections_assessed":False}
 
-def build(labels,affine,out,ct,mask_sha):
+def build(labels,affine,out,ct,mask_sha,profile=PROFILE):
+    if profile not in {PROFILE,"AR01-03/1"}:raise ValueError("Invalid display profile")
     a,s=grid(labels.shape,affine);validate_labels(labels)
     out=Path(out);transform=frame(labels.shape,a)
-    source,samples=source_audit(labels,a,s);contacts=native_contacts(labels,s)
+    source,samples=source_audit(labels,a,s);contacts=native_contacts(labels,s);references=native_face_samples(labels,a,s) if profile==PROFILE else None
     sigma=float(np.clip(.8*max(s),2.3,3.2))
     failures=[];layers=quality=partition=None
     # Prefer gentle physical low-pass filtering, then reduce the strength if
     # source fidelity or contact guards fail. No source label is relabeled.
     for spacing,strength in [(1.15,sigma),(1.5,sigma),(1.8,1.8),(2.2,1.25),(2.6,.8)]:
         try:
-            layers,quality,partition=shared_candidate(labels,a,s,source,samples,contacts,spacing,strength);break
+            layers,quality,partition=shared_candidate(labels,a,s,source,samples,contacts,spacing,strength,references);break
         except (ValueError,RuntimeError,MemoryError) as e:
             failures.append({"nominal_spacing_mm":spacing,"sigma_mm":strength,"reason":str(e)[:100]})
     if layers is None:
@@ -234,7 +300,9 @@ def build(labels,affine,out,ct,mask_sha):
         # Explicit fallback — never claim the newer partition guarantees.
         layers=[];quality={}
         for i,name in LOBES.items():
-            p,f,q=extract(labels==i,a,s);layers.append((name,p,f));quality[name]=q
+            p,f,q=extract(labels==i,a,s)
+            if references is not None:q["fidelity"]=surface_fidelity(p,f,references[name],s)
+            layers.append((name,p,f));quality[name]=q
         partition={"state":"LEGACY_FALLBACK","source_interfaces":contacts,"triangle_intersections_assessed":False}
     partition["candidate_failures"]=failures
     mesh=out/"motion-display.glb";mesh.write_bytes(glb(layers,transform))
@@ -242,9 +310,10 @@ def build(labels,affine,out,ct,mask_sha):
             "display_sha256":sha(mesh),"display_only":True,"clinical_navigation_allowed":False,"review":"PENDING",
             "model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),
             "layers":quality,"triangles":sum(q["display_triangles"] for q in quality.values()),
-            "refinement":{"profile":PROFILE,"native_spacing_mm":s.tolist(),"acquisition_anisotropy_ratio":float(max(s)/min(s)),
+            "refinement":{"profile":profile,"native_spacing_mm":s.tolist(),"acquisition_anisotropy_ratio":float(max(s)/min(s)),
               "source_shape":list(labels.shape),"source_lobes":source,"partition":partition},
-            "limitations":["AR01–03 common-grid display candidates use physical low-pass smoothing, continuous label ownership and bounded exterior fairing. Legacy fallback is explicitly recorded. Native source and numerical physiology are unchanged.",
+            "limitations":[profile+" common-grid display candidates use physical low-pass smoothing, continuous label ownership and bounded exterior fairing. Legacy fallback is explicitly recorded. Native source and numerical physiology are unchanged.",
+                           *(["AR07 uses bidirectional area-weighted nearest-sample distances to the CT-derived label faces, not raw CT intensities or exact triangle distances. Fairing is rejected if P95 or RMS worsens by more than 0.15 mm in either direction. A fallback is audited but not a shared-partition success."] if references is not None else []),
                            "Sample occupancy and shared voxel faces are not exact triangle intersection or observed fissure tests. Boundary-center distances are sampled proxies, not Hausdorff distances. Acquisition caps, contacts, and segmentation errors may remain. No actual breathing scan or tissue mechanics."]}
     path=out/"motion-display-quality.json";path.write_text(json.dumps(report,allow_nan=False,separators=(",",":"))+"\n")
     return {f.name:{"sha256":sha(f),"bytes":f.stat().st_size} for f in (mesh,path)}

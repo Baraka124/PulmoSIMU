@@ -200,7 +200,7 @@ def queue(case,data):
         # Geometry revision is server-owned; preserve prior published requests
         # and permit the same physical parameters to produce a new display.
         if mode=="coupled_respiration" and data["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":
-            req["display_refinement_profile"]="AR01-03/1"
+            req["display_refinement_profile"]="AR07/1"
         key=digest(req)
         root=case/"experiments"
         root.mkdir(mode=0o700,exist_ok=True)
@@ -263,6 +263,7 @@ def run_job(case,job):
         flow.atomic(work/"parameters.json",req["parameters"])
         env={"PATH":os.defpath,"HOME":str(work),"TMPDIR":str(work),"OPENBLAS_NUM_THREADS":"1",
              "OMP_NUM_THREADS":"1","MKL_NUM_THREADS":"1","PYTHONDONTWRITEBYTECODE":"1"}
+        if req["mode"]=="coupled_respiration" and req["parameters"].get("surface_representation")=="MASK_DERIVED_DISPLAY":env["PULMO_MOTION_DISPLAY_PROFILE"]=req.get("display_refinement_profile","AR01-03/1")
         anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
         summary=verified_anatomy(case)
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
@@ -281,8 +282,28 @@ def run_job(case,job):
                 if coupled.get("surface_representation")!="MASK_DERIVED_DISPLAY" or display.get("schema")!="pulmo.motion-display/1" or display.get("display_only") is not True or display.get("ct_sha256")!=coupled.get("ct_sha256") or display.get("lobes_mask_sha256")!=coupled.get("lobes_mask_sha256") or display.get("display_sha256")!=coupled.get("display_surface_sha256") or set(display.get("layers",{}))!={"LUL","LLL","RUL","RML","RLL"}:raise ValueError("Motion display lineage mismatch")
                 refinement=display.get("refinement",{})
                 partition=refinement.get("partition",{})
-                if refinement.get("profile")!="AR01-03/1" or set(refinement.get("source_lobes",{}))!=set(display["layers"]) or partition.get("state") not in {"SHARED_PARTITION","LEGACY_FALLBACK"}:
+                if refinement.get("profile")!=req.get("display_refinement_profile","AR01-03/1") or set(refinement.get("source_lobes",{}))!=set(display["layers"]) or partition.get("state") not in {"SHARED_PARTITION","LEGACY_FALLBACK"}:
                     raise ValueError("Motion refinement provenance mismatch")
+                if refinement["profile"]=="AR07/1":
+                    import math
+                    spacing=refinement.get("native_spacing_mm",[])
+                    if len(spacing)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or v<=0 for v in spacing):raise ValueError("Invalid native spacing")
+                    diagonal=math.hypot(*spacing)
+                    for layer in display["layers"].values():
+                        f=layer.get("fidelity",{})
+                        if f.get("method")!="BIDIRECTIONAL_AREA_SAMPLED_NEAREST_POINT/1" or f.get("samples_per_direction")!=24000 or f.get("state") not in {"WITHIN_DESCRIPTIVE_GUARD","REVIEW_REQUIRED"}:
+                            raise ValueError("Motion fidelity evidence mismatch")
+                        for key in ("source_face_area_mm2","display_area_mm2","voxel_diagonal_mm","candidate_p95_limit_mm"):
+                            if not isinstance(f.get(key),(int,float)) or not math.isfinite(f[key]) or f[key]<=0:raise ValueError("Invalid fidelity scale")
+                        if abs(f["voxel_diagonal_mm"]-diagonal)>1e-8 or abs(f["candidate_p95_limit_mm"]-max(4.,2*diagonal))>1e-8:raise ValueError("Fidelity sampling scale mismatch")
+                        for key in ("display_to_source","source_to_display"):
+                            q=f.get(key,{})
+                            if any(not isinstance(q.get(k),(int,float)) or not math.isfinite(q[k]) or q[k]<0 for k in ("rms_mm","median_mm","p95_mm","sample_max_mm","within_voxel_diagonal_fraction")) or q["median_mm"]>q["p95_mm"] or q["p95_mm"]>q["sample_max_mm"] or q["within_voxel_diagonal_fraction"]>1:raise ValueError("Invalid fidelity metrics")
+                        if (f["state"]=="WITHIN_DESCRIPTIVE_GUARD")!=(max(f[k]["p95_mm"] for k in ("display_to_source","source_to_display"))<=f["candidate_p95_limit_mm"]):raise ValueError("Fidelity state mismatch")
+                        if partition["state"]=="SHARED_PARTITION":
+                            if f["state"]!="WITHIN_DESCRIPTIVE_GUARD":raise ValueError("Shared fidelity guard failed")
+                            before=f.get("unfaired_candidate",{})
+                            if any(not isinstance(before.get(k,{}).get(m),(float,int)) or not math.isfinite(before[k][m]) or f[k][m]>before[k][m]+.1500001 for k in ("display_to_source","source_to_display") for m in ("p95_mm","rms_mm")):raise ValueError("Fairing fidelity guard mismatch")
                 if partition["state"]=="SHARED_PARTITION":
                     if any(partition.get(k)!=0 for k in ("overlap_samples","unassigned_inside_samples","outside_samples")) or partition.get("new_contact_pairs")!=[]:
                         raise ValueError("Motion shared partition guard mismatch")
@@ -296,6 +317,9 @@ def run_job(case,job):
             for key,rel in needed:
                 if coupled.get(key)!=summary["assets"][rel]["sha256"]:raise ValueError("Coupled respiratory source mismatch")
             if coupled.get("parameters")!=req["parameters"]:raise ValueError("Coupled parameter mismatch")
+            if req["parameters"]["boundary"].get("constraint_profile")=="APEX_TO_BASE/1":
+                from r6_coupled_respiration import verify_boundary_evidence
+                verify_boundary_evidence(coupled)
         if req["mode"]=="dynamic_respiration":
             dynamic=flow.read(package/"dynamic-respiration-experiment.json")
             if dynamic.get("atlas_quality_sha256")!=summary["assets"]["atlas/quality.json"]["sha256"] or dynamic.get("lobes_mask_sha256")!=summary["assets"]["lung-model/lobes.nii.gz"]["sha256"] or dynamic.get("parameters")!=req["parameters"]:

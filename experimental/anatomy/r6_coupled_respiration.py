@@ -2,7 +2,7 @@
 
 The motion field is kinematic, not an elastic tissue or CFD solution.
 """
-import json, math
+import json, math, os
 from pathlib import Path
 import numpy as np
 from scipy.optimize import lsq_linear
@@ -22,7 +22,13 @@ def validate(p):
     if display is not None and display!="MASK_DERIVED_DISPLAY":raise ValueError("Unsupported surface representation")
     validate_base(p["mechanics"])
     if p["mechanics"]["cycles"]*p["mechanics"]["steps_per_cycle"]>1000:raise ValueError("Coupled step budget")
-    b=p["boundary"];exact(b,("max_radial_wall_displacement_mm","max_diaphragm_displacement_mm","lateral_share","anterior_share"))
+    b=p["boundary"];keys=("max_radial_wall_displacement_mm","max_diaphragm_displacement_mm","lateral_share","anterior_share")
+    if "constraint_profile" in b:
+        exact(b,keys+("constraint_profile","max_lateral_displacement_mm","max_AP_displacement_mm","apical_strain_fraction"))
+        if b["constraint_profile"]!="APEX_TO_BASE/1":raise ValueError("Unsupported boundary profile")
+        for key in ("max_lateral_displacement_mm","max_AP_displacement_mm"):number(b[key],0,100)
+        number(b["apical_strain_fraction"],0,1)
+    else:exact(b,keys)
     number(b["max_radial_wall_displacement_mm"],0,100);number(b["max_diaphragm_displacement_mm"],0,100)
     number(b["lateral_share"],0,1);number(b["anterior_share"],0,1)
     if b["lateral_share"]+b["anterior_share"]>1:raise ValueError("Transverse expansion shares exceed one")
@@ -51,6 +57,14 @@ def geometry3(labels,a):
     moments/=n[None,:,None]
     return {"knots":k,"weights":w,"moments":moments,"samples":s,"counts":n,"pivot":pivot,"half":half}
 
+def strain_envelope(k,b):
+    # Explicit, assumed apex-to-base mobility. Integrate the slab limits so
+    # every cumulative axial displacement remains inside the inferior cap.
+    if b.get("constraint_profile")!="APEX_TO_BASE/1":
+        return np.full(BINS,min(MAX_AXIAL_STRAIN,b["max_diaphragm_displacement_mm"]/(k[-1]-k[0])))
+    taper=np.linspace(1.,b["apical_strain_fraction"],BINS)
+    return taper*min(MAX_AXIAL_STRAIN,b["max_diaphragm_displacement_mm"]/float(taper@np.diff(k)))
+
 def fit3(g,target,b):
     target=np.asarray(target,dtype=float)
     if target.shape!=(5,) or not np.isfinite(target).all():raise ValueError("Invalid target")
@@ -59,6 +73,11 @@ def fit3(g,target,b):
     # split into explicit independent R/A shares and tapered to zero at apex.
     avg=float(np.dot(target,g["counts"])/g["counts"].sum())
     a=avg*b["lateral_share"];c=avg*b["anterior_share"]
+    if b.get("constraint_profile")=="APEX_TO_BASE/1":
+        # Independent directional caps precede the shared radial cap; a pinned
+        # axis does not disable orthogonal wall mobility.
+        a=float(np.clip(a,-b["max_lateral_displacement_mm"]/g["half"][0],b["max_lateral_displacement_mm"]/g["half"][0]))
+        c=float(np.clip(c,-b["max_AP_displacement_mm"]/g["half"][1],b["max_AP_displacement_mm"]/g["half"][1]))
     # Conservative joint radial excursion bound over entire CT acquisition box.
     radial=math.hypot(a*g["half"][0],c*g["half"][1])
     factor=min(1.,b["max_radial_wall_displacement_mm"]/radial if radial else 1.,
@@ -67,21 +86,24 @@ def fit3(g,target,b):
     transverse=w+(a+c)*m[0]+a*c*m[1]
     # Bound every axial strain uniformly so all cumulative displacements
     # (including inferior excursion) are within the requested envelope.
-    limit=min(MAX_AXIAL_STRAIN,b["max_diaphragm_displacement_mm"]/(k[-1]-k[0]))
+    limit=strain_envelope(k,b)
     rhs=target+1-transverse.sum(axis=1)
-    if limit==0:strain=np.zeros(BINS)
+    if not np.any(limit>0):strain=np.zeros(BINS)
     else:
         d=np.diff(np.eye(BINS),axis=0)
         design=np.vstack((transverse,.06*d,.005*np.eye(BINS)))
-        result=lsq_linear(design,np.r_[rhs,np.zeros(2*BINS-1)],bounds=(-limit,limit),tol=1e-10)
+        active=limit>0
+        # A zero apical mobility setting pins that slab exactly; no epsilon leakage.
+        result=lsq_linear(design[:,active],np.r_[rhs,np.zeros(2*BINS-1)],bounds=(-limit[active],limit[active]),tol=1e-10)
         if not result.success or not np.isfinite(result.x).all():raise ValueError("3D fit failed")
-        strain=result.x
+        strain=np.zeros(BINS);strain[active]=result.x
     u=np.zeros(BINS+1);u[:-1]=-np.cumsum((strain*np.diff(k))[::-1])[::-1]
     achieved=transverse@(1+strain)-1;error=achieved-target
     # Product of positive stretch factors; conservative global lower/upper Jacobian bounds.
     low=min(1.,1+a)*min(1.,1+c)*float((1+strain).min())
     high=max(1.,1+a)*max(1.,1+c)*float((1+strain).max())
     if low<=0 or np.max(np.abs(u))>b["max_diaphragm_displacement_mm"]+1e-8:raise ValueError("Motion boundary violation")
+    if b.get("constraint_profile")=="APEX_TO_BASE/1" and (abs(a*g["half"][0])>b["max_lateral_displacement_mm"]+1e-8 or abs(c*g["half"][1])>b["max_AP_displacement_mm"]+1e-8 or np.any(np.abs(strain)>limit+1e-8)):raise ValueError("Directional boundary violation")
     return {"axial_displacement_mm":u.tolist(),"axial_strain":strain.tolist(),"transverse_R_amplitude":a,"transverse_A_amplitude":c,
             "jacobian_min":low,"jacobian_max":high,"target_volume_fraction":target.tolist(),"achieved_voxel_center_volume_fraction":achieved.tolist(),
             "residual_fraction":error.tolist(),"max_abs_residual_fraction":float(np.max(np.abs(error))),"fit_state":"LIMITED" if np.max(np.abs(error))>FIT_TOL else "WITHIN_DESCRIPTIVE_TOLERANCE",
@@ -165,6 +187,23 @@ def cycle_evidence(frames,p):
             "simulated_cycles":b["cycles"],"simulated_duration_s":b["cycles"]*b["period_s"],
             "displayed_cycle":b["cycles"],"effort_inspiration_fraction":p.get("inspiration_fraction",.5)}
 
+def verify_boundary_evidence(report):
+    """Independently recompute published bounds from exact numerical frames."""
+    validate(report["parameters"]);b=report["parameters"]["boundary"];g=report["source_geometry"]
+    k=np.asarray(g["knots_superior_mm"]);half=np.asarray(g["acquisition_half_extent_RA_mm"]);lim=strain_envelope(k,b)
+    d=[f["deformation"] for f in report["last_cycle"]["frames"]];strains=np.asarray([m["axial_strain"] for m in d]);u=np.asarray([m["axial_displacement_mm"] for m in d])
+    r=np.asarray([m["transverse_R_amplitude"] for m in d])*half[0];a=np.asarray([m["transverse_A_amplitude"] for m in d])*half[1]
+    expected={"axial_strain_limits_by_slab":lim,"observed_max_lateral_displacement_bound_mm":np.max(np.abs(r)),
+      "observed_max_AP_displacement_bound_mm":np.max(np.abs(a)),"observed_max_abs_inferior_displacement_mm":np.max(np.abs(u[:,0])),
+      "observed_max_abs_strain_by_slab":np.max(np.abs(strains),axis=0)}
+    e=report.get("boundary_evidence",{})
+    if e.get("profile")!="APEX_TO_BASE/1" or e.get("state")!="WITHIN_ASSUMED_ENVELOPE" or e.get("measured_boundary") is not False:raise ValueError("Missing assumed boundary evidence")
+    for key,v in expected.items():
+        actual=np.asarray(e.get(key),dtype=float)
+        if actual.shape!=np.shape(v) or not np.allclose(actual,v,rtol=0,atol=1e-8):raise ValueError("Boundary evidence mismatch")
+    if np.any(np.abs(strains)>lim+1e-8) or np.any(np.abs(r)>b["max_lateral_displacement_mm"]+1e-8) or np.any(np.abs(a)>b["max_AP_displacement_mm"]+1e-8) or np.any(np.hypot(r,a)>b["max_radial_wall_displacement_mm"]+1e-8) or np.any(np.abs(u)>b["max_diaphragm_displacement_mm"]+1e-8) or not np.allclose(u[:,-1],0,rtol=0,atol=1e-8) or not np.allclose(np.diff(u,axis=1),strains*np.diff(k),rtol=0,atol=1e-8):raise ValueError("Boundary evidence exceeded assumed constraints")
+    return True
+
 def run(parent,out,p):
     validate(p);parent=Path(parent);out=Path(out)
     display=p.get("surface_representation")=="MASK_DERIVED_DISPLAY"
@@ -195,8 +234,8 @@ def run(parent,out,p):
         path=out/name;path.write_text(json.dumps(obj,allow_nan=False,separators=(",",":"))+"\n");return {"sha256":sha(path),"bytes":path.stat().st_size}
     assets={"experiment.json":write("experiment.json",p)}
     if display:
-        from r6_motion_surface import build
-        assets.update(build(labels,a,out,q["ct_sha256"],hashes["lobes_mask_sha256"]))
+        from r6_motion_surface import build,PROFILE
+        assets.update(build(labels,a,out,q["ct_sha256"],hashes["lobes_mask_sha256"],profile=os.environ.get("PULMO_MOTION_DISPLAY_PROFILE",PROFILE)))
         hashes.update(display_surface_sha256=assets["motion-display.glb"]["sha256"],display_quality_sha256=assets["motion-display-quality.json"]["sha256"],surface_representation="MASK_DERIVED_DISPLAY")
     if any(sha(v)!=hashes[k] for k,v in paths.items()):raise ValueError("Source changed during surface derivation")
     report={"schema":SCHEMA,**hashes,"ct_sha256":q["ct_sha256"],"review":"PENDING","clinical_navigation_allowed":False,"lobes":list(LOBES),"parameters":p,
@@ -212,4 +251,15 @@ def run(parent,out,p):
             "The mapped voxel-center lobe volume fractions feed an explicitly assumed isotropic effective airway radius/length power law; this is not airway-specific CFD or calibrated mechanics.",
             "Pressure driven five-compartment linear compliance, implicit time integration with bounded nonlinear iteration. Unconverged nonlinear steps are rejected. Final-cycle endpoint volume and flow are independently assessed for descriptive periodicity; transient results are retained and cannot be looped.",
             "Gas reference volume differs from anatomical mask volume; no perfusion dynamics, dead space, gas exchange, or clinical prediction."]}
+    if p["boundary"].get("constraint_profile")=="APEX_TO_BASE/1":
+        b=p["boundary"];limit=strain_envelope(g["knots"],b)
+        d=[f["deformation"] for f in frames]
+        report["boundary_evidence"]={"profile":b["constraint_profile"],"axial_strain_limits_by_slab":limit.tolist(),
+            "observed_max_lateral_displacement_bound_mm":float(max(abs(m["transverse_R_amplitude"])*g["half"][0] for m in d)),
+            "observed_max_AP_displacement_bound_mm":float(max(abs(m["transverse_A_amplitude"])*g["half"][1] for m in d)),
+            "observed_max_abs_inferior_displacement_mm":float(max(abs(m["inferior_displacement_mm"]) for m in d)),
+            "observed_max_abs_strain_by_slab":np.max(np.abs([m["axial_strain"] for m in d]),axis=0).tolist(),
+            "state":"WITHIN_ASSUMED_ENVELOPE","measured_boundary":False}
+        verify_boundary_evidence(report)
+        report["limitations"].append("AR08 directional transverse caps and apex-to-base axial strain envelope are explicitly assumed, not a segmented thorax, diaphragm, lung sliding, or measured contact. The source acquisition box conservatively bounds transverse excursion. No chest-wall collision test.")
     write("coupled-respiration-experiment.json",report);return report

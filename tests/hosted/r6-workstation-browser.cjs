@@ -29,6 +29,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.locator('#mode').selectOption('coupled_respiration');await page.waitForFunction(()=>!!document.querySelector('#parent').value);
  await page.locator('#research-example').click();
  assert.equal(await page.locator('#timing-cycles').inputValue(),'8');await page.screenshot({path:'/tmp/pulmo-ui14-setup.png'});
+ await page.locator("#coupled-boundary summary").click();await page.locator("#boundary-lateral").fill("11");await page.locator("#boundary-lateral").press("Tab");assert.equal(JSON.parse(await page.locator("#parameters").inputValue()).boundary.max_lateral_displacement_mm,11);
+ await page.locator("#boundary-lateral").fill("12");await page.locator("#boundary-lateral").press("Tab");await page.locator("#coupled-boundary summary").click();
  await page.locator('#experiment-review').check();await page.locator('#timing-period').fill('5');await page.locator('#timing-period').press('Tab');
  assert.equal(JSON.parse(await page.locator('#parameters').inputValue()).mechanics.period_s,5);
  assert.equal(await page.locator('#experiment-review').isChecked(),false);
@@ -137,6 +139,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);assert.ok(await page.locator('.dynamic-respiration').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));assert.ok(await page.locator('.ui-workspaces').evaluate(nav=>{const boxes=[...nav.querySelectorAll('button:not([hidden])')].map(b=>b.getBoundingClientRect());return boxes.every((r,i)=>!i||r.left>=boxes[i-1].right-1)}));assert.ok((await page.locator(".ui-case-strip>.pane-head").boundingBox()).width>350);assert.ok((await page.locator("#case-state").boundingBox()).height<60);await page.screenshot({path:'/tmp/pulmo-ui14-mobile.png'});
  await page.setViewportSize({width:1920,height:1000});await page.waitForTimeout(300);
  const anatomyReview=page.locator(".dynamic-anatomy-review");await anatomyReview.locator("summary").click();assert.ok(await anatomyReview.getByText(/Source spacing:/).isVisible());assert.ok(await anatomyReview.getByText(/0 overlapping \/ 0 unassigned \/ 0 outside samples/).isVisible());assert.ok(await anatomyReview.getByText(/LUL · source components 1/).isVisible());await anatomyReview.locator("summary").click();
+ if(fixture.assets.some(a=>a.name==="motion-display-quality.json"&&JSON.parse(Buffer.from(fixture.bytes[a.asset_id],"base64")).refinement.profile==="AR07/1")){
+  await anatomyReview.locator("summary").click();assert.ok(await anatomyReview.getByText("Mesh → mask P95 (mm)",{exact:true}).isVisible());await anatomyReview.locator("summary").click();
+  const boundaryReview=page.locator(".dynamic-boundary-review");await boundaryReview.locator("summary").click();assert.ok(await boundaryReview.getByText("Apical slab strain",{exact:true}).isVisible());await boundaryReview.locator("summary").click();
+ }
 
  await page.getByRole('button',{name:'Maximize canvas'}).click();await page.getByRole('button',{name:'Restore workspace'}).click();
  await page.locator(".ui-layout-menu>summary").click();await page.getByRole("button",{name:"Collapse top"}).click();assert.ok(await page.locator(".ui-workspaces").isVisible());await page.locator(".ui-layout-menu>summary").click();await page.getByRole("button",{name:"Reset layout"}).click();

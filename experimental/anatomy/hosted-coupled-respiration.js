@@ -21,7 +21,15 @@
   for(const name of lobes){const l=q.layers?.[name],m=parsed.layers.find(x=>x.name===name);if(!l||!m||l.source_voxels!==d.source_geometry.voxel_counts?.[name]||!Number.isFinite(l.volume_difference_fraction)||Math.abs(l.volume_difference_fraction)>.20||l.closed_edges!==true||l.display_triangles!==m.idx.length/3||l.display_vertices!==m.pos.length/3)throw Error("Motion display layer quality mismatch: "+name);}
   if(q.refinement!==undefined){
    const r=q.refinement,p=r?.partition,nonnegative=x=>Number.isFinite(x)&&x>=0;
-   if(r?.profile!=="AR01-03/1"||!finite(r.native_spacing_mm,3)||r.native_spacing_mm.some(x=>x<=0)||!["SHARED_PARTITION","LEGACY_FALLBACK"].includes(p?.state)||!lobes.every(l=>r.source_lobes?.[l]?.source_voxels===q.layers[l].source_voxels))throw Error("Motion refinement provenance mismatch");
+   if(!["AR01-03/1","AR07/1"].includes(r?.profile)||!finite(r.native_spacing_mm,3)||r.native_spacing_mm.some(x=>x<=0)||!["SHARED_PARTITION","LEGACY_FALLBACK"].includes(p?.state)||!lobes.every(l=>r.source_lobes?.[l]?.source_voxels===q.layers[l].source_voxels))throw Error("Motion refinement provenance mismatch");
+   if(r.profile==="AR07/1")for(const l of lobes){
+    const f=q.layers[l].fidelity,dirs=["display_to_source","source_to_display"];
+    if(!f||f.method!=="BIDIRECTIONAL_AREA_SAMPLED_NEAREST_POINT/1"||f.samples_per_direction!==24000||!["WITHIN_DESCRIPTIVE_GUARD","REVIEW_REQUIRED"].includes(f.state)||!["source_face_area_mm2","display_area_mm2","voxel_diagonal_mm","candidate_p95_limit_mm"].every(k=>nonnegative(f[k])&&f[k]>0))throw Error("Motion fidelity metadata mismatch: "+l);
+    const diagonal=Math.hypot(...r.native_spacing_mm);if(Math.abs(f.voxel_diagonal_mm-diagonal)>1e-8||Math.abs(f.candidate_p95_limit_mm-Math.max(4,2*diagonal))>1e-8)throw Error("Fidelity sampling scale mismatch: "+l);
+    for(const k of dirs){const v=f[k];if(!v||!["rms_mm","median_mm","p95_mm","sample_max_mm","within_voxel_diagonal_fraction"].every(m=>nonnegative(v[m]))||v.median_mm>v.p95_mm||v.p95_mm>v.sample_max_mm||v.within_voxel_diagonal_fraction>1)throw Error("Invalid motion fidelity distance: "+l);}
+    if((f.state==="WITHIN_DESCRIPTIVE_GUARD")!==(Math.max(...dirs.map(k=>f[k].p95_mm))<=f.candidate_p95_limit_mm))throw Error("Motion fidelity state mismatch: "+l);
+    if(p.state==="SHARED_PARTITION"&&(f.state!=="WITHIN_DESCRIPTIVE_GUARD"||!dirs.every(k=>["rms_mm","p95_mm"].every(m=>nonnegative(f.unfaired_candidate?.[k]?.[m])&&f[k][m]<=f.unfaired_candidate[k][m]+.1500001))))throw Error("Motion fairing fidelity guard mismatch: "+l);
+   }
    if(p.state==="SHARED_PARTITION"){
     if(!["overlap_samples","unassigned_inside_samples","outside_samples"].every(k=>p[k]===0)||!Array.isArray(p.new_contact_pairs)||p.new_contact_pairs.length)throw Error("Motion shared partition guard mismatch");
     for(const l of lobes){const f=q.layers[l].fairing;if(!f||!nonnegative(f.max_shift_mm)||f.max_shift_mm>.85||!nonnegative(f.free_vertex_laplacian_rms_before_mm)||!nonnegative(f.free_vertex_laplacian_rms_after_mm)||f.free_vertex_laplacian_rms_after_mm>f.free_vertex_laplacian_rms_before_mm+1e-10||f.triangle_orientation_guard_passed!==true)throw Error("Motion exterior fairing guard mismatch: "+l);}
@@ -40,10 +48,22 @@
   const linear=[[.001,0,0],[0,0,.001],[0,-.001,0]];
   for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(Math.abs(m[i][j]-linear[i][j])>1e-10)throw Error("Unsupported native model orientation");
   for(let i=0;i<4;i++)for(let j=0;j<4;j++)if(Math.abs(m[i].reduce((s,v,l)=>s+v*r[l][j],0)-(i===j?1:0))>1e-6)throw Error("Inconsistent surface transform");
+  if(p.constraint_profile!==undefined)validateBoundaryEvidence(d);
   for(const f of d.last_cycle.frames){const x=f.deformation,a=x.transverse_R_amplitude,b=x.transverse_A_amplitude;
    if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>.350001||Math.abs(b)>.350001||Math.hypot(a*g.acquisition_half_extent_RA_mm[0],b*g.acquisition_half_extent_RA_mm[1])>p.max_radial_wall_displacement_mm+1e-6||Math.max(...x.axial_displacement_mm.map(Math.abs))>p.max_diaphragm_displacement_mm+1e-6||!finite(f.resistance_ratio,5)||f.resistance_ratio.some(v=>v<=0)||!finite(f.effective_resistance_Pa_s_m3,5)||f.effective_resistance_Pa_s_m3.some(v=>v<=0)||!Number.isInteger(f.coupling_iterations)||f.coupling_iterations<0||f.coupling_iterations>32)throw Error("Coupled boundary or resistance violation");
    const lower=Math.min(1,1+a)*Math.min(1,1+b)*(1+Math.min(...x.axial_strain));if(Math.abs(lower-x.jacobian_min)>1e-6)throw Error("Inconsistent Jacobian bound");
   }return true;
+ }
+ function validateBoundaryEvidence(d){
+  const p=d.parameters.boundary,g=d.source_geometry,k=g.knots_superior_mm,e=d.boundary_evidence,frames=d.last_cycle.frames;
+  const within=(x,lo,hi)=>Number.isFinite(x)&&x>=lo&&x<=hi,close=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=1e-6;
+  if(p.constraint_profile!=="APEX_TO_BASE/1"||!["max_lateral_displacement_mm","max_AP_displacement_mm"].every(k=>within(p[k],0,100))||!within(p.apical_strain_fraction,0,1)||!e||e.profile!==p.constraint_profile||e.state!=="WITHIN_ASSUMED_ENVELOPE"||e.measured_boundary!==false||!finite(e.axial_strain_limits_by_slab,12)||!finite(e.observed_max_abs_strain_by_slab,12))throw Error("Invalid assumed boundary evidence");
+  const taper=Array.from({length:12},(_,i)=>1+(p.apical_strain_fraction-1)*i/11),factor=Math.min(.35,p.max_diaphragm_displacement_mm/taper.reduce((sum,v,i)=>sum+v*(k[i+1]-k[i]),0)),limit=taper.map(v=>v*factor);
+  if(!limit.every((v,i)=>close(e.axial_strain_limits_by_slab[i],v)))throw Error("Axial envelope evidence mismatch");
+  let R=0,A=0,S=0;const observed=Array(12).fill(0);
+  for(const f of frames){const m=f.deformation;R=Math.max(R,Math.abs(m.transverse_R_amplitude*g.acquisition_half_extent_RA_mm[0]));A=Math.max(A,Math.abs(m.transverse_A_amplitude*g.acquisition_half_extent_RA_mm[1]));S=Math.max(S,Math.abs(m.axial_displacement_mm[0]));m.axial_strain.forEach((v,i)=>{observed[i]=Math.max(observed[i],Math.abs(v));});}
+  if(!close(R,e.observed_max_lateral_displacement_bound_mm)||!close(A,e.observed_max_AP_displacement_bound_mm)||!close(S,e.observed_max_abs_inferior_displacement_mm)||R>p.max_lateral_displacement_mm+1e-6||A>p.max_AP_displacement_mm+1e-6||S>p.max_diaphragm_displacement_mm+1e-6||!observed.every((v,i)=>close(v,e.observed_max_abs_strain_by_slab[i])&&v<=limit[i]+1e-6))throw Error("Assumed boundary envelope exceeded");
+  return true;
  }
  // Display-only interpolation: never interpolate the numerical tables or mutate a frame.
  function interpolateMotion(a,b,t){
@@ -118,5 +138,5 @@
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}
   resize();return {paint,resize,clear,setContext};
  }
- return {mapPoint,validate,displayArtifacts,validateDisplayQuality,interpolateMotion,cameraViews,contextLayers,create};
+ return {mapPoint,validate,displayArtifacts,validateDisplayQuality,validateBoundaryEvidence,interpolateMotion,cameraViews,contextLayers,create};
 });

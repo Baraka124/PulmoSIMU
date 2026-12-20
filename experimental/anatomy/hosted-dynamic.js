@@ -52,16 +52,29 @@
   details.append(note,pre,...d.limitations.map(x=>e("p",x)));const mechanics=d.parameters.mechanics||d.parameters;cycleInfo.className="cycle-status";cycleInfo.textContent=(cycle.periodic?"Periodic within technical tolerance":"Transient · looping disabled")+" · "+mechanics.cycles+" simulated breaths / "+(mechanics.cycles*mechanics.period_s).toFixed(1)+" s · final cycle shown · max lobar drift "+cycle.volumeDrift.toFixed(3)+" mL";const resultHeader=e("div"),safety=e("span","Research model · not measured");resultHeader.className="dynamic-result-heading";safety.className="dynamic-safety";resultHeader.append(title,safety);modelPane.append(legend);legend.className="dynamic-legend";wrap.append(resultHeader,cycleInfo,controls,grid,metricDetails,details);
   if(isDisplay&&surfaceFactory){
    const review=e("details");review.className="dynamic-anatomy-review";const r=displayQuality?.refinement,p=r?.partition;
-   review.append(e("summary",r?"Anatomy display review · AR.01–03 · "+(p.state==="SHARED_PARTITION"?"shared partition":"legacy fallback"):"Anatomy display review · legacy"));
+   review.append(e("summary",r?"Anatomy display review · "+(r.profile==="AR07/1"?"AR.07":"AR.01–03")+" · "+(p.state==="SHARED_PARTITION"?"shared partition":"legacy fallback"):"Anatomy display review · legacy"));
    if(!r)review.append(e("p","This published experiment predates AR.01–03. Queue a new coupled experiment to generate refined display geometry."));
    else{
     review.append(e("p","Source spacing: "+r.native_spacing_mm.map(v=>v.toFixed(2)).join(" × ")+" mm · display only; original masks and numerical solver unchanged."));
     if(p.state==="SHARED_PARTITION")review.append(e("p","Common-grid checks: "+p.overlap_samples+" overlapping / "+p.unassigned_inside_samples+" unassigned / "+p.outside_samples+" outside samples. New contact pairs: "+p.new_contact_pairs.length+". Lost sampled source contacts: "+(p.lost_source_contact_pairs?.length||0)+"."));
     else review.append(e("p","Shared geometry did not pass the candidate guards. Prior bounded display used; no shared partition guarantee. "+(p.candidate_failures||[]).map(x=>x.reason).join("; ")));
     for(const name of lobes){const a=r.source_lobes[name],l=displayQuality.layers[name],f=l.fairing;review.append(e("p",name+" · source components "+a.component_count_6+" · acquisition boundary "+(a.source_boundary_contact?"contact":"none")+" · volume difference "+(100*l.volume_difference_fraction).toFixed(2)+"%"+(f?" · fairing "+f.max_shift_mm.toFixed(2)+" mm max · boundary-center p95 "+l.display_to_source_boundary_center_p95_mm.toFixed(2)+" mm":"")));}
+    if(r.profile==="AR07/1"){
+     review.append(e("p","CT-derived label-face fidelity · sampled nearest-point distances, not exact Hausdorff or measured anatomy."));
+     const table=e("table"),row=e("tr");for(const h of ["Lobe","Mesh → mask P95 (mm)","Mask → mesh P95 (mm)","Mesh → mask RMS (mm)","Mask → mesh RMS (mm)","Guard"])row.append(e("th",h));table.append(row);
+     for(const name of lobes){const f=displayQuality.layers[name].fidelity,tr=e("tr");for(const v of [name,f.display_to_source.p95_mm.toFixed(2),f.source_to_display.p95_mm.toFixed(2),f.display_to_source.rms_mm.toFixed(2),f.source_to_display.rms_mm.toFixed(2),f.state==="WITHIN_DESCRIPTIVE_GUARD"?"Within proxy limit":"Review required"])tr.append(e("td",v));table.append(tr);}
+     const scroller=e("div");scroller.className="dynamic-metrics";scroller.append(table);review.append(scroller,e("p","24,000 physical-area samples per direction per lobe. Fairing rejected if either P95 or RMS worsens by more than 0.15 mm versus the unfaired candidate."));
+    }
     review.append(e("p","Sampled occupancy is not an exact triangle-intersection test. Surface smoothness and sampled boundary distances do not establish anatomical accuracy."));
    }
    wrap.insertBefore(review,metricDetails);
+  }
+  if(d.boundary_evidence){
+   const b=d.parameters.boundary,q=d.boundary_evidence,review=e("details");review.className="dynamic-boundary-review";
+   review.append(e("summary","Anatomical motion limits · AR.08"),e("p","Assumed envelope only · no measured chest wall, diaphragm or collision test. Superior motion anchored; axial mobility tapers toward the apex."));
+   const table=e("table"),head=e("tr");for(const h of ["Constraint","Observed bound","Assumed limit"])head.append(e("th",h));table.append(head);
+   for(const [name,v,limit,unit] of [["Right–left",q.observed_max_lateral_displacement_bound_mm,b.max_lateral_displacement_mm," mm"],["Anterior–posterior",q.observed_max_AP_displacement_bound_mm,b.max_AP_displacement_mm," mm"],["Inferior excursion",q.observed_max_abs_inferior_displacement_mm,b.max_diaphragm_displacement_mm," mm"],["Apical slab strain",100*q.observed_max_abs_strain_by_slab.at(-1),100*q.axial_strain_limits_by_slab.at(-1)," %"]]){const tr=e("tr");for(const value of [name,v.toFixed(2)+unit,limit.toFixed(2)+unit])tr.append(e("td",value));table.append(tr);}
+   const scroller=e("div");scroller.className="dynamic-metrics";scroller.append(table);review.append(scroller);wrap.insertBefore(review,metricDetails);
   }
   const frames=d.last_cycle.frames,knots=d.source_geometry.knots_superior_mm,samples=d.source_geometry.source_mask_samples_ras_mm;
   const points=lobes.flatMap((l,i)=>samples[l].map(p=>({p,i}))),center=[0,1,2].map(j=>(Math.min(...points.map(q=>q.p[j]))+Math.max(...points.map(q=>q.p[j])))/2);

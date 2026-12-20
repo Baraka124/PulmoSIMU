@@ -332,3 +332,9 @@ body.shell-cases.ui-workspace-v2{
  .shell-cases.ui-workspace-v2 .dynamic-timeline{grid-template-columns:minmax(0,1fr);gap:3px}
  .shell-cases.ui-workspace-v2 .dynamic-timeline .dynamic-time-status{height:48px}
 }
+
+/* AR.08: optional research boundary instruments stay outside the result stage. */
+.shell-cases.ui-workspace-v2 #coupled-boundary[hidden]{display:none}
+.shell-cases.ui-workspace-v2 #coupled-boundary fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;border:0;padding:8px 0;margin:0}
+.shell-cases.ui-workspace-v2 #coupled-boundary small{grid-column:1/-1}
+.shell-cases.ui-workspace-v2 #coupled-boundary input{width:100%;min-width:0}
