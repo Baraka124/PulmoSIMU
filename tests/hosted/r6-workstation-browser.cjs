@@ -124,10 +124,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   const stats=await page.evaluate(async duration=>{
    const selectors=[".dynamic-controls",".dynamic-transport",".dynamic-timeline",".dynamic-time-status",".dynamic-timeline input",".dynamic-grid",".dynamic-model-pane",".dynamic-model-pane canvas",".dynamic-trace-pane",".dynamic-trace-pane canvas",".dynamic-anatomy-review",".dynamic-metric-details"];
    const take=()=>{const v=[];for(const selector of selectors){const el=document.querySelector(selector);if(!el)continue;const r=el.getBoundingClientRect();v.push(r.x,r.y,r.width,r.height);if(el.tagName==="CANVAS")v.push(el.width,el.height);}v.push(document.querySelector(".results").scrollTop);return v;};
-   const base=take(),slider=document.querySelector(".dynamic-timeline input"),seen=new Set(),texts=new Set();let max=0,frames=0;
+   const base=take(),slider=document.querySelector(".dynamic-timeline input"),seen=new Set(),texts=new Set(),repeats=new Set();let max=0,frames=0;
    document.querySelector(".dynamic-play").click();
-   await new Promise(resolve=>{const end=performance.now()+duration;function sample(){const now=take();max=Math.max(max,...now.map((x,i)=>Math.abs(x-base[i])));seen.add(slider.value);texts.add(document.querySelector(".dynamic-time-status").textContent);frames++;if(performance.now()<end)requestAnimationFrame(sample);else resolve();}requestAnimationFrame(sample);});
-   document.querySelector(".dynamic-play").click();return {max,frames,distinct:seen.size,statuses:texts.size,repeated:[...texts].some(t=>/repeat [2-9]/.test(t)),limited:[...texts].some(t=>t.includes("geometry fit limited")),unlimited:[...texts].some(t=>!t.includes("geometry fit limited"))};
+   await new Promise(resolve=>{const end=performance.now()+duration;function sample(){const now=take();max=Math.max(max,...now.map((x,i)=>Math.abs(x-base[i])));seen.add(slider.value);texts.add(document.querySelector(".dynamic-time-status").textContent);repeats.add(Number(document.querySelector(".dynamic-time-status").dataset.repeat));frames++;if(performance.now()<end)requestAnimationFrame(sample);else resolve();}requestAnimationFrame(sample);});
+   document.querySelector(".dynamic-play").click();return {max,frames,distinct:seen.size,statuses:texts.size,repeated:[...repeats].some(t=>t>=2),limited:[...texts].some(t=>t.includes("fit limited")),unlimited:[...texts].some(t=>!t.includes("fit limited"))};
   },duration);
   console.log("PLAYBACK STABILITY",width,height,mode,stats);assert.ok(stats.distinct>5&&stats.statuses>5&&stats.repeated&&stats.limited&&stats.unlimited,"real repeated breathing animation must advance");assert.ok(stats.max<=1,"playback must not move any layout or resize any framebuffer: "+JSON.stringify(stats));
  };
@@ -144,9 +144,16 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.getByLabel('Selected lobe').selectOption('-1');await page.getByLabel('Surface appearance').selectOption('tissue');
  // AR.04–06: exact-frame controls, alternative materials, lazy context and inferior-plane guide.
  const camera=page.getByLabel("Anatomical camera"),context=page.getByLabel("Anatomical context"),surface=page.locator(".dynamic-model-pane canvas");await frame.fill("20");
+ await page.getByLabel("Surface appearance").selectOption("displacement");assert.equal(await surface.getAttribute("data-render-material"),"displacement");
+ await page.getByRole("button",{name:"Compare source",exact:true}).click();assert.equal(await surface.getAttribute("data-source-comparison"),"split");
+ await page.getByRole("button",{name:"Compare source",exact:true}).click();assert.equal(await surface.getAttribute("data-source-comparison"),"off");
+ await page.getByLabel("Surface appearance").selectOption("expansion");assert.equal(await surface.getAttribute("data-render-material"),"expansion");
+ await page.getByLabel("Signal instrument").selectOption("mechanics");assert.ok(await page.getByText(/Common kinematic map · bounds/).isVisible());
+ await page.getByLabel("Signal instrument").selectOption("cardiac");await page.getByLabel("Assumed cardiac rate (bpm)").fill("80");assert.ok(await page.getByText(/Independent assumed cardiac phase clock/).isVisible());
+ await page.getByLabel("Signal instrument").selectOption("physiology");await page.getByLabel("Cycle landmarks").selectOption("max");assert.ok(Number(await frame.inputValue())>0);await frame.fill("20");await page.getByLabel("Surface appearance").selectOption("tissue");
  await camera.selectOption("posterior");assert.equal(await frame.inputValue(),"20");await camera.selectOption("superior");await camera.selectOption("anterior");
  await page.getByLabel("Surface appearance").selectOption("clay");assert.equal(await surface.getAttribute("data-render-material"),"clay");await page.getByLabel("Surface appearance").selectOption("tissue");
- await page.getByRole("button",{name:"Motion guide"}).click();assert.ok(await page.getByText(/not a segmented diaphragm/).first().isVisible());await page.getByRole("button",{name:"Motion guide"}).click();
+ await page.getByRole("button",{name:"Motion guide"}).click();assert.ok(await page.getByText(/not segmented chest wall or diaphragm/).first().isVisible());await page.getByRole("button",{name:"Motion guide"}).click();
  if(fixture.assets.some(a=>a.name==="atlas/surfaces/atlas.glb")){
   await context.selectOption("cutaway");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");assert.equal(await surface.getAttribute("data-render-layers"),"");assert.ok(await page.getByText(/Cutaway \+ networks · Checking published source atlas/).isVisible());
   await context.selectOption("airway");assert.equal(await context.inputValue(),"airway");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");

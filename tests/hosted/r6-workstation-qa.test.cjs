@@ -157,7 +157,7 @@ test("network render scenes draw only selected layers and cutaway never depth-oc
  },{get:(o,k)=>k in o?o[k]:(typeof k==="string"&&k===k.toUpperCase()?k:()=>{})});
  const canvas={width:400,height:300,clientWidth:400,clientHeight:300,dataset:{},getContext:()=>gl};
  const layer=(name,x)=>({name,pos:new Float32Array([x,0,0,x+.01,.02,0,x,.02,.01]),nor:new Float32Array([0,0,1,0,0,1,0,0,1]),idx:new Uint32Array([0,1,2])});
- const matrix=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],data={source_geometry:{model_from_ras_mm:matrix,ras_from_model:matrix,transverse_pivot_RA_mm:[0,0],knots_superior_mm:Array.from({length:13},(_,i)=>i)},parameters:{boundary:{max_radial_wall_displacement_mm:15,max_diaphragm_displacement_mm:20}}};
+ const matrix=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],data={source_geometry:{model_from_ras_mm:matrix,ras_from_model:matrix,transverse_pivot_RA_mm:[0,0],acquisition_half_extent_RA_mm:[20,20],knots_superior_mm:Array.from({length:13},(_,i)=>i)},parameters:{boundary:{max_radial_wall_displacement_mm:15,max_diaphragm_displacement_mm:20}}};
  const names=["LUL","LLL","RUL","RML","RLL"],surface=api.create(canvas,{layers:names.map((n,i)=>layer(n,i*.03)),center:[0,0,0],extent:.1},data);
  const f={deformation:{axial_displacement_mm:Array(13).fill(0),transverse_R_amplitude:0,transverse_A_amplitude:0}};
  const paint=scene=>{draws=[];surface.paint(f,-1,0,0,1,false,"tissue",{scene});return canvas.dataset.renderLayers;};
@@ -168,6 +168,8 @@ test("network render scenes draw only selected layers and cutaway never depth-oc
  assert.ok(draws.slice(0,5).every(d=>!d.depth&&d.opacity<.3&&d.blend));assert.ok(draws.slice(5).every(d=>d.depth&&d.opacity===1&&!d.blend));
  assert.equal(paint("networks"),"airway,artery,vein");assert.equal(draws.length,3);
  for(const n of ["airway","artery","vein"]){assert.equal(paint(n),n);assert.equal(draws.length,1);}
+ draws=[];surface.paint(f,-1,0,0,1,false,"displacement",{scene:"lungs",compare:true});assert.equal(draws.length,10);assert.equal(canvas.dataset.sourceComparison,"split");assert.equal(canvas.dataset.renderMaterial,"displacement");assert.equal(canvas.dataset.renderLayers,names.join(","));
+ draws=[];surface.paint(f,-1,0,0,1,false,"expansion",{scene:"lungs",guide:true});assert.equal(draws.length,7);assert.equal(canvas.dataset.sourceComparison,"off");
  surface.clear();
 });
 
@@ -233,4 +235,28 @@ test("LL.03–04 native anatomy scene presets select exact available layer names
  assert.equal(api.sceneLayers(ls,"airway").present.length,1);const fit=api.layerFit(api.sceneLayers(ls,"airway").present);
  assert.deepEqual(fit.center,[3.5,.5,0]);assert.ok(fit.radius<api.layerFit(ls).radius);assert.equal(api.layerFit([]),null);
  assert.deepEqual(api.sceneLayers(ls,"context").missing,["LLL","RML","RLL","artery"]);
+});
+
+test("LL.06–08 field values follow the analytic map and stable cycle scales",async()=>{
+ await import("../../experimental/anatomy/hosted-living-mechanics.js");const a=globalThis.PulmoLivingMechanics;
+ const g={knots_superior_mm:Array.from({length:13},(_,i)=>10*i),transverse_pivot_RA_mm:[0,0],acquisition_half_extent_RA_mm:[80,100]},m={axial_displacement_mm:Array.from({length:13},(_,i)=>i-12),transverse_R_amplitude:.12,transverse_A_amplitude:.08};
+ const f=a.pointField([20,30,35],g,m),t=(120-35)/120;
+ assert.ok(Math.abs(f.jacobian-(1+.12*t)*(1+.08*t)*1.1)<1e-12);
+ assert.ok(Math.abs(f.displacement_mm-Math.hypot(20*.12*t,30*.08*t,-8.5))<1e-12);
+ const b=a.boundaryFrame(g,m);assert.equal(b.inferior_signed_mm,-12);assert.equal(b.lateral_bound_mm,9.6);assert.equal(b.AP_bound_mm,8);
+ assert.equal(a.pointField([20,30,120],g,m).displacement_mm,0);
+ const d={source_geometry:g,last_cycle:{frames:[{deformation:m},{deformation:m}]}},scale=a.motionBounds(d);assert.ok(scale.displacement>=f.displacement_mm&&scale.expansion>=Math.abs(f.jacobian-1));
+ assert.equal(a.seam(d).periodic,true);const bad=structuredClone(d);bad.last_cycle.frames[1].deformation=structuredClone(m);bad.last_cycle.frames[1].deformation.axial_displacement_mm[0]-=1;assert.equal(a.seam(bad).periodic,false);
+});
+test("LL.09 keeps missing source network and interface metrics unavailable",async()=>{
+ const a=globalThis.PulmoLivingMechanics;
+ const row={length_ratio:1.04,effective_area_ratio:1.03,rms_midpoint_displacement_mm:2,max_sample_midpoint_displacement_mm:3},n={frames:[{total:row,lobes:{LUL:row,LLL:null}},{total:row,lobes:{LUL:row,LLL:null}}],lobes:{LUL:{sampled_edges:2}}};
+ const d={network_motion:{networks:{airway:n,artery:{state:"UNAVAILABLE"},vein:{state:"REJECTED"}}},interface_motion:{contacts:{"LUL:LLL":{sampled_faces:2},"RUL:RML":{sampled_faces:0}},frames:[{interfaces:{"LUL:LLL":{mapped_area_ratio:1.01}}},{interfaces:{"LUL:LLL":{mapped_area_ratio:1.02}}}]}};
+ assert.deepEqual(a.networkSeries(d,-1).map(v=>v.name),["airway"]);assert.equal(a.networkSeries(d,1).length,0);assert.equal(a.interfaceSeries(d,0)[0].rows[1],1.02);assert.equal(a.interfaceSeries(d,2).length,0);
+});
+test("LL.10 single playback clock retains exact frame values, continuous phase and finite cycle boundaries",async()=>{
+ const a=globalThis.PulmoLivingMechanics,frames=[{time_s:0,volume_ml:[4,3]},{time_s:1,volume_ml:[5,2]},{time_s:2,volume_ml:[7,1]},{time_s:4,volume_ml:[4,3]}],d={last_cycle:{frames}};
+ assert.deepEqual(a.extrema(d,0),{min:0,max:2});assert.deepEqual(a.extrema(d,1),{min:2,max:0});
+ assert.deepEqual(a.playback(frames,5.5,true),{index:1,after:2,fraction:.5,local:1.5,absolute:5.5,repeat:1,ended:false});assert.equal(a.playback(frames,4,false).ended,true);
+ assert.equal(a.playback(frames,4,true).index,0);assert.equal(a.playback(frames,4,true).repeat,1);assert.equal(a.cardiacClock(1.25,60).phase,.25);assert.equal(a.cardiacClock(5.5,60).beat,6);assert.throws(()=>a.cardiacClock(1,0));
 });

@@ -117,31 +117,35 @@
   const check=(v,m)=>{if(!v)throw Error(m);};
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error("Coupled motion shader: "+msg);}return s;}
   const vs=shader(gl.VERTEX_SHADER,`#version 300 es
-   precision highp float;in vec3 p;in vec3 n;uniform float knots[13];uniform float u[13];uniform float s0;uniform vec2 amp;uniform vec2 pivot;uniform vec3 center;uniform vec3 view;uniform vec2 aspect;uniform vec2 pan;uniform float depthScale;out vec3 normal;out vec3 source;
+   precision highp float;in vec3 p;in vec3 n;uniform float knots[13];uniform float u[13];uniform float s0;uniform vec2 amp;uniform vec2 pivot;uniform vec3 center;uniform vec3 view;uniform vec2 aspect;uniform vec2 pan;uniform float depthScale;out vec3 normal;out vec3 source;out vec2 field;
    vec3 rot(vec3 a){float c=cos(view.x),s=sin(view.x),t=cos(view.y),w=sin(view.y);vec3 b=vec3(c*a.x+s*a.z,a.y,-s*a.x+c*a.z);return vec3(b.x,t*b.y-w*b.z,w*b.y+t*b.z);}
    void main(){float z=p.y*1000.+s0;int j=0;for(int i=0;i<11;i++){if(z>knots[i+1])j=i+1;}float ds=knots[j+1]-knots[j];float alpha=clamp((z-knots[j])/ds,0.,1.);float dz=mix(u[j],u[j+1],alpha);float span=knots[12]-knots[0],t=clamp((knots[12]-z)/span,0.,1.);vec2 sc=1.+amp*t;bool within=z>=knots[0]&&z<=knots[12];float sy=within?1.+(u[j+1]-u[j])/ds:1.;vec2 shear=within?-(p.xz-pivot)*amp*1000./span:vec2(0.);
    vec3 q=vec3(pivot.x+(p.x-pivot.x)*sc.x,p.y+dz*.001,pivot.y+(p.z-pivot.y)*sc.y);vec3 nn=vec3(n.x/sc.x,(n.y-shear.x*n.x/sc.x-shear.y*n.z/sc.y)/sy,n.z/sc.y);
-   source=p;normal=rot(nn);q=rot(q-center);gl_Position=vec4(q.xy*view.z*aspect+pan,q.z*depthScale,1.);}
+   field=vec2(length(q-p)*1000.,sc.x*sc.y*sy-1.);source=p;normal=rot(nn);q=rot(q-center);gl_Position=vec4(q.xy*view.z*aspect+pan,q.z*depthScale,1.);}
   `);
   const fs=shader(gl.FRAGMENT_SHADER,`#version 300 es
-   precision highp float;in vec3 normal;in vec3 source;uniform vec3 color;uniform int style;uniform bool cutaway;uniform float cutZ;uniform float opacity;out vec4 outColor;
+   precision highp float;in vec3 normal;in vec3 source;in vec2 field;uniform vec2 fieldScale;uniform vec3 color;uniform int style;uniform bool cutaway;uniform float cutZ;uniform float opacity;out vec4 outColor;
    void main(){if(cutaway&&source.z<cutZ)discard;if(style==3){outColor=vec4(color,opacity);return;}
    vec3 n=normalize(normal);if(n.z>0.)n=-n;vec3 light=normalize(vec3(-.48,.68,-.8)),fill=normalize(vec3(.7,.12,-.7)),halfV=normalize(light+vec3(0.,0.,-1.));
    float key=max(0.,dot(n,light)),bounce=max(0.,dot(n,fill)),hemi=.5+.5*n.y,rim=pow(1.-abs(n.z),2.5),spec=pow(max(0.,dot(n,halfV)),style==0?38.:24.);
    // Broad soft illumination and restrained, non-diagnostic color variation in source coordinates.
    float variation=1.;
-   vec3 base=pow(color,vec3(2.2));vec3 linear=base*(.25+.64*key+.18*bounce+.12*hemi);
+   vec3 tint=color;
+   if(style==4){float a=clamp(field.x/fieldScale.x,0.,1.);tint=mix(vec3(.15,.23,.36),vec3(.99,.74,.24),a);}
+   if(style==5){float a=clamp(field.y/fieldScale.y,-1.,1.);tint=mix(vec3(.76,.80,.83),a<0.?vec3(.24,.54,.91):vec3(.95,.48,.21),abs(a));}
+   vec3 base=pow(tint,vec3(2.2));vec3 linear=base*(.25+.64*key+.18*bounce+.12*hemi);
    if(style==0){linear*=variation;linear+=vec3(.047,.018,.012)*rim+vec3(.055,.042,.035)*spec;}
    else{linear+=vec3(.035,.044,.052)*rim+vec3(.045)*spec;}
    outColor=vec4(pow(clamp(linear,0.,1.),vec3(1./2.2)),opacity);}
   `);
   const pro=gl.createProgram();gl.attachShader(pro,vs);gl.attachShader(pro,fs);gl.linkProgram(pro);gl.deleteShader(vs);gl.deleteShader(fs);check(gl.getProgramParameter(pro,gl.LINK_STATUS),"Coupled motion shader link failed");
-  const loc=Object.fromEntries(["knots[0]","u[0]","s0","amp","pivot","center","view","aspect","pan","depthScale","color","style","cutaway","cutZ","opacity"].map(n=>[n,gl.getUniformLocation(pro,n)])),pLoc=gl.getAttribLocation(pro,"p"),nLoc=gl.getAttribLocation(pro,"n");
+  const loc=Object.fromEntries(["knots[0]","u[0]","s0","amp","pivot","center","view","aspect","pan","depthScale","color","style","cutaway","cutZ","opacity","fieldScale"].map(n=>[n,gl.getUniformLocation(pro,n)])),pLoc=gl.getAttribLocation(pro,"p"),nLoc=gl.getAttribLocation(pro,"n");
   function upload(l){const b=[];try{for(const [i,v] of [l.pos,l.nor,l.idx].entries()){const target=i===2?gl.ELEMENT_ARRAY_BUFFER:gl.ARRAY_BUFFER,buf=gl.createBuffer();check(buf,"GPU buffer allocation error");b.push(buf);gl.bindBuffer(target,buf);gl.bufferData(target,v,gl.STATIC_DRAW);check(gl.getError()===gl.NO_ERROR,"GPU memory budget");}return {l,b};}catch(e){b.forEach(x=>gl.deleteBuffer(x));throw e;}}
   const gpu=[];let network=[],disposed=false;
   try{for(const l of layers)gpu.push(upload(l));}catch(e){for(const x of gpu)x.b.forEach(b=>gl.deleteBuffer(b));gl.deleteProgram(pro);throw e;}
   const g=data.source_geometry,m=g.model_from_ras_mm,r=g.ras_from_model,pivot=[g.transverse_pivot_RA_mm[0]*.001+m[0][3],-g.transverse_pivot_RA_mm[1]*.001+m[2][3]];
-  const margin=.001*Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm);
+  const fields=globalThis.PulmoLivingMechanics?.motionBounds(data)||{displacement:Math.hypot(data.parameters.boundary.max_radial_wall_displacement_mm,data.parameters.boundary.max_diaphragm_displacement_mm),expansion:1};
+  const margin=.001*fields.displacement;
   function fitLayers(ls,center=null){
    if(!center){const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
     for(const l of ls)for(let i=0;i<l.pos.length;i++) {const k=i%3;low[k]=Math.min(low[k],l.pos[i]);high[k]=Math.max(high[k],l.pos[i]);}
@@ -150,13 +154,15 @@
    let radius=.001;for(const l of ls){const p=l.pos;for(let i=0;i<p.length;i+=3)radius=Math.max(radius,Math.hypot(p[i]-center[0],p[i+1]-center[1],p[i+2]-center[2]));}
    return {center,radius:radius+margin};
   }
-  const fits={lungs:fitLayers(layers,parsed.center)};
+  const fits={lungs:fitLayers(layers)};
   const zero=Array(13).fill(0);
   function motion(d,baseline){gl.uniform1fv(loc["u[0]"],baseline?zero:d.axial_displacement_mm);gl.uniform2f(loc.amp,baseline?0:d.transverse_R_amplitude,baseline?0:d.transverse_A_amplitude);}
   function draw(x,color,style,cut=false,mode=gl.TRIANGLES,opacity=1){gl.uniform1f(loc.opacity,opacity);gl.uniform3fv(loc.color,color);gl.uniform1i(loc.style,style);gl.uniform1i(loc.cutaway,cut?1:0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[0]);gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ARRAY_BUFFER,x.b[1]);gl.enableVertexAttribArray(nLoc);gl.vertexAttribPointer(nLoc,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,x.b[2]);gl.drawElements(mode,x.l.idx.length,gl.UNSIGNED_INT,0);}
-  // Inferior source-plane guide, not a segmented diaphragm: outline at the lowest source knot.
-  const y=(g.knots_superior_mm[0]-r[2][3])*.001,spanX=parsed.extent*.36,spanZ=parsed.extent*.19,guide=upload({name:"inferior-plane-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ]),nor:new Float32Array([0,1,0,0,1,0,0,1,0,0,1,0]),idx:new Uint32Array([0,1,1,2,2,3,3,0])});
-  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;fits.cutaway=fitLayers([...layers,...ls]);fits.networks=fitLayers(ls);for(const l of ls)fits[l.name]=fitLayers([l]);return network.map(x=>x.l.name);}
+  // Actual acquisition-frame extents; no generated diaphragm/chest-wall surface.
+  const y=(g.knots_superior_mm[0]-r[2][3])*.001,top=(g.knots_superior_mm.at(-1)-r[2][3])*.001,spanX=g.acquisition_half_extent_RA_mm[0]*.001,spanZ=g.acquisition_half_extent_RA_mm[1]*.001;
+  const guide=upload({name:"source-envelope-guide",pos:new Float32Array([pivot[0]-spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]-spanZ,pivot[0]+spanX,y,pivot[1]+spanZ,pivot[0]-spanX,y,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]-spanZ,pivot[0]+spanX,top,pivot[1]+spanZ,pivot[0]-spanX,top,pivot[1]+spanZ]),nor:new Float32Array(Array.from({length:8},()=>[0,1,0]).flat()),idx:new Uint32Array([0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7])});
+  fits.guide=fitLayers([...layers,guide.l]);
+  function setContext(ls){if(disposed)throw Error("Result closed");if(network.length)return network.map(x=>x.l.name);const next=[];try{for(const l of ls)next.push(upload(l));}catch(e){next.forEach(x=>x.b.forEach(b=>gl.deleteBuffer(b)));throw e;}network=next;fits.cutaway=fitLayers([...layers,...ls]);fits.cutawayGuide=fitLayers([...layers,...ls,guide.l]);fits.networks=fitLayers(ls);for(const l of ls)fits[l.name]=fitLayers([l]);return network.map(x=>x.l.name);}
   function resize(){
    const width=canvas.clientWidth,height=canvas.clientHeight;if(disposed||width<1||height<1)return;
    const scale=Math.min(globalThis.devicePixelRatio||1,1440/width,1440/height),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
@@ -164,15 +170,21 @@
   }
   function paint(frame,l,yaw,pitch,zoom,baseline=false,material="tissue",options={}){
    if(disposed||gl.isContextLost())return;const w=canvas.width,h=canvas.height;
-   const scene=options.scene||"lungs",context=scene!=="lungs"&&scene!=="unavailable",bounds=fits[scene]||fits.lungs,fit=bounds.radius,pan=options.pan||[0,0],drawn=[];
-   gl.viewport(0,0,w,h);gl.clearColor(.055,.078,.105,1);gl.depthMask(true);gl.disable(gl.BLEND);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pro);
-   const d=options.motion||frame.deformation;gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,bounds.center);gl.uniform3f(loc.view,yaw,pitch,.95*zoom/fit);gl.uniform2f(loc.aspect,Math.min(1,h/w),Math.min(1,w/h));gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);
-   motion(d,baseline);
-   if(scene==="cutaway"){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-   if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],material==="tissue"?0:1,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);drawn.push(x.l.name);}
-   gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
-   if(context){motion(d,baseline||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name){draw(x,networkColors[x.l.name],2);drawn.push(x.l.name);}}
-   if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!baseline){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
+   const scene=options.scene||"lungs",context=scene!=="lungs"&&scene!=="unavailable",bounds=(options.guide&&scene==="lungs"?fits.guide:options.guide&&scene==="cutaway"?fits.cutawayGuide:null)||fits[scene]||fits.lungs,fit=bounds.radius,pan=options.pan||[0,0],drawn=[];
+   const d=options.motion||frame.deformation;
+   gl.viewport(0,0,w,h);gl.clearColor(.055,.078,.105,1);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pro);
+   gl.uniform1fv(loc["knots[0]"],g.knots_superior_mm);gl.uniform1f(loc.s0,r[2][3]);gl.uniform2fv(loc.pivot,pivot);gl.uniform3fv(loc.center,bounds.center);gl.uniform3f(loc.view,yaw,pitch,.95*zoom/fit);gl.uniform2fv(loc.pan,pan);gl.uniform1f(loc.depthScale,.80/fit);gl.uniform1f(loc.cutZ,parsed.center[2]);gl.uniform2f(loc.fieldScale,Math.max(.001,fields.displacement),Math.max(.001,fields.expansion));
+   function pass(x0,width,fixed,record){
+    gl.viewport(x0,0,width,h);gl.uniform2f(loc.aspect,Math.min(1,h/width),Math.min(1,width/h));motion(d,fixed);
+    if(scene==="cutaway"){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
+    if(scene==="lungs"||scene==="cutaway")for(const [i,x] of gpu.entries()){if(l>=0&&l!==i)continue;const style=material==="displacement"?4:material==="expansion"?5:material==="tissue"?0:1;draw(x,material==="lobes"?palette[i]:material==="clay"?[.72,.76,.78]:tissue[i],style,scene==="cutaway",gl.TRIANGLES,scene==="cutaway"?.20:1);if(record)drawn.push(x.l.name);}
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+    if(context){motion(d,fixed||options.networkMotion==="source");for(const x of network)if(scene==="cutaway"||scene==="networks"||scene===x.l.name){draw(x,networkColors[x.l.name],2);if(record)drawn.push(x.l.name);}}
+    if(options.guide&&(scene==="lungs"||scene==="cutaway")){gl.disable(gl.DEPTH_TEST);motion(d,true);draw(guide,[.45,.57,.65],3,false,gl.LINES);if(!fixed){motion(d,false);draw(guide,[.35,.86,.92],3,false,gl.LINES);}gl.enable(gl.DEPTH_TEST);}
+   }
+   const compare=!!options.compare&&!baseline&&w>=4;
+   if(compare){const half=Math.floor(w/2);pass(0,half,true,false);pass(half,w-half,false,true);gl.enable(gl.SCISSOR_TEST);gl.scissor(half-1,0,2,h);gl.clearColor(.24,.34,.40,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST);}else pass(0,w,baseline,true);
+   canvas.dataset.sourceComparison=compare?"split":"off";
    canvas.dataset.renderScene=scene;canvas.dataset.renderLayers=drawn.join(",");canvas.dataset.renderMaterial=material;canvas.dataset.renderNetworkMotion=context?(baseline||options.networkMotion==="source"?"source":"coupled"):"hidden";
   }
   function clear(){if(disposed)return;disposed=true;for(const x of [...gpu,...network,guide])for(const b of x.b)gl.deleteBuffer(b);gl.deleteProgram(pro);}

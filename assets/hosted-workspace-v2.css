@@ -393,3 +393,15 @@ body.shell-cases.ui-workspace-v2{
 .ll-atlas-quick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0;grid-column:1/-1}.ll-atlas-quick select{max-width:100%}.ll-atlas-view-status{font-size:11px;color:#a8bed0;flex-basis:100%}
 @container(max-width:850px){.ll-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ll-split{grid-template-columns:1fr}.ll-tree{min-height:220px;max-height:45vh}.ll-detail{position:static}.ll-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.ll-filters input{grid-column:1/-1}}
 @container(max-width:430px){.ll-summary{gap:6px}.ll-metric{padding:9px}.ll-metric strong{font-size:20px}.ll-row .ll-status{max-width:94px;font-size:10px}.ll-filters{grid-template-columns:1fr}.ll-filters input{grid-column:auto}.ll-row{padding-left:calc(var(--ll-depth,0)*5px)}.ll-tree,.ll-detail{padding:8px}}
+
+/* LL.06–10: same result workspace and canvas; fixed labels do not reflow during playback. */
+.shell-cases.ui-workspace-v2 .ll-field-legend,.shell-cases.ui-workspace-v2 .ll-signal-note{font-size:11px;line-height:1.45;color:#afc5d5;margin:0;padding:7px 10px;background:#111b26;border-top:1px solid var(--ws-line);overflow-wrap:anywhere;flex:0 0 auto}
+.shell-cases.ui-workspace-v2 .ll-field-legend[hidden],.shell-cases.ui-workspace-v2 .ll-signal-note[hidden],.shell-cases.ui-workspace-v2 .dynamic-pane-heading>[hidden],.shell-cases.ui-workspace-v2 .dynamic-perfusion-summary[hidden]{display:none!important}
+.shell-cases.ui-workspace-v2 .dynamic-trace-pane .dynamic-pane-heading{flex-wrap:wrap;gap:6px;min-width:0}
+.shell-cases.ui-workspace-v2 .dynamic-pane-heading select{font-size:11px;min-width:0;max-width:100%;padding:5px 8px;min-height:28px}
+.shell-cases.ui-workspace-v2 .dynamic-pane-heading label{display:flex;align-items:center;gap:5px;font-size:11px}
+.shell-cases.ui-workspace-v2 .dynamic-pane-heading input[type=number]{width:64px;min-width:0;font-size:12px;padding:4px 6px}
+.shell-cases.ui-workspace-v2 .dynamic-view-tools button[aria-pressed=true]{border-color:#65c3de;background:#203e50;color:#e8f7ff}
+.shell-cases.ui-workspace-v2 .dynamic-time-status{font-variant-numeric:tabular-nums;overflow:hidden!important;display:flex;align-items:center}
+.shell-cases.ui-workspace-v2 .dynamic-model-pane,.shell-cases.ui-workspace-v2 .dynamic-trace-pane{min-width:0}
+@media(max-width:600px){.shell-cases.ui-workspace-v2 .dynamic-pane-heading{align-items:flex-start}.shell-cases.ui-workspace-v2 .dynamic-time-status{display:block}.shell-cases.ui-workspace-v2 .dynamic-transport select{max-width:100%}}
