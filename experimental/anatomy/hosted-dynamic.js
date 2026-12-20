@@ -21,7 +21,7 @@
   const frames=d.last_cycle.frames,a=frames[0],b=frames.at(-1),v=Math.max(...a.volume_ml.map((x,i)=>Math.abs(x-b.volume_ml[i]))),q=Math.max(...a.flow_L_s.map((x,i)=>Math.abs(x-b.flow_L_s[i])));
   return {periodic:v<=.1&&q<=.0001,volumeDrift:v,flowDifference:q};
  }
- function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,displayQuality=null,loadContext=null}={}){
+ function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,revalidateSource=null,displayQuality=null,loadContext=null}={}){
   const e=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
   const wrap=e("section");wrap.className="dynamic-respiration";host.append(wrap);
   const isDisplay=d.surface_representation==="MASK_DERIVED_DISPLAY",living=surfaceFactory?globalThis.PulmoLivingMechanics:null;
@@ -125,7 +125,8 @@
    }
    wrap.insertBefore(review,metricDetails);
   }
-  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional,{acinarSource,valid});else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
+  let scenarioField=null;const scenarioOption=e("option","Scenario Δ · lobar modeled change");scenarioOption.value="scenario-delta";scenarioOption.disabled=true;scenarioOption.hidden=true;if(functional?.gas&&acinarSource)material.append(scenarioOption);
+  if(functional||functionalError){const review=e("details");review.className="ll-functional-evidence";if(functional)functionalApi.mountEvidence(review,functional,{acinarSource,valid,revalidateSource,onScenarioMap:showScenarioMap});else review.append(e("summary","Functional physiology · unavailable"),e("p",functionalError));wrap.insertBefore(review,metricDetails);}
   const panels=[...wrap.querySelectorAll(":scope > details")],evidence=e("details"),overview=e("dl"),panelGroup=e("div");
   evidence.className="dynamic-evidence";overview.className="dynamic-evidence-overview";panelGroup.className="dynamic-evidence-panels";
   const statusText=s=>s?String(s).replaceAll("_"," ").toLowerCase():"Not published";
@@ -195,7 +196,15 @@
    const value=h+"px";if(grid.style.getPropertyValue("--ar-canvas-height")!==value)grid.style.setProperty("--ar-canvas-height",value);
   }
   const fieldBounds=living?.motionBounds(d);
-  const physiologyField=()=>functionalApi?.field(functional,material.value.startsWith("ll-")?material.value.slice(3):"",Number(slider.value));
+  const physiologyField=()=>material.value==="scenario-delta"?scenarioField:functionalApi?.field(functional,material.value.startsWith("ll-")?material.value.slice(3):"",Number(slider.value));
+  function showScenarioMap(report,key){
+   if(!valid()||!functional?.gas)return;
+   if(!report){scenarioField=null;scenarioOption.disabled=true;scenarioOption.hidden=true;if(material.value==="scenario-delta"){material.value="tissue";updateFieldLegend();paint(lastMotion);refreshLayout();}return;}
+   if(!["V","Q","O2","CO2"].includes(key)||report.schema!=="pulmo.regional-perturbation/1"||report.baseline?.source?.cardiopulmonary_sha256!==acinarSource?.cardiopulmonary_sha256)return;
+   const values=report.experiment.rows.map((r,j)=>r[key]-report.control.rows[j][key]),max=Math.max(.000001,...values.map(Math.abs)),name={V:"Fresh dry V (L/min)",Q:"Perfusion (L/min)",O2:"O₂ uptake (mL/min)",CO2:"CO₂ release (mL/min)"}[key],neutral=[.76,.80,.83],colors=values.map(v=>neutral.map((n,j)=>n+((v<0?[.94,.48,.21]:[.20,.69,.83])[j]-n)*Math.abs(v)/max));
+   scenarioField={values,states:values.map(()=>"finite"),colors,caption:"Scenario Δ "+name+" · −"+fmt(max)+" orange · 0 neutral · +"+fmt(max)+" teal · cycle-mean model estimate; original published R6 motion and signal traces remain unchanged."};
+   stop();if(baseline)setBaseline(false);scene.value="lungs";applyScene();material.value="scenario-delta";scenarioOption.hidden=false;scenarioOption.disabled=false;view.value="compare";view.onchange?.();material.onchange?.();modelPane.scrollIntoView({block:"start",behavior:"auto"});
+  }
   function updateFieldLegend(){if(!living)return;const field=material.value,phys=physiologyField();const fieldText=phys?phys.caption:field==="displacement"?"Interpolated displacement from CT source · 0 to "+fieldBounds.displacement.toFixed(1)+" mm · dark to amber":field==="expansion"?"Interpolated local volume Δ · −"+(100*fieldBounds.expansion).toFixed(1)+"% blue · 0 neutral · +"+(100*fieldBounds.expansion).toFixed(1)+"% orange":"";const message=[compare&&!baseline?(phys?"Left: neutral source · Right: modeled field":"Left: source · Right: modeled (same view)"):baseline?(phys?"Neutral source shape; values describe modeled frame":"Source shape displayed"):"",fieldText].filter(Boolean).join(" · ");fieldLegend.textContent=message;fieldLegend.hidden=!message;fieldReadout.hidden=!phys||!["lungs","cutaway"].includes(activeScene);}
   function paint(motion=null,visualOnly=false){
    if(!motion?.axial_displacement_mm)motion=null;lastMotion=motion;

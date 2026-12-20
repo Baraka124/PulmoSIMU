@@ -26,3 +26,13 @@
 @media(max-width:420px){.ms-inputs{grid-template-columns:1fr}.ms-card{padding:9px}.ms-tools label{flex-basis:100%}}
 .ms-standalone{background:#101820;margin:0;color:#d4e1eb;font:15px system-ui,sans-serif;min-height:100vh}
 .ms-standalone header{display:flex;align-items:center;gap:18px;border-bottom:1px solid #2a4050;padding:16px 3vw;background:#142332;flex-wrap:wrap}.ms-standalone header img{width:205px;max-width:58vw}.ms-standalone a{color:#97c9dc;text-decoration:none}.ms-standalone main{max-width:1440px;margin:auto;padding:24px 3vw}.ms-standalone h1{font-size:clamp(23px,3vw,34px);margin:0 0 12px;color:#e3edf3}
+/* LL.21–25: readable comparison, compact independent task panels. */
+.ll25-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.ll25-metric{display:grid;gap:6px;border:1px solid #2c4354;border-radius:8px;padding:10px;background:#182734;min-width:0}
+.ll25-metric span,.ll25-metric small{font-size:.76rem;color:#acc3d0;overflow-wrap:anywhere}
+.ll25-metric strong{font-size:clamp(1rem,2vw,1.48rem);font-variant-numeric:tabular-nums;color:#e5f4f6;overflow-wrap:anywhere}
+.ll25-chart{display:grid;gap:9px;min-width:0}.ll25-bar-row{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:8px}
+.ll25-bar-pair{display:grid;gap:3px;min-width:0}.ll25-bar-line{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:6px;align-items:center;font-size:.76rem;font-variant-numeric:tabular-nums}
+.ll25-bar-line progress{width:100%;height:8px;border:0;border-radius:4px;overflow:hidden;background:#293b47;appearance:none}.ll25-bar-line progress::-webkit-progress-bar{background:#293b47}.ll25-bar-line progress.base::-webkit-progress-value{background:#6e8799}.ll25-bar-line progress.changed::-webkit-progress-value{background:#6bc5cc}.ll25-bar-line progress.base::-moz-progress-bar{background:#6e8799}.ll25-bar-line progress.changed::-moz-progress-bar{background:#6bc5cc}
+.ll25-scenario pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.73rem}.ll25-output{min-width:0}.ll25-traversal .ms-card>button{justify-self:start}
+@media(max-width:420px){.ll25-metrics{grid-template-columns:minmax(0,1fr)}}
