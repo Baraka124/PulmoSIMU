@@ -14,9 +14,24 @@ with tempfile.TemporaryDirectory() as td:
  aff=np.diag([.8,1.1,2.4,1.]);im=nib.Nifti1Image(lab,aff);im.header.set_xyzt_units("mm");im.set_sform(aff,code=1);im.set_qform(None,code=0)
  mask=lm/"lobes.nii.gz";nib.save(im,str(mask));t=a/"territories.json";q=a/"quality.json"
  w.atomic(t,{"schema":"pulmo.atlas-territories/1","ct_sha256":"a"*64,"source_lobes_sha256":w.sha(mask),"lobar_geometry":{"lobes":{l:{"voxels":int(np.count_nonzero(lab==i))} for i,l in enumerate(LOBES,1)}}})
- w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":w.sha(mask)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{"atlas/territories.json":{"sha256":w.sha(t)}}})
+ # Manufactured source atlas context (not patient anatomy): three small closed tubes.
+ from atlas_mesh import glb,frame
+ from skimage.measure import marching_cubes
+ surfaces=a/"surfaces";surfaces.mkdir();mesh=surfaces/"atlas.glb";sq=surfaces/"quality.json"
+ native_layers=[];network_audit={}
+ for name,cx,cy in [("airway",48,40),("artery",63,38),("vein",32,42)]:
+  vox=(((x-cx)/3)**2+((y-cy)/3)**2<=1)&(z>=18)&(z<=60)
+  pp,ff,_,_=marching_cubes(vox.astype(np.uint8),.5,allow_degenerate=False)
+  pp=pp@aff[:3,:3].T;ff=ff.astype(np.int32)
+  tri=pp[ff]-pp.mean(axis=0)
+  if np.einsum("ij,ij->i",tri[:,0],np.cross(tri[:,1],tri[:,2])).sum()<0:ff=ff[:,[0,2,1]]
+  native_layers.append((name,pp,ff));network_audit[name]={"state":"SURFACE_REVIEW_PENDING","faces":len(ff),"source_voxels":int(vox.sum())}
+ transform=frame(lab.shape,aff);mesh.write_bytes(glb(native_layers,transform))
+ w.atomic(sq,{"schema":"pulmo.atlas-surfaces/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"glb":"atlas.glb","glb_units":"m","model_from_ras_mm":transform.tolist(),"ras_from_model":np.linalg.inv(transform).tolist(),"triangles":sum(len(f) for _,_,f in native_layers),"layers":network_audit})
+ def entry(path):return {"sha256":w.sha(path),"bytes":path.stat().st_size}
+ w.atomic(q,{"schema":"pulmo.computational-atlas/1","ct_sha256":"a"*64,"clinical_navigation_allowed":False,"sources":{"lobes":{"sha256":w.sha(mask)}},"source_shape":list(lab.shape),"voxel_to_ras_mm":aff.tolist(),"assets":{str(v.relative_to(a.parent)):entry(v) for v in (t,mesh,sq)}})
  w.atomic(a.parent/"anatomy-receipt.json",{})
- summary={"assets":{str(p.relative_to(a.parent)):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask)}}
+ summary={"assets":{str(p.relative_to(a.parent)):{"sha256":w.sha(p),"bytes":p.stat().st_size} for p in (t,q,mask,mesh,sq)}}
  p=config();p["mechanics"].update(cycles=8,steps_per_cycle=100);p["inspiration_fraction"]=.4;p["surface_representation"]="MASK_DERIVED_DISPLAY";p["boundary"].update(max_radial_wall_displacement_mm=15,max_diaphragm_displacement_mm=20)
  with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
   j=e.queue(case,{"mode":"coupled_respiration","parent_experiment_id":None,"parent_sha256":w.sha(t),"review_attested":True,"parameters":p});job=e.job_dir(case,j["experiment_id"]);e.run_job(case,job);assert e.job_status(job)["state"]=="RESULT_REVIEW_PENDING"

@@ -240,6 +240,24 @@ async function respiratoryEvidence(asset,data,id,run,needs,extras=[]){
  if(!await campusAccess.revalidate(id,required))throw Error("Respiratory source authorization changed");
  return run===epoch&&id===selected&&client.valid()?required:null;
 }
+// Optional context is requested only when the user chooses a network view.
+function sourceContextLoader(data,id,run){
+ const atlas=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/quality.json"&&a.sha256===data.atlas_quality_sha256),mesh=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb"),quality=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/quality.json");
+ if(!atlas||!mesh||!quality||quality.bytes>2097152)return null;
+ return async()=>{
+  const guard=()=>{if(run!==epoch||id!==selected||!client.valid()||inspection?.id!==id)throw Error("Context result closed");};
+  guard();const required=[atlas,mesh,quality];if(!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
+  const read=async a=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,a)));
+  const a=await read(atlas);guard();
+  if(![mesh,quality].every(x=>a.assets?.[x.name]?.sha256===x.sha256&&a.assets[x.name].bytes===x.bytes))throw Error("Context atlas asset identity mismatch");
+  const q=await read(quality);guard();
+  const bytes=await client.asset(id,mesh);guard();
+  const layers=PulmoHostedCoupledRespiration.contextLayers(data,a,q,PulmoHostedAtlas.parse(bytes));
+  if(!await campusAccess.revalidate(id,required))throw Error("Context authorization changed");guard();
+  const current=inspection;for(const x of required)if(!current.required.some(v=>v.asset_id===x.asset_id))current.required.push(x);
+  return layers;
+ };
+}
 async function loadCoupledView(asset,data,id,run){
  PulmoHostedCoupledRespiration.validate(data,assets,record?.workflow?.normalized?.sha256,PulmoHostedDynamic,asset.group);
  const needs=regionalRequirements.map((n,i)=>[n,[data.territories_sha256,data.atlas_quality_sha256,data.lobes_mask_sha256][i]]);
@@ -465,13 +483,13 @@ async function inspect(asset,data,run=epoch,openImmediately=false){
   const view=await loadCoupledView(parent,breathing,id,run);if(!view)return;
   if(data.results.frames.length!==breathing.last_cycle.frames.length||data.results.frames.some((f,i)=>f.time_s!==breathing.last_cycle.frames[i].time_s))throw Error("Cardiopulmonary time grid mismatch");
   if(run!==epoch||id!==selected||!client.valid())return;
-  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,displayQuality:view.displayQuality});
+  PulmoHostedDynamic.mount(host,breathing,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,breathing),cardiopulmonary:data,displayQuality:view.displayQuality,loadContext:sourceContextLoader(breathing,id,run)});
   const summary=el("details");summary.append(el("summary","Cardiopulmonary cycle-mean gas exchange and evidence"));host.append(summary);PulmoHostedCardiopulmonary.mount(summary,data);
   presentRespiratoryResult(host,id,[asset,pubAsset,...view.required],"Cardiopulmonary model");return;
  }
  if(data.schema==="pulmo.coupled-respiration-experiment/1"){
   const id=selected,view=await loadCoupledView(asset,data,id,run);if(!view)return;
-  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,data),displayQuality:view.displayQuality});
+  PulmoHostedDynamic.mount(host,data,()=>run===epoch&&id===selected&&client.valid()&&host.isConnected,{surfaceFactory:canvas=>PulmoHostedCoupledRespiration.create(canvas,view.parsed,data),displayQuality:view.displayQuality,loadContext:sourceContextLoader(data,id,run)});
   presentRespiratoryResult(host,id,view.required,"Coupled 3D respiratory model");
   return;
  }

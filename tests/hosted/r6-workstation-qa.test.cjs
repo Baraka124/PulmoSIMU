@@ -64,3 +64,26 @@ test('loop eligibility checks each lobe, not just net total volume',async()=>{
  assert.equal(api.periodicity(result(frame([801,799,800,800,800],[0,0,0,0,0]))).periodic,false);
  assert.equal(api.periodicity(result(frame(first.volume_ml,[.01,-.01,0,0,0]))).periodic,false);
 });
+
+test('AR.04–06: source context must use the exact CT and metric frame, never invent a network',async()=>{
+ await import('../../experimental/anatomy/hosted-coupled-respiration.js');
+ const api=globalThis.PulmoHostedCoupledRespiration,matrix=[[.001,0,0,0],[0,0,.001,0],[0,-.001,0,0],[0,0,0,1]],inverse=[[1000,0,0,0],[0,0,-1000,0],[0,1000,0,0],[0,0,0,1]];
+ const data={ct_sha256:"ct",source_geometry:{model_from_ras_mm:matrix,ras_from_model:inverse}},a={schema:"pulmo.computational-atlas/1",ct_sha256:"ct",clinical_navigation_allowed:false},q={schema:"pulmo.atlas-surfaces/1",ct_sha256:"ct",clinical_navigation_allowed:false,glb:"atlas.glb",glb_units:"m",model_from_ras_mm:matrix,ras_from_model:inverse,triangles:2,layers:{airway:{state:"SURFACE_REVIEW_PENDING",source_voxels:5,faces:1}}},airway={name:"airway",idx:[0,1,2]},parsed={triangles:2,layers:[airway,{name:"LUL",idx:[0,1,2]}]};
+ assert.deepEqual(api.contextLayers(data,a,q,parsed),[airway]);
+ assert.throws(()=>api.contextLayers(data,a,{...q,ct_sha256:"wrong"},parsed),/identity/);
+ assert.throws(()=>api.contextLayers(data,a,{...q,ras_from_model:matrix},parsed),/frame/);
+ assert.throws(()=>api.contextLayers(data,a,{...q,layers:{}},parsed),/audit/);
+ assert.throws(()=>api.contextLayers(data,a,q,{...parsed,layers:[parsed.layers[1]]}),/No source/);
+ const first={axial_displacement_mm:[-8,0],transverse_R_amplitude:.1,transverse_A_amplitude:.02},last={axial_displacement_mm:[-12,0],transverse_R_amplitude:.2,transverse_A_amplitude:.04};
+ const original=JSON.stringify([first,last]);assert.equal(api.interpolateMotion(first,last,0),first);assert.equal(api.interpolateMotion(first,last,1),last);
+ const mid=api.interpolateMotion(first,last,.5);assert.deepEqual(mid.axial_displacement_mm,[-10,0]);assert.ok(Math.abs(mid.transverse_R_amplitude-.15)<1e-10);assert.equal(JSON.stringify([first,last]),original);
+ assert.deepEqual(api.cameraViews.posterior,[Math.PI,0]);assert.deepEqual(api.cameraViews.superior,[0,-Math.PI/2]);
+});
+
+test('optional source context refuses stale atlas inventory and fails without requesting mesh bytes',async()=>{
+ const {c}=env();const a={...artifact("atlas/quality.json"),sha256:"atlas",bytes:100},m={...artifact("atlas/surfaces/atlas.glb"),sha256:"mesh",bytes:100},q={...artifact("atlas/surfaces/quality.json"),sha256:"quality",bytes:100};
+ c.assets=[a,m,q];c.epoch=1;c.inspection={id:"case-a",required:[a]};c.TextDecoder=TextDecoder;let calls=[];
+ c.client={valid:()=>true,asset:async(id,x)=>{calls.push(x.name);return new TextEncoder().encode(JSON.stringify({assets:{[m.name]:{sha256:"wrong",bytes:100},[q.name]:{sha256:"quality",bytes:100}}}));}};c.campusAccess={revalidate:async()=>true};
+ const read=c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",1);await assert.rejects(read,/identity/);assert.deepEqual(calls,[a.name]);assert.equal(c.inspection.required.length,1);
+ c.epoch=2;await assert.rejects(read,/closed/);c.assets=[a];assert.equal(c.sourceContextLoader({atlas_quality_sha256:"atlas"},"case-a",2),null);
+});

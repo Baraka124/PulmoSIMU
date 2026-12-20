@@ -89,6 +89,16 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.getByRole('button',{name:'Pause'}).click();await page.getByLabel('Selected lobe').selectOption('2');await page.getByLabel('Surface appearance').selectOption('lobes');
  await page.getByRole('button',{name:'Zoom +'}).click();await page.getByRole('button',{name:'Reset view'}).click();
  await page.getByLabel('Selected lobe').selectOption('-1');await page.getByLabel('Surface appearance').selectOption('tissue');
+ // AR.04–06: exact-frame controls, alternative materials, lazy context and inferior-plane guide.
+ const camera=page.getByLabel("Anatomical camera"),context=page.getByLabel("Anatomical context"),surface=page.locator(".dynamic-model-pane canvas");await frame.fill("20");
+ await camera.selectOption("posterior");assert.equal(await frame.inputValue(),"20");await camera.selectOption("superior");await camera.selectOption("anterior");
+ await page.getByLabel("Surface appearance").selectOption("clay");assert.equal(await surface.getAttribute("data-render-material"),"clay");await page.getByLabel("Surface appearance").selectOption("tissue");
+ await page.getByRole("button",{name:"Motion guide"}).click();assert.ok(await page.getByText(/not a segmented diaphragm/).first().isVisible());await page.getByRole("button",{name:"Motion guide"}).click();
+ if(fixture.assets.some(a=>a.name==="atlas/surfaces/atlas.glb")){
+  await context.selectOption("cutaway");await page.waitForFunction(()=>document.querySelector(".dynamic-model-pane canvas").dataset.renderScene==="cutaway");assert.ok(await page.getByText(/Source context fixed.*airways.*arteries.*veins/).isVisible());await page.screenshot({path:"/tmp/pulmo-ar06-cutaway.png"});
+  await context.selectOption("airway");assert.equal(await surface.getAttribute("data-render-scene"),"airway");await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");
+ }else assert.ok(await context.isDisabled());
+ assert.equal(await frame.inputValue(),"20");await page.getByRole("button",{name:"Reset view"}).click();
  await page.screenshot({path:'/tmp/pulmo-qa-coupled.png'});
  const fit=async()=>{const r=await page.locator('.results').boundingBox();for(const canvas of await page.locator('.dynamic-grid canvas').all()){const a=await canvas.boundingBox();assert.ok(a.y+a.height<=r.y+r.height+2,'primary canvas must fit desktop stage');}};
  await fit();await page.setViewportSize({width:1366,height:768});await page.waitForTimeout(300);await fit();await page.screenshot({path:'/tmp/pulmo-ui14-compact.png'});
