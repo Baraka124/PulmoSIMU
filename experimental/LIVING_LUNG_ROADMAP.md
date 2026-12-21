@@ -216,3 +216,68 @@ passes patient data to the laboratory, or modifies published experiments.
   vascular graph dynamics and R6 patient-specific candidate anatomy remain
   separate. Next stages: DT.03 calibration/identifiability and uncertainty,
   DT.04 versioned longitudinal updated state, DT.05 external clinical validation.
+
+## DT.03 · calibration, identifiability and conditional uncertainty (UI.33)
+
+Entry: `experimental/digital-twin-calibration.html`, linked from the
+workstation, native evidence panel and DT.01–02 laboratory. This independent
+research-only client-side laboratory fits a small subset of DT.02 effective
+parameters, not observed anatomy or patient measurements.
+
+**Observation contract:** exact schema `pulmo.dt.calibration-observations/1`,
+self-declared synthetic/assumed research origin, complete fixed conditions and
+fixed generated-geometry configuration, unique known output names, exact units,
+value and positive error scale, and explicit fit/holdout/exclude role. Excluded
+observations are null and not imputed. Unknown fields/units/clinical record
+metadata are refused; real patient measurements are explicitly prohibited.
+Local import/export only (32 KiB packet cap); no API, network transfer or
+persistent patient storage. The fixed known context includes breath/heart timing,
+inspired fraction, Hb, assumed effort/metabolism/RQ, target lobe, warm-up and
+feedback gains. Those assumptions are not estimated from CT. Observations are
+**simulated final-breath summaries**, not interchangeable with momentary ABG,
+FEV1, pulse oximetry, DLCO, right-heart catheterization or other clinical
+observations without a validated measurement operator and matched context.
+Synthetic scenarios supply exact known truth or fixed small measurement
+offsets. The fitting engine receives the packet only, never its hidden truth.
+
+**Inverse method:** fit global airway resistance multiplier [1,5], target-lobe
+vascular resistance multiplier [1,5], and effective generated barrier proxy
+[0.35,2.5] µm in bounded normalized log coordinates. Use weighted SSE with
+explicit scales, forward finite difference sensitivity, locally damped
+Gauss–Newton, clipped trust steps, accepted improving iterations, bounded
+evaluation budget; reject invalid forward solutions and retain failures.
+Withheld outputs do not enter the optimizer. Under three observations or
+rank-deficient sensitivity, withhold parameter estimates; report initial or
+diagnostic anchor rather than fabricated values. Report singular values,
+numerical rank, condition number, a separately labeled heuristic practical rank
+(singular value >=2 in scaled log coordinates), boundary and poor-fit flags.
+Neither full local rank nor small error proves global identifiability.
+
+**Uncertainty:** conditional local linear covariance from weighted Jacobian
+Gram eigenpairs, projected one-sigma parameter ranges, six bounded directional
+forward perturbations, output scenario envelope, half-step integration at the
+candidate and alternate lattice (without refitting). Withhold covariance/ranges
+for rank-deficient or boundary-limited estimates. Directional envelope is not a
+confidence region; scales are assumed independent errors, not empirically
+estimated measurement covariance. Show fit and withheld residuals, initial vs
+candidate, synthetic truth when generated locally, final-breath drift,
+numerical conservation, rejection count and optimizer history.
+
+**Evidence:** immutable serialized packet/result with canonical SHA-256
+fingerprints (content identity, not authentication). No mutation of R6, source
+CT or published assets. Browser worker operations report progress and can be
+cancelled; stale outputs are invalidated on assumption changes. Local experiment
+does not transfer patient data. Default uses four assumed warm-up breaths for
+bounded runtime and reports residual drift; no periodic initialization or
+claim that clinical observations have the same sampling operator. Synthetic
+holdout is a software check, not independent validation. FDA conceptual
+credibility guidance (https://www.fda.gov/media/154985/download) distinguishes
+calibration from independent validation. No regulatory compliance claim.
+
+**Remaining gates:** validated measurement operators and authorized deidentified
+data, independently measured boundary conditions, multiple-start/profile
+likelihood or global identifiability where appropriate, measurement covariance,
+model discrepancy and broader sensitivity, independent cohort evaluation.
+DT.04 will need immutable temporal observations, state update/re-estimation with
+uncertainty and history, rather than overwriting old calibrations; DT.05 must
+be independent clinical validation with pulmonology collaborators.
