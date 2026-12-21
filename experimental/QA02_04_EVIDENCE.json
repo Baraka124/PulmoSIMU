@@ -1,0 +1,2750 @@
+{
+  "schema": "pulmo.qa02-04-acceptance/1",
+  "scope": "MANUFACTURED_RESEARCH_ENGINEERING_ONLY",
+  "baseline": "4b79e4c88c09bccab644e66ccd397f4097a92c31",
+  "clinical_validated": false,
+  "stages": {
+    "QA02": {
+      "status": "PASS_ENGINEERING",
+      "baseline_audit": {
+        "blood_volume_residual_ml": 1.8189894035458565e-11,
+        "species_residual_ml": 1.1297629498585593e-11,
+        "cycle_drift": {
+          "mean_PA_mmHg": -0.0046608168483928125,
+          "mean_PaO2_mmHg": 0.8570805673631554,
+          "mean_PaCO2_mmHg": -0.5427418023444659,
+          "mean_cardiac_output_L_min": -0.005043004844830001,
+          "tidal_volume_L": -0.019829654603103375
+        }
+      },
+      "directional_trials": [
+        {
+          "lobe": "LUL",
+          "kind": "airway",
+          "metric": "regional_inspired_L_min",
+          "before": 1.54951060349927,
+          "after": 0.9461575824174646,
+          "relative_change": -0.3893829572506631,
+          "blood_volume_residual_ml": 1.546140993013978e-11,
+          "species_residual_ml": 8.071765478234738e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.004488287566722704,
+            "mean_PaO2_mmHg": 0.7028949443166255,
+            "mean_PaCO2_mmHg": -0.5006480291750606,
+            "mean_cardiac_output_L_min": -0.004305466938337332,
+            "tidal_volume_L": -0.01724451675457761
+          }
+        },
+        {
+          "lobe": "LUL",
+          "kind": "vascular",
+          "metric": "regional_perfusion_L_min",
+          "before": 1.078716511567375,
+          "after": 0.3057869707693602,
+          "relative_change": -0.7165270323664077,
+          "blood_volume_residual_ml": 1.000444171950221e-11,
+          "species_residual_ml": 7.652545264136279e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.00960635647573227,
+            "mean_PaO2_mmHg": 0.555664139458429,
+            "mean_PaCO2_mmHg": -0.49526323479263823,
+            "mean_cardiac_output_L_min": -0.003622805724360134,
+            "tidal_volume_L": -0.017832851890119628
+          }
+        },
+        {
+          "lobe": "LLL",
+          "kind": "airway",
+          "metric": "regional_inspired_L_min",
+          "before": 1.89261125769246,
+          "after": 1.1672405815002926,
+          "relative_change": -0.38326448352450654,
+          "blood_volume_residual_ml": 1.1823431123048067e-11,
+          "species_residual_ml": 1.2860823517257813e-11,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.004473820767621817,
+            "mean_PaO2_mmHg": 0.7006148174726974,
+            "mean_PaCO2_mmHg": -0.4931526250333178,
+            "mean_cardiac_output_L_min": -0.004191605759959138,
+            "tidal_volume_L": -0.016783717319240665
+          }
+        },
+        {
+          "lobe": "LLL",
+          "kind": "vascular",
+          "metric": "regional_perfusion_L_min",
+          "before": 1.2501046304236625,
+          "after": 0.36208660050953057,
+          "relative_change": -0.7103549641386266,
+          "blood_volume_residual_ml": 1.000444171950221e-11,
+          "species_residual_ml": 1.0651035609043902e-11,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.010503076592382143,
+            "mean_PaO2_mmHg": 0.4645889803602046,
+            "mean_PaCO2_mmHg": -0.47987451961756733,
+            "mean_cardiac_output_L_min": -0.0032062926403932934,
+            "tidal_volume_L": -0.01717205045097181
+          }
+        },
+        {
+          "lobe": "RUL",
+          "kind": "airway",
+          "metric": "regional_inspired_L_min",
+          "before": 1.5490557503122264,
+          "after": 0.9454210548935276,
+          "relative_change": -0.3896791289125848,
+          "blood_volume_residual_ml": 3.2741809263825417e-11,
+          "species_residual_ml": 8.739675649849232e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.004497267084047962,
+            "mean_PaO2_mmHg": 0.7150778318148525,
+            "mean_PaCO2_mmHg": -0.5014559267910741,
+            "mean_cardiac_output_L_min": -0.004325628733926834,
+            "tidal_volume_L": -0.01728126930921503
+          }
+        },
+        {
+          "lobe": "RUL",
+          "kind": "vascular",
+          "metric": "regional_perfusion_L_min",
+          "before": 1.0543798141328198,
+          "after": 0.29800590420138845,
+          "relative_change": -0.7173637998310077,
+          "blood_volume_residual_ml": 9.094947017729282e-12,
+          "species_residual_ml": 1.1539214028744027e-11,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.009427631357620925,
+            "mean_PaO2_mmHg": 0.5463119287471869,
+            "mean_PaCO2_mmHg": -0.49298899235159865,
+            "mean_cardiac_output_L_min": -0.003587087341199613,
+            "tidal_volume_L": -0.01773130828922609
+          }
+        },
+        {
+          "lobe": "RML",
+          "kind": "airway",
+          "metric": "regional_inspired_L_min",
+          "before": 1.0322162262634262,
+          "after": 0.6190849903715051,
+          "relative_change": -0.40023710670334706,
+          "blood_volume_residual_ml": 2.2737367544323206e-11,
+          "species_residual_ml": 9.535483513900544e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.004565311744578082,
+            "mean_PaO2_mmHg": 0.7740640337373037,
+            "mean_PaCO2_mmHg": -0.516731881041629,
+            "mean_cardiac_output_L_min": -0.004598835815587066,
+            "tidal_volume_L": -0.018177587671436957
+          }
+        },
+        {
+          "lobe": "RML",
+          "kind": "vascular",
+          "metric": "regional_perfusion_L_min",
+          "before": 0.6758778587188059,
+          "after": 0.18251584229691847,
+          "relative_change": -0.7299573585042488,
+          "blood_volume_residual_ml": 2.2737367544323206e-11,
+          "species_residual_ml": 1.0231815394945443e-11,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.007449103415794411,
+            "mean_PaO2_mmHg": 0.6504583460822033,
+            "mean_PaCO2_mmHg": -0.505909662296169,
+            "mean_cardiac_output_L_min": -0.004042555677851389,
+            "tidal_volume_L": -0.018286274774378164
+          }
+        },
+        {
+          "lobe": "RLL",
+          "kind": "airway",
+          "metric": "regional_inspired_L_min",
+          "before": 2.5814118205519807,
+          "after": 1.6294313898503896,
+          "relative_change": -0.36878285871412414,
+          "blood_volume_residual_ml": 1.4551915228366852e-11,
+          "species_residual_ml": 8.981260180007666e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.004381296322460315,
+            "mean_PaO2_mmHg": 0.6321889825994162,
+            "mean_PaCO2_mmHg": -0.4720060551309757,
+            "mean_cardiac_output_L_min": -0.0038160263692619267,
+            "tidal_volume_L": -0.01562529534159829
+          }
+        },
+        {
+          "lobe": "RLL",
+          "kind": "vascular",
+          "metric": "regional_perfusion_L_min",
+          "before": 1.737363345156048,
+          "after": 0.5361947560626076,
+          "relative_change": -0.6913744280621695,
+          "blood_volume_residual_ml": 1.9099388737231493e-11,
+          "species_residual_ml": 7.979394922585925e-12,
+          "cycle_drift": {
+            "mean_PA_mmHg": -0.013812832153181631,
+            "mean_PaO2_mmHg": 0.30744346352602747,
+            "mean_PaCO2_mmHg": -0.465836905404025,
+            "mean_cardiac_output_L_min": -0.0025099404946855586,
+            "tidal_volume_L": -0.01654203785002295
+          }
+        }
+      ],
+      "feedback_ablation_delta": {
+        "mean_PA_mmHg": 0.10842550746752622,
+        "mean_PaO2_mmHg": -1.9467666934930747,
+        "mean_PaCO2_mmHg": 0.6213647182201854,
+        "mean_cardiac_output_L_min": 0.13684425490523733,
+        "tidal_volume_L": -0.09000267209829982
+      },
+      "combined_perturbation_half_step_delta": {
+        "mean_PA_mmHg": -0.023309029397250214,
+        "mean_PaO2_mmHg": 0.43635063343438674,
+        "mean_PaCO2_mmHg": -0.007321657306732732,
+        "mean_cardiac_output_L_min": -0.00986340838903299,
+        "tidal_volume_L": -0.0006784202848315601
+      },
+      "r6_checks": {
+        "max_perfusion_sum_error_L_min": 0,
+        "max_vascular_pressure_error_Pa": 1.1368683772161603e-13,
+        "max_vascular_resistance_law_error_Pa_s_m3": 0,
+        "max_vascular_residual_discrepancy_Pa": 1.1368683772161603e-13,
+        "max_mean_error_L_min": 0,
+        "max_gas_balance_error_ml_min": 3.552713678800501e-14,
+        "max_mixed_content_error_ml_dL": 0,
+        "max_published_mixing_residual_ml_min": 0
+      }
+    },
+    "QA03": {
+      "status": "PASS_ENGINEERING",
+      "source_origins": [
+        "VERIFIED_R6_CYCLE_MEANS",
+        "SYNTHETIC_ASSUMPTIONS"
+      ],
+      "fixture_only": true,
+      "paired_trials": [
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.9966111684818626,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.4412540132549534,
+          "whole_delta": {
+            "V": 0.9966111684818628,
+            "Q": 0,
+            "O2": 0.4412540132549516,
+            "CO2": 18.914219564950038,
+            "O2_content": 0.07933167366277516,
+            "CO2_content": -3.400528151674152
+          },
+          "max_residual": 6.394884621840902e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 1.0630519130473202,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.6190133301316383,
+          "whole_delta": {
+            "V": 1.0630519130473202,
+            "Q": 0,
+            "O2": 0.6190133301316365,
+            "CO2": 21.32769572550928,
+            "O2_content": 0.11129046314313484,
+            "CO2_content": -3.8344394531261443
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.21451251991194065,
+          "target_delta_O2": 10.902090119402791,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.2145125199119407,
+            "O2": 10.90209011940279,
+            "CO2": 28.52259368917634,
+            "O2_content": 0.7095761095815618,
+            "CO2_content": -1.2527780703820426
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.4928389153413839,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.49283891534138036,
+            "CO2": 4.0571837428378075,
+            "O2_content": 0.08860596125068554,
+            "CO2_content": -0.7294283270138777
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.8835210512340375,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.8835210512340339,
+            "CO2": 6.112286282317513,
+            "O2_content": 0.15884547586016495,
+            "CO2_content": -1.0989087602974195
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.8858765942061002,
+          "target_delta_Q": 0,
+          "target_delta_O2": 1.3428774665761,
+          "whole_delta": {
+            "V": 0.8858765942061004,
+            "Q": 0,
+            "O2": 1.3428774665760983,
+            "CO2": 17.457799406588776,
+            "O2_content": 0.2414317235590886,
+            "CO2_content": -3.1386829440426
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.8542381444130251,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.2495457470518545,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 0.2198996441805008,
+            "CO2": 10.712585002931107,
+            "O2_content": 0.03953506662070794,
+            "CO2_content": -1.9259820239781504
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.9379869821005766,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.3426102204662236,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 0.3110142945563972,
+            "CO2": 12.882930009573158,
+            "O2_content": 0.055916283544259926,
+            "CO2_content": -2.3161815386125397
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.19954962248037683,
+          "target_delta_O2": 10.124538066235125,
+          "whole_delta": {
+            "V": 0,
+            "Q": -1.1102230246251565e-16,
+            "O2": 4.2630493639035585,
+            "CO2": 17.925698008044016,
+            "O2_content": 0.7664402606806178,
+            "CO2_content": -3.2228049645633874
+          },
+          "max_residual": 5.684341886080802e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.4928389153413839,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.49283891534138036,
+            "CO2": 4.0571837428378075,
+            "O2_content": 0.08860596125068554,
+            "CO2_content": -0.7294283270138777
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.8835210512340375,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.8835210512340339,
+            "CO2": 6.112286282317513,
+            "O2_content": 0.15884547586016495,
+            "CO2_content": -1.0989087602974195
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.7248081225322637,
+          "target_delta_Q": 0,
+          "target_delta_O2": 1.1503344749631097,
+          "whole_delta": {
+            "V": -4.440892098500626e-16,
+            "Q": 0,
+            "O2": 1.1239453642311403,
+            "CO2": 10.869023527165105,
+            "O2_content": 0.20207060824726142,
+            "CO2_content": -1.9541076150889722
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.8305093070682192,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.3446606084706243,
+          "whole_delta": {
+            "V": 0.8305093070682195,
+            "Q": 0,
+            "O2": 0.3446606084706225,
+            "CO2": 15.369187270077326,
+            "O2_content": 0.061965448685466384,
+            "CO2_content": -2.7631779255169064
+          },
+          "max_residual": 4.973799150320701e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.8858765942061005,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.4827486050426817,
+          "whole_delta": {
+            "V": 0.8858765942061004,
+            "Q": 0,
+            "O2": 0.4827486050426799,
+            "CO2": 17.35134512423283,
+            "O2_content": 0.08679185604206197,
+            "CO2_content": -3.119543862846328
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.1736711475456649,
+          "target_delta_O2": 8.829336808234617,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.17367114754566493,
+            "O2": 8.829336808234615,
+            "CO2": 23.40710068568005,
+            "O2_content": 0.5139072070688506,
+            "CO2_content": -0.9883097862469086
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.39793156561262144,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.39793156561261966,
+            "CO2": 3.3568608020567936,
+            "O2_content": 0.07154286681820565,
+            "CO2_content": -0.6035194642552923
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.7133835756552482,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.7133835756552465,
+            "CO2": 5.053741445898787,
+            "O2_content": 0.1282569932968869,
+            "CO2_content": -0.9085963076112122
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.7382304951717504,
+          "target_delta_Q": 0,
+          "target_delta_O2": 1.0730645649960717,
+          "whole_delta": {
+            "V": 0.7382304951717504,
+            "Q": 0,
+            "O2": 1.07306456499607,
+            "CO2": 14.21887296047474,
+            "O2_content": 0.19292290910036414,
+            "CO2_content": -2.5563665273704075
+          },
+          "max_residual": 4.263256414560601e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.7382304951717504,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.21902602402895077,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.1874819972607895,
+            "CO2": 8.63843416760406,
+            "O2_content": 0.033706799660869535,
+            "CO2_content": -1.5530769573890737
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.8053423583691823,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.3014584445742763,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 0.267835851882424,
+            "CO2": 10.37713924537637,
+            "O2_content": 0.048153366900827166,
+            "CO2_content": -1.8656732844074995
+          },
+          "max_residual": 6.394884621840902e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.16491057381297058,
+          "target_delta_O2": 8.373874413985188,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.1076593431585557,
+            "CO2": 14.657968594399755,
+            "O2_content": 0.5587163163637392,
+            "CO2_content": -2.635310152790005
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.39793156561262144,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.39793156561261966,
+            "CO2": 3.3568608020567936,
+            "O2_content": 0.07154286681820565,
+            "CO2_content": -0.6035194642552923
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.7133835756552482,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0.7133835756552465,
+            "CO2": 5.053741445898787,
+            "O2_content": 0.1282569932968869,
+            "CO2_content": -0.9085963076112122
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.6327689958615004,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0.9469380024791505,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 0.9188649452140893,
+            "CO2": 8.688479394972013,
+            "O2_content": 0.16519984359160844,
+            "CO2_content": -1.5620744316933823
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.6644074456545754,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0.6644074456545752,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.7087012753648805,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0.7087012753648803,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.5905843961374004,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0.5905843961374004,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.6090401585166941,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": -0.045137873902255876,
+            "CO2": -5.465235174712063,
+            "O2_content": -0.008115196632047628,
+            "CO2_content": 0.9825774731708989
+          },
+          "max_residual": 4.263256414560601e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.6606537312723462,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": -0.048119451442083516,
+            "CO2": -5.863575160478064,
+            "O2_content": -0.008651245096842786,
+            "CO2_content": 1.0541937685661864
+          },
+          "max_residual": 4.263256414560601e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.5267374343928166,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": -0.040160975619663475,
+            "CO2": -4.811500009382343,
+            "O2_content": -0.007220415715508466,
+            "CO2_content": 0.8650444802916866
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.11240908899625117,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.11240908899625118,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": -1.0009723842818623,
+            "CO2_content": 2.862344592362099
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.10924558728981984,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": -5.358739691687735,
+            "CO2": -7.509158561355719,
+            "O2_content": -0.9634309846358136,
+            "CO2_content": 1.3500480416646
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "VERIFIED_R6_CYCLE_MEANS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 0,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 0,
+            "CO2": 0,
+            "O2_content": 0,
+            "CO2_content": 0
+          },
+          "max_residual": 3.552713678800501e-14
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.6000000000000001,
+          "target_delta_Q": 0,
+          "target_delta_O2": 19.75626174954515,
+          "whole_delta": {
+            "V": 0.5999999999999996,
+            "Q": 0,
+            "O2": 19.75626174954516,
+            "CO2": 29.958285506224342,
+            "O2_content": 0.39512523499090335,
+            "CO2_content": -0.5991657101244883
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.64,
+          "target_delta_Q": 0,
+          "target_delta_O2": 23.746116632250033,
+          "whole_delta": {
+            "V": 0.6399999999999997,
+            "Q": 0,
+            "O2": 23.74611663225005,
+            "CO2": 32.29760320307338,
+            "O2_content": 0.4749223326450007,
+            "CO2_content": -0.6459520640614684
+          },
+          "max_residual": 1.971756091734278e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.855,
+          "target_delta_O2": 39.70927130859184,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.8550000000000004,
+            "O2": 39.709271308591866,
+            "CO2": 24.94684373587984,
+            "O2_content": -0.004145456353878529,
+            "CO2_content": 0.27582817157760786
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.2332752525506763,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.2332752525506976,
+            "CO2": 1.6509917797785079,
+            "O2_content": 0.0646655050510141,
+            "CO2_content": -0.033019835595567315
+          },
+          "max_residual": 3.126388037344441e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 5.515818463181326,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 5.515818463181347,
+            "CO2": 2.6042549569087896,
+            "O2_content": 0.11031636926362509,
+            "CO2_content": -0.05208509913817494
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.5333333333333334,
+          "target_delta_Q": 0,
+          "target_delta_O2": 18.817981059967757,
+          "whole_delta": {
+            "V": 0.5333333333333332,
+            "Q": 0,
+            "O2": 18.817981059967764,
+            "CO2": 26.55783330560692,
+            "O2_content": 0.37635962119935584,
+            "CO2_content": -0.5311566661121319
+          },
+          "max_residual": 4.831690603168681e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.5647058823529413,
+          "target_delta_Q": 0,
+          "target_delta_O2": 16.66198589513019,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 12.776614727667862,
+            "CO2": 3.803338980078621,
+            "O2_content": 0.25553229455335114,
+            "CO2_content": -0.07606677960156816
+          },
+          "max_residual": 3.694822225952521e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.6095238095238096,
+          "target_delta_Q": 0,
+          "target_delta_O2": 20.65963509605277,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 16.528033129687657,
+            "CO2": 4.525253420679377,
+            "O2_content": 0.3305606625937507,
+            "CO2_content": -0.09050506841358441
+          },
+          "max_residual": 3.126388037344441e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.8354041013268998,
+          "target_delta_O2": 38.7011005645804,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 8.847690666018991,
+            "CO2": 18.18605263655192,
+            "O2_content": 0.17695381332037385,
+            "CO2_content": -0.3637210527310444
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.2332752525506763,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.2332752525506976,
+            "CO2": 1.6509917797785079,
+            "O2_content": 0.0646655050510141,
+            "CO2_content": -0.033019835595567315
+          },
+          "max_residual": 3.126388037344441e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 5.515818463181326,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 5.515818463181347,
+            "CO2": 2.6042549569087896,
+            "O2_content": 0.11031636926362509,
+            "CO2_content": -0.05208509913817494
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LUL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.4923076923076924,
+          "target_delta_Q": 0,
+          "target_delta_O2": 16.69192620405613,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 13.220485777833886,
+            "CO2": 3.2881162716790584,
+            "O2_content": 0.2644097155566776,
+            "CO2_content": -0.06576232543358174
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.675,
+          "target_delta_Q": 0,
+          "target_delta_O2": 25.01334484113322,
+          "whole_delta": {
+            "V": 0.6749999999999998,
+            "Q": 0,
+            "O2": 25.013344841133232,
+            "CO2": 34.27228375113458,
+            "O2_content": 0.5002668968226658,
+            "CO2_content": -0.6854456750226845
+          },
+          "max_residual": 5.115907697472721e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.72,
+          "target_delta_Q": 0,
+          "target_delta_O2": 29.685167716212728,
+          "whole_delta": {
+            "V": 0.7199999999999998,
+            "Q": 0,
+            "O2": 29.68516771621273,
+            "CO2": 36.92191682678066,
+            "O2_content": 0.5937033543242514,
+            "CO2_content": -0.7384383365356157
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 1.035,
+          "target_delta_O2": 47.534461191584725,
+          "whole_delta": {
+            "V": 0,
+            "Q": 1.0350000000000001,
+            "O2": 47.53446119158474,
+            "CO2": 27.72862868773035,
+            "O2_content": -0.018730401901471794,
+            "CO2_content": 0.4113549455523682
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 4.043715034980551,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 4.043715034980551,
+            "CO2": 1.7756697605574914,
+            "O2_content": 0.08087430069960888,
+            "CO2_content": -0.03551339521114727
+          },
+          "max_residual": 2.8421709430404007e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 6.845615711626863,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 6.845615711626863,
+            "CO2": 2.8046367208460765,
+            "O2_content": 0.1369123142325357,
+            "CO2_content": -0.056092734416914425
+          },
+          "max_residual": 5.115907697472721e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.6000000000000001,
+          "target_delta_Q": 0,
+          "target_delta_O2": 23.565510162697255,
+          "whole_delta": {
+            "V": 0.5999999999999996,
+            "Q": 0,
+            "O2": 23.56551016269728,
+            "CO2": 30.383349904448124,
+            "O2_content": 0.47131020325394246,
+            "CO2_content": -0.6076669980889662
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.6293233082706767,
+          "target_delta_Q": 0,
+          "target_delta_O2": 20.819963797591008,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 16.80195111687982,
+            "CO2": 5.058578645501825,
+            "O2_content": 0.33603902233759086,
+            "CO2_content": -0.1011715729100402
+          },
+          "max_residual": 2.2382096176443156e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.6804878048780487,
+          "target_delta_Q": 0,
+          "target_delta_O2": 25.554410748648536,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 21.283343510959554,
+            "CO2": 5.93516297779064,
+            "O2_content": 0.42566687021919236,
+            "CO2_content": -0.11870325955580796
+          },
+          "max_residual": 3.979039320256561e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 1.0049810844892813,
+          "target_delta_O2": 45.9923420315991,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 10.367135389449004,
+            "CO2": 19.145140580765087,
+            "O2_content": 0.20734270778897823,
+            "CO2_content": -0.3829028116153026
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 4.043715034980551,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 4.043715034980551,
+            "CO2": 1.7756697605574914,
+            "O2_content": 0.08087430069960888,
+            "CO2_content": -0.03551339521114727
+          },
+          "max_residual": 2.8421709430404007e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 6.845615711626863,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 6.845615711626863,
+            "CO2": 2.8046367208460765,
+            "O2_content": 0.1369123142325357,
+            "CO2_content": -0.056092734416914425
+          },
+          "max_residual": 5.115907697472721e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "LLL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.5470588235294118,
+          "target_delta_Q": 0,
+          "target_delta_O2": 20.6332608846962,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 17.041097740900284,
+            "CO2": 4.365500288772381,
+            "O2_content": 0.3408219548180007,
+            "CO2_content": -0.0873100057754499
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.6000000000000001,
+          "target_delta_Q": 0,
+          "target_delta_O2": 19.75626174954515,
+          "whole_delta": {
+            "V": 0.5999999999999996,
+            "Q": 0,
+            "O2": 19.75626174954516,
+            "CO2": 29.958285506224342,
+            "O2_content": 0.39512523499090335,
+            "CO2_content": -0.5991657101244883
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.64,
+          "target_delta_Q": 0,
+          "target_delta_O2": 23.746116632250033,
+          "whole_delta": {
+            "V": 0.6399999999999997,
+            "Q": 0,
+            "O2": 23.74611663225005,
+            "CO2": 32.29760320307335,
+            "O2_content": 0.47492233264499717,
+            "CO2_content": -0.6459520640614684
+          },
+          "max_residual": 1.971756091734278e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.855,
+          "target_delta_O2": 39.70927130859184,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.8550000000000004,
+            "O2": 39.70927130859184,
+            "CO2": 24.94684373587984,
+            "O2_content": -0.004145456353878529,
+            "CO2_content": 0.27582817157760786
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.2332752525506763,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.2332752525506976,
+            "CO2": 1.6509917797784794,
+            "O2_content": 0.0646655050510141,
+            "CO2_content": -0.033019835595567315
+          },
+          "max_residual": 2.8421709430404007e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 5.515818463181326,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 5.515818463181347,
+            "CO2": 2.6042549569087896,
+            "O2_content": 0.11031636926362509,
+            "CO2_content": -0.05208509913817494
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.5333333333333334,
+          "target_delta_Q": 0,
+          "target_delta_O2": 18.817981059967757,
+          "whole_delta": {
+            "V": 0.5333333333333332,
+            "Q": 0,
+            "O2": 18.817981059967764,
+            "CO2": 26.55783330560692,
+            "O2_content": 0.3763596211993523,
+            "CO2_content": -0.5311566661121319
+          },
+          "max_residual": 4.831690603168681e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.5647058823529413,
+          "target_delta_Q": 0,
+          "target_delta_O2": 16.66198589513019,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 12.776614727667862,
+            "CO2": 3.803338980078621,
+            "O2_content": 0.25553229455335114,
+            "CO2_content": -0.07606677960156816
+          },
+          "max_residual": 3.694822225952521e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.6095238095238096,
+          "target_delta_Q": 0,
+          "target_delta_O2": 20.65963509605277,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 16.528033129687657,
+            "CO2": 4.52525342067932,
+            "O2_content": 0.3305606625937507,
+            "CO2_content": -0.09050506841358441
+          },
+          "max_residual": 2.5579538487363607e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.8354041013268998,
+          "target_delta_O2": 38.7011005645804,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 8.847690666018991,
+            "CO2": 18.18605263655192,
+            "O2_content": 0.1769538133203774,
+            "CO2_content": -0.3637210527310444
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.2332752525506763,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.2332752525506976,
+            "CO2": 1.6509917797784794,
+            "O2_content": 0.0646655050510141,
+            "CO2_content": -0.033019835595567315
+          },
+          "max_residual": 2.8421709430404007e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 5.515818463181326,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 5.515818463181347,
+            "CO2": 2.6042549569087896,
+            "O2_content": 0.11031636926362509,
+            "CO2_content": -0.05208509913817494
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RUL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.4923076923076924,
+          "target_delta_Q": 0,
+          "target_delta_O2": 16.69192620405613,
+          "whole_delta": {
+            "V": 4.440892098500626e-16,
+            "Q": 0,
+            "O2": 13.220485777833886,
+            "CO2": 3.2881162716790584,
+            "O2_content": 0.2644097155566776,
+            "CO2_content": -0.06576232543358174
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.375,
+          "target_delta_Q": 0,
+          "target_delta_O2": 12.562772637866352,
+          "whole_delta": {
+            "V": 0.375,
+            "Q": 0,
+            "O2": 12.562772637866345,
+            "CO2": 18.770004471180584,
+            "O2_content": 0.25125545275732364,
+            "CO2_content": -0.37540008942361425
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.4,
+          "target_delta_Q": 0,
+          "target_delta_O2": 15.071462967194428,
+          "whole_delta": {
+            "V": 0.3999999999999999,
+            "Q": 0,
+            "O2": 15.071462967194407,
+            "CO2": 20.23353788543193,
+            "O2_content": 0.3014292593438874,
+            "CO2_content": -0.4046707577086437
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.54,
+          "target_delta_O2": 25.041629845729233,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0.54,
+            "O2": 25.041629845729233,
+            "CO2": 15.566816892349578,
+            "O2_content": -0.003283264839112121,
+            "CO2_content": 0.1661429506946206
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 2.051699723007495,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 2.051699723007488,
+            "CO2": 1.025363398483762,
+            "O2_content": 0.041033994460150325,
+            "CO2_content": -0.020507267969676946
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.4964115973666736,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.4964115973666594,
+            "CO2": 1.6177080580274605,
+            "O2_content": 0.06992823194733333,
+            "CO2_content": -0.03235416116054779
+          },
+          "max_residual": 2.2737367544323206e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.33333333333333337,
+          "target_delta_Q": 0,
+          "target_delta_O2": 11.945638480979753,
+          "whole_delta": {
+            "V": 0.3333333333333335,
+            "Q": 0,
+            "O2": 11.945638480979738,
+            "CO2": 16.639565584682543,
+            "O2_content": 0.23891276961959207,
+            "CO2_content": -0.3327913116936472
+          },
+          "max_residual": 3.410605131648481e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.3620689655172414,
+          "target_delta_Q": 0,
+          "target_delta_O2": 11.389850085016683,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 8.732717384610027,
+            "CO2": 2.3990495471634574,
+            "O2_content": 0.17465434769220067,
+            "CO2_content": -0.04798099094327313
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.3888888888888889,
+          "target_delta_Q": 0,
+          "target_delta_O2": 13.917317271714062,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 11.088405093666722,
+            "CO2": 2.8178862095506645,
+            "O2_content": 0.22176810187333373,
+            "CO2_content": -0.0563577241910167
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 0.5327354260089686,
+          "target_delta_O2": 24.667685238787897,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 5.0086907356442225,
+            "CO2": 11.594856837000975,
+            "O2_content": 0.10017381471288189,
+            "CO2_content": -0.23189713674002377
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 2.051699723007495,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 2.051699723007488,
+            "CO2": 1.025363398483762,
+            "O2_content": 0.041033994460150325,
+            "CO2_content": -0.020507267969676946
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 3.4964115973666736,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 3.4964115973666594,
+            "CO2": 1.6177080580274605,
+            "O2_content": 0.06992823194733333,
+            "CO2_content": -0.03235416116054779
+          },
+          "max_residual": 2.2737367544323206e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RML",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.3181818181818182,
+          "target_delta_Q": 0,
+          "target_delta_O2": 11.126621799584981,
+          "whole_delta": {
+            "V": -8.881784197001252e-16,
+            "Q": 0,
+            "O2": 8.757279666966781,
+            "CO2": 2.0773687743536016,
+            "O2_content": 0.17514559333933377,
+            "CO2_content": -0.04154737548707743
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "obstruction",
+          "target_delta_V": 0.75,
+          "target_delta_Q": 0,
+          "target_delta_O2": 30.245085848474496,
+          "whole_delta": {
+            "V": 0.75,
+            "Q": 0,
+            "O2": 30.245085848474503,
+            "CO2": 38.536041153483325,
+            "O2_content": 0.6049017169694864,
+            "CO2_content": -0.7707208230696665
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "occlusion",
+          "target_delta_V": 0.8,
+          "target_delta_Q": 0,
+          "target_delta_O2": 35.578694804710224,
+          "whole_delta": {
+            "V": 0.7999999999999998,
+            "Q": 0,
+            "O2": 35.57869480471024,
+            "CO2": 41.49419666925394,
+            "O2_content": 0.7115738960942046,
+            "CO2_content": -0.8298839333850765
+          },
+          "max_residual": 2.5579538487363607e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 1.215,
+          "target_delta_O2": 55.27995938990459,
+          "whole_delta": {
+            "V": 0,
+            "Q": 1.2149999999999999,
+            "O2": 55.279959389904604,
+            "CO2": 30.492088806373886,
+            "O2_content": -0.03680801557704427,
+            "CO2_content": 0.5602561242699551
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 4.8609059393206095,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 4.860905939320617,
+            "CO2": 1.9054316689215227,
+            "O2_content": 0.09721811878641162,
+            "CO2_content": -0.038108633378435286
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 8.178305989223638,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 8.178305989223645,
+            "CO2": 3.0124804612611342,
+            "O2_content": 0.16356611978446978,
+            "CO2_content": -0.060249609225216716
+          },
+          "max_residual": 4.547473508864641e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-head",
+          "kind": "mixed",
+          "target_delta_V": 0.6666666666666667,
+          "target_delta_Q": 0,
+          "target_delta_O2": 28.301739942748114,
+          "whole_delta": {
+            "V": 0.6666666666666665,
+            "Q": 0,
+            "O2": 28.301739942748128,
+            "CO2": 34.164662724359175,
+            "O2_content": 0.566034798854961,
+            "CO2_content": -0.6832932544871824
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "obstruction",
+          "target_delta_V": 0.6923076923076923,
+          "target_delta_Q": 0,
+          "target_delta_O2": 24.790973647914235,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 20.73736718661428,
+            "CO2": 6.303260671098883,
+            "O2_content": 0.41474734373228017,
+            "CO2_content": -0.12606521342197397
+          },
+          "max_residual": 3.410605131648481e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "occlusion",
+          "target_delta_V": 0.75,
+          "target_delta_Q": 0,
+          "target_delta_O2": 30.245085848474496,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 25.93770054783542,
+            "CO2": 7.344268246396894,
+            "O2_content": 0.5187540109567053,
+            "CO2_content": -0.14688536492793958
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "vascular",
+          "target_delta_V": 0,
+          "target_delta_Q": 1.1716644649933952,
+          "target_delta_O2": 53.05681995837216,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 11.777586308937572,
+            "CO2": 19.938083354723346,
+            "O2_content": 0.23555172617875186,
+            "CO2_content": -0.3987616670944689
+          },
+          "max_residual": 1.9895196601282805e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "loss",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 4.8609059393206095,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 4.860905939320617,
+            "CO2": 1.9054316689215227,
+            "O2_content": 0.09721811878641162,
+            "CO2_content": -0.038108633378435286
+          },
+          "max_residual": 1.8118839761882555e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "barrier",
+          "target_delta_V": 0,
+          "target_delta_Q": 0,
+          "target_delta_O2": 8.178305989223638,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 8.178305989223645,
+            "CO2": 3.0124804612611342,
+            "O2_content": 0.16356611978446978,
+            "CO2_content": -0.060249609225216716
+          },
+          "max_residual": 4.547473508864641e-13
+        },
+        {
+          "origin": "SYNTHETIC_ASSUMPTIONS",
+          "lobe": "RLL",
+          "mode": "fixed-total",
+          "kind": "mixed",
+          "target_delta_V": 0.6000000000000001,
+          "target_delta_Q": 0,
+          "target_delta_O2": 24.44113797568496,
+          "whole_delta": {
+            "V": 0,
+            "Q": 0,
+            "O2": 20.81501829931446,
+            "CO2": 5.4282905742441585,
+            "O2_content": 0.41630036598628806,
+            "CO2_content": -0.10856581148489397
+          },
+          "max_residual": 3.694822225952521e-13
+        }
+      ],
+      "no_change_controls": 120
+    },
+    "QA04": {
+      "status": "PASS_ENGINEERING_WITH_STRUCTURAL_LIMITATION",
+      "calibration": [
+        {
+          "preset": "reference",
+          "noise": true,
+          "status": "LOCAL_CANDIDATE_ONLY",
+          "rank": 3,
+          "practical_rank": 3,
+          "fit_before": 7.187731013305019,
+          "fit_after": 0.20171163867008768,
+          "holdout_weighted_RMSE": 0.2796803953436161,
+          "parameters": [
+            {
+              "key": "airway_resistance_factor",
+              "candidate": 1.157651466224986,
+              "at_bound": false
+            },
+            {
+              "key": "regional_vascular_factor",
+              "candidate": 1.3113785688592994,
+              "at_bound": false
+            },
+            {
+              "key": "barrier_um",
+              "candidate": 0.678598650913496,
+              "at_bound": false
+            }
+          ]
+        },
+        {
+          "preset": "diffusion",
+          "noise": true,
+          "status": "LOCAL_CANDIDATE_ONLY",
+          "rank": 3,
+          "practical_rank": 3,
+          "fit_before": 44.962875414237665,
+          "fit_after": 0.201628250627795,
+          "holdout_weighted_RMSE": 0.3063009317636185,
+          "parameters": [
+            {
+              "key": "airway_resistance_factor",
+              "candidate": 1.358341588351636,
+              "at_bound": false
+            },
+            {
+              "key": "regional_vascular_factor",
+              "candidate": 1.4539153443176376,
+              "at_bound": false
+            },
+            {
+              "key": "barrier_um",
+              "candidate": 2.0537861062902856,
+              "at_bound": false
+            }
+          ]
+        },
+        {
+          "preset": "sparse",
+          "noise": true,
+          "status": "WITHHELD_UNIDENTIFIABLE",
+          "rank": 2,
+          "practical_rank": 1,
+          "fit_before": 1.2391240152560172,
+          "fit_after": 1.2391240152560172,
+          "holdout_weighted_RMSE": null,
+          "parameters": [
+            {
+              "key": "airway_resistance_factor",
+              "candidate": null,
+              "at_bound": false
+            },
+            {
+              "key": "regional_vascular_factor",
+              "candidate": null,
+              "at_bound": false
+            },
+            {
+              "key": "barrier_um",
+              "candidate": null,
+              "at_bound": false
+            }
+          ]
+        }
+      ],
+      "visits": [
+        {
+          "day": 0,
+          "status": "BASELINE",
+          "rank": 3,
+          "fit_count": 6,
+          "holdout_count": 3,
+          "innovation_RMS": null
+        },
+        {
+          "day": 14,
+          "status": "UPDATED",
+          "rank": 3,
+          "fit_count": 6,
+          "holdout_count": 3,
+          "innovation_RMS": 0.46467940160053645
+        },
+        {
+          "day": 28,
+          "status": "UPDATED_PARTIAL_INFORMATION",
+          "rank": 2,
+          "fit_count": 2,
+          "holdout_count": 1,
+          "innovation_RMS": 0.11706402167134598
+        },
+        {
+          "day": 42,
+          "status": "REJECTED_INNOVATION",
+          "rank": 3,
+          "fit_count": 6,
+          "holdout_count": 3,
+          "innovation_RMS": 9.374970067596971
+        },
+        {
+          "day": 56,
+          "status": "UPDATED",
+          "rank": 3,
+          "fit_count": 6,
+          "holdout_count": 3,
+          "innovation_RMS": 1.206187300658311
+        }
+      ],
+      "verified_chain": true,
+      "fixed_bed": "RESEARCH_CRITERIA_MET",
+      "structural": "RESEARCH_CRITERIA_NOT_MET",
+      "endpoints": [
+        {
+          "key": "tidal_volume_L",
+          "unit": "L",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.002264161645140582,
+          "bias": 0.0012061916811152058,
+          "mae": 0.0021054503366116175,
+          "case_balanced_mae": 0.0021054503366116175,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.0426543163730799,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_PA_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.132141767572605,
+          "bias": 0.08737277477113518,
+          "mae": 0.12714007590837895,
+          "case_balanced_mae": 0.12714007590837895,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.064938772435259,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_PaO2_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.45978734295438645,
+          "bias": -0.4122979999039866,
+          "mae": 0.4122979999039866,
+          "case_balanced_mae": 0.4122979999039866,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 1.0939845794920708,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_PaCO2_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.10545431732377522,
+          "bias": 0.10296020035833209,
+          "mae": 0.10296020035833209,
+          "case_balanced_mae": 0.10296020035833209,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.5271451020740742,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_cardiac_output_L_min",
+          "unit": "L/min",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.028735158180242245,
+          "bias": 0.00831199263923151,
+          "mae": 0.023469281270338687,
+          "case_balanced_mae": 0.023469281270338687,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.5648853203775452,
+          "status": "CRITERIA_MET"
+        }
+      ],
+      "structural_endpoints": [
+        {
+          "key": "tidal_volume_L",
+          "unit": "L",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.007308493053014443,
+          "bias": -0.007008579945679346,
+          "mae": 0.007008579945679346,
+          "case_balanced_mae": 0.007008579945679346,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.05039435689474029,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_PA_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 2.5297409368147,
+          "bias": 2.5227025152894993,
+          "mae": 2.5227025152894993,
+          "case_balanced_mae": 2.5227025152894993,
+          "within_tolerance_fraction": 0.16666666666666666,
+          "conditional_combined_1sigma_fraction": 0,
+          "persistence_rmse": 2.450765682882505,
+          "status": "CRITERIA_NOT_MET"
+        },
+        {
+          "key": "mean_PaO2_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 1.5011579089497213,
+          "bias": 1.4691682007018774,
+          "mae": 1.4691682007018774,
+          "case_balanced_mae": 1.4691682007018774,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.9455380905612785,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_PaCO2_mmHg",
+          "unit": "mmHg",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.12654001484271657,
+          "bias": -0.1251489530581343,
+          "mae": 0.1251489530581343,
+          "case_balanced_mae": 0.1251489530581343,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 1,
+          "persistence_rmse": 0.3113025746433089,
+          "status": "CRITERIA_MET"
+        },
+        {
+          "key": "mean_cardiac_output_L_min",
+          "unit": "L/min",
+          "scheduled": 6,
+          "paired": 6,
+          "case_count": 3,
+          "coverage": 1,
+          "rmse": 0.3579378176743372,
+          "bias": -0.3546666797223887,
+          "mae": 0.3546666797223887,
+          "case_balanced_mae": 0.3546666797223887,
+          "within_tolerance_fraction": 1,
+          "conditional_combined_1sigma_fraction": 0.16666666666666666,
+          "persistence_rmse": 0.7566945327082785,
+          "status": "CRITERIA_NOT_MET"
+        }
+      ],
+      "numerical_diagnostics": [
+        {
+          "key": "tidal_volume_L",
+          "unit": "L",
+          "count": 6,
+          "time_step_RMS": 0.0007339645191458902,
+          "grid_RMS": 0.008270121928696809,
+          "display_grid_RMS": 0,
+          "coarse_time_step_RMS": 0.0014624663280862365
+        },
+        {
+          "key": "mean_PA_mmHg",
+          "unit": "mmHg",
+          "count": 6,
+          "time_step_RMS": 0.024074529554217954,
+          "grid_RMS": 2.4405243653314317,
+          "display_grid_RMS": 0,
+          "coarse_time_step_RMS": 0.04999216877492867
+        },
+        {
+          "key": "mean_PaO2_mmHg",
+          "unit": "mmHg",
+          "count": 6,
+          "time_step_RMS": 0.41677010460708913,
+          "grid_RMS": 1.8952683855012447,
+          "display_grid_RMS": 0,
+          "coarse_time_step_RMS": 0.7963063849727462
+        },
+        {
+          "key": "mean_PaCO2_mmHg",
+          "unit": "mmHg",
+          "count": 6,
+          "time_step_RMS": 0.008262844005955334,
+          "grid_RMS": 0.22904165503495252,
+          "display_grid_RMS": 0,
+          "coarse_time_step_RMS": 0.0168401830742429
+        },
+        {
+          "key": "mean_cardiac_output_L_min",
+          "unit": "L/min",
+          "count": 6,
+          "time_step_RMS": 0.010955268817761495,
+          "grid_RMS": 0.36585821940309055,
+          "display_grid_RMS": 0,
+          "coarse_time_step_RMS": 0.021113528209756715
+        }
+      ],
+      "protocol_sha256": "f5aa6dc6e3a0a43381cafbd98a288f8ef26da99dc9c27d92d23c7b19f0e209af",
+      "report_sha256": "6e8a6052a4093138436f797c31c0ecfe5a36a1ed1e5c10163b3b87aa1304c37b",
+      "limitations": [
+        "Synthetic fixed-bed comparator shares equations; no external validation. Raw alternate network is an independent structural stress scenario, not mesh refinement. Display invariance is by construction, not physical convergence.",
+        "Chronological within-trajectory forecast, not generalization to independent subjects.",
+        "Assumed thresholds, no inferential confidence intervals; repeated visits are dependent.",
+        "Local parameter and reference SD combined assuming independence; descriptive only.",
+        "Hashes identify content, not authenticity or proof of pre-registration."
+      ]
+    }
+  },
+  "baseline_regression": {
+    "passed": 78,
+    "failed": 0
+  },
+  "candidate_regression": {
+    "passed": 79,
+    "failed": 0,
+    "oxygen_roundtrip_checks": 306
+  },
+  "solver_source_sha256": "4dd48933675af926f27fa202c4865859da5ee85ce871252ec27369c1c0d495fa"
+}

@@ -1,5 +1,5 @@
 "use strict";
-importScripts("./hosted-microcirculation.js","./hosted-micro-fidelity.js","./hosted-dt-anatomy.js?v=DT051","./hosted-dt-physiology.js?v=DT051","./hosted-dt-calibration.js?v=DT051","./hosted-dt-longitudinal.js?v=DT051");
+importScripts("./hosted-microcirculation.js","./hosted-micro-fidelity.js","./hosted-dt-anatomy.js?v=QA0204","./hosted-dt-physiology.js?v=QA0204","./hosted-dt-calibration.js?v=QA0204","./hosted-dt-longitudinal.js?v=QA0204");
 self.onmessage=async({data:d})=>{try{
  const D=PulmoDTLongitudinal,C=PulmoDTCalibration,progress=p=>self.postMessage({id:d.id,progress:p});
  let result;
@@ -16,3 +16,4 @@ self.onmessage=async({data:d})=>{try{
  if(d.type!=="demo")await D.verify(result);
  self.postMessage({id:d.id,result});
 }catch(e){self.postMessage({id:d.id,error:e.message});}};
+
