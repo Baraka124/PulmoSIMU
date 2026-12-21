@@ -3,7 +3,7 @@
  * append-only, content-addressed evidence and deterministic input replay.
  */
 (function(root){"use strict";
-const C=root.PulmoDTCalibration,VERSION="DT03-inverse-1/DT04-sequential-1",JOURNAL="pulmo.dt.longitudinal-journal/1",REPLAY="pulmo.dt.longitudinal-replay/1";
+const C=root.PulmoDTCalibration,VERSION="DT05.1-fixed-bed/DT04-sequential-2",JOURNAL="pulmo.dt.longitudinal-journal/1",REPLAY="pulmo.dt.longitudinal-replay/1";
 const n=3,finite=Number.isFinite,check=(c,m)=>{if(!c)throw Error(m);},sum=a=>a.reduce((s,x)=>s+x,0),dot=(a,b)=>sum(a.map((x,i)=>x*b[i])),clone=v=>JSON.parse(JSON.stringify(v)),same=(a,b)=>C.canonical(a)===C.canonical(b),exact=(o,k)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).sort().join("|")===k.slice().sort().join("|"),mat=(r,c,f)=>Array.from({length:r},(_,i)=>Array.from({length:c},(_,j)=>f(i,j))),add=(a,b)=>a.map((r,i)=>r.map((v,j)=>v+b[i][j])),mv=(a,x)=>a.map(r=>dot(r,x)),T=a=>mat(a[0].length,a.length,(i,j)=>a[j][i]),mul=(a,b)=>{const t=T(b);return a.map(r=>t.map(c=>dot(r,c)));},diag=d=>mat(d.length,d.length,(i,j)=>i===j?d[i]:0),sub=(a,b)=>a.map((x,i)=>x-b[i]),quad=(x,A)=>dot(x,mv(A,x)),ident=m=>diag(Array(m).fill(1));
 const defaultProcess=()=>({sd_per_sqrt_day:[.012,.012,.015],innovation_gate:3.5});
 function process(p){check(exact(p,["sd_per_sqrt_day","innovation_gate"])&&Array.isArray(p.sd_per_sqrt_day)&&p.sd_per_sqrt_day.length===n&&p.sd_per_sqrt_day.every(x=>finite(x)&&x>=0&&x<=.08)&&finite(p.innovation_gate)&&p.innovation_gate>=2&&p.innovation_gate<=8,"Invalid research process assumptions");return clone(p);}

@@ -373,3 +373,55 @@ Actual clinical validation remains blocked until external data, authorization,
 measurement operators, acceptance criteria, clinical expertise and independent
 analysis are available. Numerical sensitivity revealed by the matched fixture
 is an engineering research priority, not clinically validated physiology.
+
+## DT.05.1–04 · fixed physical closure, numerical verification and structural uncertainty
+
+**Root cause reproduced:** PM's 4 × 4 and 8 × 8 lattices are distinct generated
+networks (different feeder generation, radii, paths, width and contacts), not
+spatial discretizations of one organ. At the same assumed capillary blood
+volume, the three frozen DT.05 seeds yielded raw conductance ratios
+1.48246, 1.53598 and 1.43805. The former DT.05 comparator combined a changed
+physical topology with a finer time step. Calling that difference numerical
+mesh error is unjustified.
+
+**DT.05.1:** retain the existing default 8 × 8 generated bed as an explicit
+physical closure for the reduced-order closed-loop model, including its
+hydraulic and membrane coefficients. Both illustrative lattice options retain
+their own raw geometry and accounting; neither changes the physical bed.
+The anatomical model result records both bases. This is a declared modelling
+choice, not a proof that the 8 × 8 bed is the true pulmonary microcirculation.
+Raw 4 × 4 coefficients remain available only as an explicit structural stress
+scenario, not as the primary forward-calibration operator. PM.01–35 and R6
+source publications are unchanged. Version identifiers and the DT.03 observation
+packet schema are advanced; older synthetic packets, replay journals and
+validation protocols must not be silently relabelled as corrected results.
+
+**DT.05.2:** on the same physical generated bed, freeze the steady reference
+edge resistances and solve a linear Dirichlet network after subdivision into
+1, 2 and 4 equal series resistances per original edge. This checks hydraulic
+conductance and nodal/boundary flow conservation without changing the assumed
+physical topology. It does not establish nonlinear spatial convergence of a
+pressure-dependent vessel law or mesh-resolved pulmonary haemodynamics.
+For coupled physiology, independently evaluate 8, 4 and 2 ms time steps;
+separate display-grid invariance from raw alternate topology sensitivity.
+The reduced-order model remains a lumped organ circuit.
+
+**DT.05.3:** reissue the prospective research protocol under a new model version
+with the same trajectory design, five endpoints, tolerance, RMSE, bias,
+coverage, and within-tolerance thresholds. The main matched comparator is
+now the *same* physical bed at a finer step; retain the raw alternate topology
+comparison as an independent structural stress criterion using the identical
+rules. The former failed evaluation has not been overwritten: baseline
+and corrected summaries are saved in DT05_CORRECTIVE_EVIDENCE.json and the
+original model remains in commit 16d984b. Five of five fixed-bed synthetic
+criteria pass, whereas the raw structural alternative still fails PA pressure
+and cardiac output criteria. The fixed-bed pass cannot be presented as a
+pass across structural uncertainty or independent clinical validation.
+
+**DT.05.4:** residual limitations, explicitly carried forward: real pulmonary
+microvascular topology, empirical geometric/haemodynamic closure, structural
+model discrepancy, pressure-dependent nonlinear network convergence, independent
+measurement operators and covariance, broader identifiability and uncertainty,
+longitudinal data and independent clinical validation. No tolerance relaxation,
+patient calibration, clinical claims, or authorized case mutation. Assess
+structural sensitivity before using any proposed clinical model.

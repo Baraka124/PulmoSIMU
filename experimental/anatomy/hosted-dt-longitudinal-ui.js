@@ -26,7 +26,7 @@ function controls(){const busy=!!worker,n=journal?.entries.length??0,total=input
  $("dl-day").disabled=busy||!pending;
  $("dl-append").disabled=busy||!journal||!pending||n>=20||n<total;
 }
-function run(type,data,onSuccess){if(worker)return;const id=++serial;try{worker=new Worker("./anatomy/hosted-dt-longitudinal-worker.js?v=DT04");}catch(e){status(e.message,true);return;}
+function run(type,data,onSuccess){if(worker)return;const id=++serial;try{worker=new Worker("./anatomy/hosted-dt-longitudinal-worker.js?v=DT051");}catch(e){status(e.message,true);return;}
  const w=worker,finish=()=>{w.terminate();if(worker===w)worker=null;controls();};
  w.onmessage=({data:m})=>{if(m.id!==id||worker!==w)return;if(m.progress){const p=m.progress;status((p.event?"Visit "+p.event+" / "+p.total+" · ":"")+p.stage+(p.evaluations?" · "+p.evaluations+" forward evaluations":""));return;}finish();if(m.error){status(m.error,true);return;}try{onSuccess(m.result);}catch(e){status(e.message,true);}};
  w.onerror=e=>{if(worker!==w)return;finish();status("Worker operation failed: "+e.message,true);};
