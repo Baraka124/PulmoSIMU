@@ -281,3 +281,50 @@ model discrepancy and broader sensitivity, independent cohort evaluation.
 DT.04 will need immutable temporal observations, state update/re-estimation with
 uncertainty and history, rather than overwriting old calibrations; DT.05 must
 be independent clinical validation with pulmonology collaborators.
+
+## DT.04 · longitudinal research state and observation assimilation (UI.34)
+
+A separate local research laboratory projects the DT.03 three-parameter
+calibration into ordered synthetic observation episodes (relative integer
+days, maximum 20 visits / 3650 days). Baseline must be an interior, locally
+and practically informative, locally stopped fit. The temporal state is an
+effective normalized log parameter vector, not the instantaneous organ
+state. Random-walk prediction preserves the mean and increases covariance by
+diagonal assumed process variances per elapsed day. Each visit uses the
+actual DT.02 forward operator, explicit observation roles and independent
+assumed error scales. A whitened normalized innovation RMS using the prior
+predictive covariance screens incompatible observations. Accepted visits
+perform bounded, prior-penalized local Gauss–Newton re-estimation, using a
+local posterior information matrix for conditional covariance. Nonconvergent
+or incompatible updates retain the predicted prior rather than forcing a fit.
+Local measurement rank is reported independently of the prior; missing or
+held-out observations never enter the update. Geometry, target lobe and
+warm-up must stay fixed; explicitly supplied episode conditions may differ.
+
+Five generated synthetic visits test initialization, compatible full update,
+sparse measurement information, conflicting innovation and subsequent
+recovery. The synthetic generating parameters are available only for
+comparison in the UI and are not passed to the assimilation engine. Selected
+episodes expose forecast vs posterior outputs, fit/holdout/excluded rows,
+parameter trajectories and conditional one-sigma ranges, covariance and
+content fingerprints. Each entry has a parent SHA-256, observation hash,
+fixed process hash and content hash; the baseline also records its source
+DT.03 calibration hash. Duplicate or nonchronological packets and structural
+changes are refused. Export the version journal and replay input separately;
+replay rebuilds versions from observation packets and process assumptions,
+never trusting imported estimates. Worker progress and cancellation preserve
+the last completed journal. No data uploads, backend persistence or real
+patient fields. Hashes establish content integrity, not authenticity.
+
+Limitations: effective episode parameters do not model continuous
+inter-visit biology, growth, pharmacology or disease progression. The process
+covariance and innovation threshold are research assumptions, not estimated
+clinical noise or a validated statistical decision rule. Gaussian local
+uncertainty is approximate near bounds (parameter ranges are clipped and
+marked); propagated output ranges are conditional linear approximations,
+not confidence intervals or population coverage. Model error, correlated
+measurements, independently validated measurement operators and true
+longitudinal cohort evidence remain outstanding. Independent validation
+(DT.05) requires an approved study, independent authorized data, clinically
+meaningful endpoints and collaborators; software checks cannot establish
+a clinically validated or patient-specific digital twin.
