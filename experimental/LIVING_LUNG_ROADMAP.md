@@ -328,3 +328,48 @@ longitudinal cohort evidence remain outstanding. Independent validation
 (DT.05) requires an approved study, independent authorized data, clinically
 meaningful endpoints and collaborators; software checks cannot establish
 a clinically validated or patient-specific digital twin.
+
+## DT.05 · independent-validation preparation and prospective research evaluation (UI.35)
+
+A separate browser-only protocol and evaluation laboratory implements the
+workflow needed before any clinical validation study: choose the context of
+use and fixed synthetic chronological split, declare endpoint-specific
+absolute error tolerance, maximum RMSE and absolute bias, and minimum
+within-tolerance fraction before locking the protocol. Three synthetic
+trajectories have day-0 training/calibration and separately withheld day-14
+and day-42 comparators. Freeze predictions from DT.03/DT.04 baseline states
+and assumed future boundary conditions (no follow-up measurements or
+assimilation); only then generate or import the comparator. All six scheduled
+pairs and three trajectories per endpoint are required; invalid forecasts and
+missing comparator values remain in the denominator. This is temporal
+holdout within synthetic trajectories, not a subject-independent clinical
+cohort split. Assumed comparator import is strict, schema/units/order/hash
+bound and research-only; no clinical data should enter this browser tool.
+
+Five paired endpoints (tidal excursion, pulmonary arterial pressure, arterial
+O2 and CO2 pressures, cardiac output) report descriptive MAE, case-balanced
+MAE, RMSE, signed bias, complete paired coverage, fraction within tolerance,
+conditional combined-one-SD fraction (assumed independent uncertainties),
+and a day-0 persistence forecast benchmark. Repeated visits are not IID;
+no CI, statistical significance or clinical acceptance is inferred. All
+criteria must pass; insufficient coverage takes precedence. Separate
+alternate-grid and half-time-step effects quantify sensitivity at the
+synthetic comparator parameters, including the observed pulmonary arterial
+pressure and cardiac output discrepancies. Thresholds are deliberately not
+relaxed to conceal these differences. The matched comparator shares the
+same equations with alternate numerical discretization; drift and missingness
+scenarios exercise failure handling. None is independent clinical validation.
+
+Protocol, baseline sources, frozen predictions, comparator and evaluation
+are content-addressed; export complete evidence bundle. Hashes are content
+identity, not authenticity, external time-stamping or independent
+preregistration. Worker progress and cancellation preserve locked evidence.
+No persistence or uploads; export before leaving. The clinical readiness
+panel distinguishes uncompleted context-of-use mapping, independently
+predeclared study, authorized external measurements and specialist/statistical
+review. FDA credibility guidance (https://www.fda.gov/media/154985/download)
+distinguishes calibration from independent validation. No regulatory claim.
+Actual clinical validation remains blocked until external data, authorization,
+measurement operators, acceptance criteria, clinical expertise and independent
+analysis are available. Numerical sensitivity revealed by the matched fixture
+is an engineering research priority, not clinically validated physiology.
