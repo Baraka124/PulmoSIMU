@@ -171,3 +171,48 @@ This is the Phase 3 **microvascular consolidation extension**, not a renumbering
 **Scientific limitations:** No explicit RBC transit trajectories, individual observed alveoli, gas-dependent perfusion feedback, dynamic air-volume/pressure balance, inert gas, Bohr/Haldane/pH/bicarbonate coupling, extracapillary shunt, tissue metabolism, measured transfer capacity or independent physiological validation. Assumed parallel scaling does not establish real capillary counts or lung area. Geometric residence proxy is separate from RC blood storage and is not a measured transit-time distribution. Gas pressure field is nodal in a generated graph, never a measured CT-derived field. Source parameters remain immutable; displayed gas-chemistry choices are research overrides. No automatic clinical recommendations.
 
 **Verification:** independently calculated single-compartment RC upwind update, signed two-reservoir membrane implicit relation, Hill inverse, zero conductance, isolated regional perturbations, no ventilation with transient residual gas, exact parent fresh-gas integral and mismatched identity rejection, actual Python R6 → advanced RC → transient gas species closure, unavailable source-frames withholding, same-model time refinement, and browser checks for field changes, playback stability, mobile dimensions, stale result and source authorization. Conceptual references: [Lung structure and the intrinsic challenges of gas exchange](https://pmc.ncbi.nlm.nih.gov/articles/PMC5026132/), [Pulmonary gas exchange and acid-base balance during exercise](https://pmc.ncbi.nlm.nih.gov/articles/PMC8315793/), [Zurita & Hurtado 2022 computational capillary perfusion and gas exchange](https://doi.org/10.1016/j.cma.2022.115418) (not validation of this reduced-order model).
+
+## DT.01–02 · generated septal interface and reciprocal closed-loop physiology (UI.32)
+
+Research release, independent of published R6, PM and case geometry. Entry:
+`experimental/digital-twin-laboratory.html`. The workstation's Multiscale
+anatomy → Digital twin evidence panel reads verified source candidate lobe
+counts and source hashes; it never invents a bridge to unobserved capillaries,
+passes patient data to the laboratory, or modifies published experiments.
+
+- DT.01: each quadrilateral of the existing generated capillary lattice has
+  two closed, consistently oriented polyhedral chamber proxies. Actual PM edge
+  length/radius determines cylindrical wall area. Allocate an assumed contact
+  fraction only to adjacent chambers; sum allocated wall contact exactly,
+  exclude unassigned feeder/drainer links, and check per-chamber area limits.
+  Local assumed barrier thickness gives an area/thickness index. Use
+  continuous parallel scaling from an assumed 70 mL reference capillary blood
+  volume and a steady hydraulic reference; never interpret scaling as a counted
+  alveolus or patient measurement. Provide five assumption perturbations.
+- DT.02: integrate RV, PA, PV, LV, SA, SV and five lobar capillary blood
+  compartments plus five variable dry gas reservoirs in common time. Signed
+  upstream species advection conserves blood volume. O₂/CO₂ transfer is
+  equal/opposite between air and blood, and ventilation tracks inert N₂.
+  Report external-air and metabolic source/sink-adjusted global mass residual.
+  Explicit volume and advection, locally linearly implicit gas exchange,
+  bounded positive pressure/content inversion; rejected invalid states are not
+  silently corrected. Reduced-order elastance heart and pleural/airway
+  mechanics include bidirectional thoracic blood-volume/external-pressure
+  feedback, pressure recruitment, delayed alveolar-hypoxia vascular response,
+  arterial-gas/pH respiratory drive and assumed Hill/Bohr/Haldane buffering.
+  Compare same initial species masses and volumes with joint feedback ablation;
+  provide a half-step numerical sensitivity report and final-breath drift.
+  Playback displays the final two simulated breaths without forced periodicity.
+- Limitations: no native alveolar segmentation, microvascular image-derived
+  geometry, independent collision/packing analysis, true septal membrane surface
+  mesh, regional CT-registration/deformation, resolved flow CFD, measured DLCO,
+  dead-space/shunt and bicarbonate chemistry calibration, neural/renal
+  regulation, heart anatomy, patient-specific pressure–volume calibration,
+  longitudinal updates, independent clinical validation or treatment use.
+  The animated organ schematic shows reservoir states, not native motion;
+  pressure and saturation are model outputs, not clinical predictions. The
+  joint ablation is not an isolated causal effect and time-step sensitivity is
+  not validation. Shared closed-loop state is a new research baseline; PM
+  vascular graph dynamics and R6 patient-specific candidate anatomy remain
+  separate. Next stages: DT.03 calibration/identifiability and uncertainty,
+  DT.04 versioned longitudinal updated state, DT.05 external clinical validation.
