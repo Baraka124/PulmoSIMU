@@ -108,7 +108,27 @@
   if(atlas?.schema!=="pulmo.computational-atlas/1"||atlas.ct_sha256!==data.ct_sha256||atlas.clinical_navigation_allowed!==false||quality?.schema!=="pulmo.atlas-surfaces/1"||quality.ct_sha256!==data.ct_sha256||quality.clinical_navigation_allowed!==false||quality.glb!=="atlas.glb"||quality.glb_units!=="m"||!same(quality.model_from_ras_mm,data.source_geometry.model_from_ras_mm)||!same(quality.ras_from_model,data.source_geometry.ras_from_model)||quality.triangles!==parsed.triangles)throw Error("Context atlas frame or identity mismatch");
   const layers=parsed.layers.filter(l=>networkNames.includes(l.name));
   if(!layers.length)throw Error("No source airway or vascular surfaces published");
-  for(const l of layers){const q=quality.layers?.[l.name];if(!q||q.state!=="SURFACE_REVIEW_PENDING"||!Number.isInteger(q.source_voxels)||q.source_voxels<=0||q.faces!==l.idx.length/3||(atlas.sources?.[l.name]!==undefined&&(atlas.sources[l.name].state!=="AVAILABLE"||typeof atlas.sources[l.name].sha256!=="string"||q.source_mask_sha256!==atlas.sources[l.name].sha256))||(!atlas.sources?.[l.name]&&q.source_mask_sha256!==undefined))throw Error("Context layer audit mismatch: "+l.name);}
+  // Original R4 native audits predate the R5 source_voxels field. The producer
+  // recorded exact mask_volume_mm3 = count_nonzero(mask) * abs(det(affine)).
+  // Accept that evidence only for the published native profile, with matching
+  // layer source digest and a positive integral count on the recorded CT grid.
+  function legacyCount(q,s,l){
+   const a=atlas.voxel_to_ras_mm,p=atlas.profile,stage=atlas.stages?.["R4.6"]?.layers?.[l.name];
+   const paths={airway:"airway.nii.gz",artery:"atlas/artery-mask.nii.gz",vein:"atlas/vein-mask.nii.gz"};
+   if(p?.version!=="R4.3-R4.6/1"||p.surface!=="native-lewiner-0.5"||q.method!=="Native Lewiner 0.5; zero padding; no smoothing or repair"||q.review!=="PENDING"||stage?.state!=="SURFACE_REVIEW_PENDING"||s?.state!=="AVAILABLE"||s.path!==paths[l.name]||!(/^[a-f0-9]{64}$/.test(s.sha256||""))||q.source_mask_sha256!==s.sha256||!Array.isArray(a)||a.length!==4||!a.every(r=>finite(r,4))||!Number.isFinite(q.mask_volume_mm3)||q.mask_volume_mm3<=0)return false;
+   const [[x,y,z],[u,v,w],[p0,b,t]]=a,voxel=Math.abs(x*(v*t-w*b)-y*(u*t-w*p0)+z*(u*b-v*p0));
+   if(!Number.isFinite(voxel)||voxel<=0)return false;
+   const count=q.mask_volume_mm3/voxel,n=Math.round(count);
+   return Number.isSafeInteger(n)&&n>0&&Math.abs(count-n)<=Math.max(1e-7,n*1e-12);
+  }
+  for(const l of layers){
+   const q=quality.layers?.[l.name],s=atlas.sources?.[l.name];
+   const fail=reason=>{throw Error("Context layer audit mismatch: "+l.name+" ("+reason+")");};
+   if(!q||q.state!=="SURFACE_REVIEW_PENDING")fail("missing or non-reviewable surface audit");
+   if(q.faces!==l.idx.length/3)fail("triangle count");
+   if((s!==undefined&&(s.state!=="AVAILABLE"||typeof s.sha256!=="string"||q.source_mask_sha256!==s.sha256))||(!s&&q.source_mask_sha256!==undefined))fail("source mask identity");
+   if(Object.hasOwn(q,"source_voxels")?(!Number.isSafeInteger(q.source_voxels)||q.source_voxels<=0):!legacyCount(q,s,l))fail("source voxel evidence");
+  }
   return layers;
  }
  function create(canvas,parsed,data){

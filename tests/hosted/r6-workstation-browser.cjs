@@ -155,10 +155,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
  await page.getByLabel("Surface appearance").selectOption("clay");assert.equal(await surface.getAttribute("data-render-material"),"clay");await page.getByLabel("Surface appearance").selectOption("tissue");
  await page.getByRole("button",{name:"Motion guide"}).click();assert.ok(await page.getByText(/not segmented chest wall or diaphragm/).first().isVisible());await page.getByRole("button",{name:"Motion guide"}).click();
  if(fixture.assets.some(a=>a.name==="atlas/surfaces/atlas.glb")){
-  await context.selectOption("cutaway");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");assert.equal(await surface.getAttribute("data-render-layers"),"");assert.ok(await page.getByText(/Cutaway \+ networks · Checking published source atlas/).isVisible());
-  await context.selectOption("airway");assert.equal(await context.inputValue(),"airway");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");
-  await page.getByRole("button",{name:"Retry network load"}).waitFor();assert.equal(await context.inputValue(),"airway");assert.equal(await surface.getAttribute("data-render-layers"),"");
-  await page.getByRole("button",{name:"Retry network load"}).click();await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");
+  await context.selectOption("cutaway");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");assert.equal(await surface.getAttribute("data-render-layers"),"LUL,LLL,RUL,RML,RLL");assert.ok(await page.getByText(/Cutaway \+ networks · Checking published source atlas/).isVisible());
+  await page.getByRole("button",{name:"Retry network load"}).waitFor();assert.equal(await context.inputValue(),"cutaway");assert.equal(await surface.getAttribute("data-render-layers"),"LUL,LLL,RUL,RML,RLL");assert.ok(await page.getByText(/Synthetic transfer failure.*Showing lungs only/).isVisible());
+  await page.getByRole("button",{name:"Retry network load"}).click();await context.selectOption("airway");assert.equal(await context.inputValue(),"airway");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");assert.equal(await surface.getAttribute("data-render-layers"),"");
+  await context.selectOption("lungs");assert.equal(await surface.getAttribute("data-render-scene"),"lungs");
   await context.selectOption("networks");assert.equal(await surface.getAttribute("data-render-scene"),"unavailable");await context.selectOption("cutaway");
   await page.waitForFunction(()=>document.querySelector(".dynamic-model-pane canvas").dataset.renderScene==="cutaway");assert.ok(await page.getByText(/Coupled network geometry.*airways.*arteries.*veins/).isVisible());
   assert.equal(await surface.getAttribute("data-render-layers"),"LUL,LLL,RUL,RML,RLL,airway,artery,vein");await surface.screenshot({path:"/tmp/pulmo-ui19-cutaway.png"});

@@ -80,6 +80,16 @@ test('AR.04–06: source context must use the exact CT and metric frame, never i
  assert.throws(()=>api.contextLayers(data,a,{...q,ras_from_model:matrix},parsed),/frame/);
  assert.throws(()=>api.contextLayers(data,a,{...q,layers:{}},parsed),/audit/);
  assert.throws(()=>api.contextLayers(data,a,q,{...parsed,layers:[parsed.layers[1]]}),/No source/);
+ // Actual pre-R5 native publisher contract: no source_voxels, but native
+ // mask volume, full grid matrix, source hash and stage audit are published.
+ const sha="a".repeat(64),legacyAtlas={...a,profile:{version:"R4.3-R4.6/1",surface:"native-lewiner-0.5"},voxel_to_ras_mm:[[.8,0,0,0],[0,1.1,0,0],[0,0,2.4,0],[0,0,0,1]],sources:{airway:{state:"AVAILABLE",path:"airway.nii.gz",sha256:sha}},stages:{"R4.6":{layers:{airway:{state:"SURFACE_REVIEW_PENDING"}}}}};
+ const legacy={...q,layers:{airway:{state:"SURFACE_REVIEW_PENDING",faces:1,source_mask_sha256:sha,mask_volume_mm3:5*.8*1.1*2.4,method:"Native Lewiner 0.5; zero padding; no smoothing or repair",review:"PENDING"}}};
+ assert.deepEqual(api.contextLayers(data,legacyAtlas,legacy,parsed),[airway]);
+ for(const edit of [v=>v.layers.airway.source_mask_sha256="b".repeat(64),v=>v.layers.airway.faces=2,v=>v.layers.airway.mask_volume_mm3*=1.1,v=>v.layers.airway.source_voxels=0,v=>v.layers.airway.source_voxels=null,v=>delete v.layers.airway.mask_volume_mm3]){
+  const altered=structuredClone(legacy);edit(altered);assert.throws(()=>api.contextLayers(data,legacyAtlas,altered,parsed),/audit mismatch/);
+ }
+ assert.throws(()=>api.contextLayers(data,{...legacyAtlas,profile:{}},legacy,parsed),/voxel evidence/);
+ assert.throws(()=>api.contextLayers(data,{...legacyAtlas,voxel_to_ras_mm:[[0,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]},legacy,parsed),/voxel evidence/);
  const first={axial_displacement_mm:[-8,0],transverse_R_amplitude:.1,transverse_A_amplitude:.02},last={axial_displacement_mm:[-12,0],transverse_R_amplitude:.2,transverse_A_amplitude:.04};
  const original=JSON.stringify([first,last]);assert.equal(api.interpolateMotion(first,last,0),first);assert.equal(api.interpolateMotion(first,last,1),last);
  const mid=api.interpolateMotion(first,last,.5);assert.deepEqual(mid.axial_displacement_mm,[-10,0]);assert.ok(Math.abs(mid.transverse_R_amplitude-.15)<1e-10);assert.equal(JSON.stringify([first,last]),original);
@@ -259,4 +269,11 @@ test("LL.10 single playback clock retains exact frame values, continuous phase a
  assert.deepEqual(a.extrema(d,0),{min:0,max:2});assert.deepEqual(a.extrema(d,1),{min:2,max:0});
  assert.deepEqual(a.playback(frames,5.5,true),{index:1,after:2,fraction:.5,local:1.5,absolute:5.5,repeat:1,ended:false});assert.equal(a.playback(frames,4,false).ended,true);
  assert.equal(a.playback(frames,4,true).index,0);assert.equal(a.playback(frames,4,true).repeat,1);assert.equal(a.cardiacClock(1.25,60).phase,.25);assert.equal(a.cardiacClock(5.5,60).beat,6);assert.throws(()=>a.cardiacClock(1,0));
+});
+
+test("cutaway keeps verified lobes during unavailable context; isolated views never substitute lungs",async()=>{
+ await import("../../experimental/anatomy/hosted-dynamic.js");const resolve=globalThis.PulmoHostedDynamic.resolveContextScene;
+ assert.equal(resolve("cutaway",null),"lungs");assert.equal(resolve("cutaway",[]),"lungs");
+ for(const name of ["airway","artery","vein","networks"])assert.equal(resolve(name,null),"unavailable");
+ assert.equal(resolve("cutaway",["airway"]),"cutaway");assert.equal(resolve("airway",["airway"]),"airway");assert.equal(resolve("artery",["airway"]),"unavailable");assert.equal(resolve("lungs",["airway"]),"lungs");
 });

@@ -21,6 +21,7 @@
   const frames=d.last_cycle.frames,a=frames[0],b=frames.at(-1),v=Math.max(...a.volume_ml.map((x,i)=>Math.abs(x-b.volume_ml[i]))),q=Math.max(...a.flow_L_s.map((x,i)=>Math.abs(x-b.flow_L_s[i])));
   return {periodic:v<=.1&&q<=.0001,volumeDrift:v,flowDifference:q};
  }
+ function resolveContextScene(next,contextNames){return next==="lungs"?"lungs":contextNames?.length&&(["cutaway","networks"].includes(next)||contextNames.includes(next))?next:next==="cutaway"?"lungs":"unavailable";}
  function mount(host,d,valid,{surfaceFactory=null,cardiopulmonary=null,acinarSource=null,revalidateSource=null,displayQuality=null,loadContext=null,validationSource=null,validateExport=null,loadMicroSource=null}={}){
   const e=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;return a;};
   const wrap=e("section");wrap.className="dynamic-respiration";host.append(wrap);
@@ -155,8 +156,9 @@
   let yaw=0,pitch=0,zoom=1,baseline=false,compare=false,playing=false,raf=0,start=null,repeat=0,elapsedBase=0,absoluteTime=0,drag=null,pan=[0,0],guideOn=false,activeScene="lungs",contextNames=null,contextLoading=false,contextError="",contextProgress="Checking published source atlas…";let surface=null;try{surface=surfaceFactory?surfaceFactory(anatomy):null;}catch(e){wrap.remove();throw e;}
   function setSceneStatus(message,retry=false){sceneMessage.textContent=message;sceneStatus.hidden=!message;contextRetry.hidden=!retry;refreshLayout();}
   function contextCaption(){
-   const lungVisible=["lungs","cutaway"].includes(activeScene),showNetwork=!["lungs","unavailable"].includes(activeScene);
+   const fallback=activeScene==="lungs"&&scene.value==="cutaway",lungVisible=["lungs","cutaway"].includes(activeScene),showNetwork=!["lungs","unavailable"].includes(activeScene);
    guide.disabled=material.disabled=!lungVisible;compareButton.disabled=baseline||activeScene==="unavailable"||!lungVisible&&networkMotion.value==="source";if(compareButton.disabled&&!baseline&&compare){compare=false;compareButton.setAttribute("aria-pressed","false");updateFieldLegend();}networkMotion.hidden=!showNetwork;networkMotion.disabled=baseline;
+   if(fallback){setSceneStatus("Cutaway + networks · "+(contextLoading?contextProgress:contextError||"No verified network geometry.")+" · Showing lungs only",!!contextError&&!contextLoading&&!!loadContext);updateFieldLegend();return;}
    if(activeScene==="unavailable"){
     const label=scene.selectedOptions[0].textContent;
     setSceneStatus(label+" · "+(contextLoading?contextProgress:contextError||"No verified source structure published for this view."),!!contextError&&!contextLoading&&!!loadContext);updateFieldLegend();return;
@@ -174,7 +176,7 @@
   guide.onclick=()=>{guideOn=!guideOn;guide.setAttribute("aria-pressed",String(guideOn));contextCaption();paint();};
   function applyScene(){
    const next=scene.value;
-   activeScene=next==="lungs"?"lungs":contextNames?.length&&(["cutaway","networks"].includes(next)||contextNames.includes(next))?next:"unavailable";
+   activeScene=resolveContextScene(next,contextNames);
    play.disabled=activeScene==="unavailable";if(activeScene==="unavailable"||playing&&networkMotion.value==="source"&&!["lungs","cutaway"].includes(activeScene))stop();
    pan=[0,0];zoom=1;contextCaption();paint();
   }
@@ -310,6 +312,6 @@
    else if(pointers.size===1){if(surface&&(drag==="pan"||x.shiftKey))movePan(dx,dy);else{yaw=(yaw+dx*.009)%(2*Math.PI);pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+dy*.009));if(surface)camera.value="custom";}}cameraPaint();};
   anatomy.onpointerup=anatomy.onpointercancel=anatomy.onlostpointercapture=x=>{pointers.delete(x.pointerId);gesture=null;if(!pointers.size)drag=null;};const resized=()=>{if(wrap.isConnected&&valid())refreshLayout();};const workspaceChanged=e=>{if(e.detail!=="result")stop();else if(wrap.isConnected&&valid())refreshLayout();};const visibility=()=>{if(document.hidden&&playing){stop();absoluteTime=frames[Number(slider.value)].time_s+repeat*frames.at(-1).time_s;paint();}};document.addEventListener("visibilitychange",visibility);document.addEventListener("pulmo-workspace-change",workspaceChanged);window.addEventListener("resize",resized);const observer=new MutationObserver(()=>{if(!wrap.isConnected){stop();cancelAnimationFrame(layoutFrame);cancelAnimationFrame(cameraFrame);surface?.clear();document.removeEventListener("visibilitychange",visibility);window.removeEventListener("resize",resized);document.removeEventListener("pulmo-workspace-change",workspaceChanged);document.removeEventListener("keydown",hotkey);document.removeEventListener("pulmo-reset-motion-layout",resetMotionLayout);observer.disconnect();sizeObserver?.disconnect();}});observer.observe(host,{childList:true});const sizeObserver=typeof ResizeObserver==="function"?new ResizeObserver(resized):null;for(const target of [controls,viewTools,modelHead,traceHead,sceneStatus,legend,fieldLegend,fieldReadout,signalNote,perfusionSummary,wrap.closest(".results")||host])sizeObserver?.observe(target);metricDetails.ontoggle=()=>{if(metricDetails.open)paint(lastMotion);};if(networkReview)networkReview.ontoggle=()=>{if(networkReview.open)paint(lastMotion);};if(interfaceReview)interfaceReview.ontoggle=()=>{if(interfaceReview.open)paint(lastMotion);};legend.hidden=!!surface&&material.value!=="lobes";updateFieldLegend();resizeTargets();paint();refreshLayout();
  }
- return {displacement,validate,periodicity,mount};
+ return {displacement,validate,periodicity,resolveContextScene,mount};
 });
 
