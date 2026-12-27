@@ -1,0 +1,317 @@
+{
+  "schema": "pulmo.qa05-06.acceptance/1",
+  "scope": "RESEARCH_SOFTWARE_BASELINE_NOT_CLINICAL_RELEASE",
+  "tested_application_sha": "3a956bcebe44386b1a85625b96a817d12c802772",
+  "qa05": {
+    "disposition": "ENGINEERING_AND_REAL_SOURCE_INTEGRITY_PASSED_OPERATIONAL_VALIDATION_PENDING",
+    "native_grid": {
+      "schema": "pulmo.qa05.native-grid/1",
+      "scope": "MANUFACTURED_NOT_REAL_CT",
+      "baseline": "3a956bcebe44386b1a85625b96a817d12c802772",
+      "runtime": {
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "python": "3.12.16",
+        "numpy": "2.3.5",
+        "scipy": "1.17.0",
+        "logical_cpu_count": 9
+      },
+      "clinical_validated": false,
+      "surface_extraction_measured": false,
+      "shape": [
+        512,
+        512,
+        150
+      ],
+      "spacing_mm": [
+        0.5429688096046448,
+        0.5429688096046448,
+        2.0
+      ],
+      "label_bytes": 39321600,
+      "label_sha256": "11b3391fbc2be02ca74c2ae1403e2b833337519eeabc69182e4c72376f2ea20c",
+      "counts": {
+        "LUL": 1789370,
+        "LLL": 1664109,
+        "RUL": 976846,
+        "RML": 854235,
+        "RLL": 1622398
+      },
+      "label_generation_s": 0.08404791200018735,
+      "native_lobe_geometry_s": 1.799429487999987,
+      "coupled_geometry_preparation_s": 2.1942162350001126,
+      "peak_RSS_kib_linux": 463400,
+      "scenarios": [
+        {
+          "scenario": "reference",
+          "solve_s": 16.475339502000224,
+          "simulated_steps": 800,
+          "stored_frames": 101,
+          "max_pressure_residual_Pa": 1.36379433968159e-07,
+          "max_volume_residual_m3": 4.235164736271502e-22,
+          "min_jacobian": 1.0199997489587829,
+          "cycle": {
+            "state": "PERIODIC_WITHIN_TOLERANCE",
+            "max_lobar_volume_drift_ml": 1.3642420526593924e-12,
+            "max_lobar_flow_difference_L_s": 1.5265566588595902e-15,
+            "volume_tolerance_ml": 0.1,
+            "flow_tolerance_L_s": 0.0001,
+            "simulated_cycles": 8,
+            "simulated_duration_s": 32,
+            "displayed_cycle": 8,
+            "effort_inspiration_fraction": 0.4
+          },
+          "lobar_summary": {
+            "LUL": {
+              "inspired_ml": 71.70013959349762,
+              "expired_ml": 71.70013959349636,
+              "net_volume_drift_ml": 1.3642420526593924e-12,
+              "volume_excursion_ml": 71.70013959349762,
+              "resistance_ratio_min": 0.964580816657848,
+              "resistance_ratio_max": 0.9754785171966188
+            },
+            "LLL": {
+              "inspired_ml": 71.96650668840762,
+              "expired_ml": 71.96650668840633,
+              "net_volume_drift_ml": 1.3642420526593924e-12,
+              "volume_excursion_ml": 71.96650668840755,
+              "resistance_ratio_min": 0.9467251980658026,
+              "resistance_ratio_max": 0.9698258208287718
+            },
+            "RUL": {
+              "inspired_ml": 71.63169631809569,
+              "expired_ml": 71.63169631809441,
+              "net_volume_drift_ml": 1.2505552149377763e-12,
+              "volume_excursion_ml": 71.63169631809569,
+              "resistance_ratio_min": 0.9691559274106193,
+              "resistance_ratio_max": 0.9769083377537309
+            },
+            "RML": {
+              "inspired_ml": 71.78442311100756,
+              "expired_ml": 71.78442311100625,
+              "net_volume_drift_ml": 1.2505552149377763e-12,
+              "volume_excursion_ml": 71.78442311100753,
+              "resistance_ratio_min": 0.958942107016063,
+              "resistance_ratio_max": 0.9737035261352788
+            },
+            "RLL": {
+              "inspired_ml": 71.9697030781654,
+              "expired_ml": 71.96970307816416,
+              "net_volume_drift_ml": 1.1368683772161603e-12,
+              "volume_excursion_ml": 71.96970307816548,
+              "resistance_ratio_min": 0.9465104251271415,
+              "resistance_ratio_max": 0.9697571020765844
+            }
+          }
+        },
+        {
+          "scenario": "regional_airway_resistance_x4",
+          "solve_s": 17.88206496599969,
+          "simulated_steps": 800,
+          "stored_frames": 101,
+          "max_pressure_residual_Pa": 2.3515646319083316e-07,
+          "max_volume_residual_m3": 4.235164736271502e-22,
+          "min_jacobian": 1.01999999015342,
+          "cycle": {
+            "state": "PERIODIC_WITHIN_TOLERANCE",
+            "max_lobar_volume_drift_ml": 4.063069241055928e-06,
+            "max_lobar_flow_difference_L_s": 2.419257218166937e-09,
+            "volume_tolerance_ml": 0.1,
+            "flow_tolerance_L_s": 0.0001,
+            "simulated_cycles": 8,
+            "simulated_duration_s": 32,
+            "displayed_cycle": 8,
+            "effort_inspiration_fraction": 0.4
+          },
+          "lobar_summary": {
+            "LUL": {
+              "inspired_ml": 74.04985737084176,
+              "expired_ml": 74.04985691315512,
+              "net_volume_drift_ml": 4.576866103889188e-07,
+              "volume_excursion_ml": 74.04985737084178,
+              "resistance_ratio_min": 0.9645808166584618,
+              "resistance_ratio_max": 0.9746227735336035
+            },
+            "LLL": {
+              "inspired_ml": 74.32497865496143,
+              "expired_ml": 74.32497820488345,
+              "net_volume_drift_ml": 4.5007811877439963e-07,
+              "volume_excursion_ml": 74.32497865496146,
+              "resistance_ratio_min": 0.946725198117213,
+              "resistance_ratio_max": 0.9679952192399818
+            },
+            "RUL": {
+              "inspired_ml": 73.97914309452185,
+              "expired_ml": 73.97914263487976,
+              "net_volume_drift_ml": 4.596421376845683e-07,
+              "volume_excursion_ml": 73.97914309452187,
+              "resistance_ratio_min": 0.9691559274105912,
+              "resistance_ratio_max": 0.9763008699536366
+            },
+            "RML": {
+              "inspired_ml": 74.13692532368586,
+              "expired_ml": 74.13692486840529,
+              "net_volume_drift_ml": 4.552805421553785e-07,
+              "volume_excursion_ml": 74.13692532368589,
+              "resistance_ratio_min": 0.9589421070185877,
+              "resistance_ratio_max": 0.9725407496744867
+            },
+            "RLL": {
+              "inspired_ml": 33.42336832334694,
+              "expired_ml": 33.42336426027766,
+              "net_volume_drift_ml": 4.063069241055928e-06,
+              "volume_excursion_ml": 33.423368323346835,
+              "resistance_ratio_min": 0.946510425179214,
+              "resistance_ratio_max": 0.9679147161428974
+            }
+          }
+        }
+      ],
+      "status": "PASS_ENGINEERING"
+    },
+    "display_budget": {
+      "schema": "pulmo.qa05.display-budget/1",
+      "scope": "MANUFACTURED_PARSER_AND_VIRTUAL_CLOCK_NOT_GPU_FPS",
+      "baseline": "3a956bcebe44386b1a85625b96a817d12c802772",
+      "runtime": {
+        "node": "v24.24.0",
+        "platform": "linux",
+        "architecture": "x64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor"
+      },
+      "glb_bytes": 9134136,
+      "triangles": 377856,
+      "layers": [
+        "LUL",
+        "LLL",
+        "RUL",
+        "RML",
+        "RLL",
+        "airway",
+        "artery",
+        "vein"
+      ],
+      "parse_ms": [
+        50.062499,
+        49.45641699999999,
+        11.81258600000001,
+        12.475501000000008,
+        11.689656000000014,
+        12.712480000000028,
+        12.864905000000022
+      ],
+      "median_parse_ms": 12.712480000000028,
+      "profiles": {
+        "economy": {
+          "profile": "economy",
+          "target_fps": 24,
+          "max_dimension_px": 720,
+          "rendered_ticks": 241,
+          "skipped_ticks": 360,
+          "cpu_submit_median_ms": null,
+          "cpu_submit_p95_ms": null,
+          "dimensions": {
+            "width": 720,
+            "height": 405
+          }
+        },
+        "balanced": {
+          "profile": "balanced",
+          "target_fps": 30,
+          "max_dimension_px": 1100,
+          "rendered_ticks": 301,
+          "skipped_ticks": 300,
+          "cpu_submit_median_ms": null,
+          "cpu_submit_p95_ms": null,
+          "dimensions": {
+            "width": 1100,
+            "height": 619
+          }
+        },
+        "high": {
+          "profile": "high",
+          "target_fps": 60,
+          "max_dimension_px": 1440,
+          "rendered_ticks": 601,
+          "skipped_ticks": 0,
+          "cpu_submit_median_ms": null,
+          "cpu_submit_p95_ms": null,
+          "dimensions": {
+            "width": 1440,
+            "height": 810
+          }
+        }
+      },
+      "status": "PASS_ENGINEERING"
+    },
+    "real_source": {
+      "schema": "pulmo.qa05.real-source/1",
+      "scope": "LOCAL_HISTORICAL_CT_HEADER_AND_BYTE_SAMPLING_ONLY",
+      "source_sha256": "5b234ac92a9a5d58d15f3f43144d31612d10ff6e60777d8c273cd52b36b13087",
+      "source_bytes": 78643552,
+      "shape": [
+        512,
+        512,
+        150
+      ],
+      "spacing_mm": [
+        0.5429688096046448,
+        0.5429688096046448,
+        2
+      ],
+      "sform_matches_manifest": true,
+      "scalar_calibration_matches_manifest": true,
+      "hash_and_file_read_ms": 227.0901,
+      "header_parse_ms": 0.5333109999999692,
+      "independently_checked_voxel_values": 3750,
+      "sample_check_ms": 1.6522540000000276,
+      "negative_controls": [
+        "mismatching manifest geometry rejected",
+        "truncated voxel payload rejected"
+      ],
+      "clinical_validated": false,
+      "segmentation_validated": false,
+      "live_case_authenticated": false,
+      "status": "PASS_SOURCE_INTEGRITY_ONLY"
+    },
+    "pending": [
+      "authorized live case and matching verified native five-lobe and network masks",
+      "independent anatomical expert review",
+      "target device GPU and backend end-to-end timings",
+      "authenticated session and owner-specific production recovery"
+    ]
+  },
+  "qa06": {
+    "disposition": "RESEARCH_APPLICATION_BASELINE_CHECKPOINT_NOT_FULL_OPERATIONAL_OR_CLINICAL_FREEZE",
+    "frontend": {
+      "sha": "3a956bcebe44386b1a85625b96a817d12c802772",
+      "deployment": "dpl_GLwU5if9EC9TECCKM5n3qWZvGSiN",
+      "ready_state": "READY",
+      "production_alias": "pulmosimu.vercel.app"
+    },
+    "ci": {
+      "passed": 6,
+      "failed": 0,
+      "names": [
+        "PulmoSIMU release checks",
+        "Laboratory scientific acceptance",
+        "Experimental Lung Model Checks",
+        "PulmoSIMU worker regression",
+        "PulmoSIMU hosted runtime",
+        "Hosted workstation transport"
+      ]
+    },
+    "live_unauthenticated_observation": {
+      "state": "RUNTIME READY",
+      "storage": "STORAGE READY",
+      "model": "MODEL VERIFIED",
+      "release": "OPS-15",
+      "authentication_required": true
+    },
+    "backend_exact_sha_verified": false,
+    "clinical_validated": false,
+    "structural_blockers": [
+      "mean_PA_mmHg",
+      "mean_cardiac_output_L_min"
+    ]
+  }
+}
