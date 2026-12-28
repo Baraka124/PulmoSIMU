@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'"><title>Profile comparison · PulmoSIMU</title>
+<link rel="stylesheet" href="./profiles.css">
+<header><strong>PulmoSIMU</strong><a href="./hosted-workstation.html">Research workstation</a><a href="./digital-twin-laboratory.html">Digital twin lab</a></header>
+<main><h1>Profile comparison</h1><p>Synthetic research only · Generated vascular networks · Absolute conductance remains uncertain</p>
+<div class="layout"><section><form id="form"><fieldset id="controls">
+<div class="row"><h2>Simulation inputs</h2><button id="reset" type="button">Reset example</button></div>
+<div id="global"></div><h3>Lobar settings</h3>
+<table><thead><tr><th>Lobe</th><th>Rest mL</th><th>Airway ×</th><th>Vascular ×</th></tr></thead><tbody id="lobes"></tbody></table>
+<h3>Calibration</h3><label>Fit resistance in <select id="target"></select></label>
+<p>Example observations come from an RLL simulation. Edit the values and standard deviations for other synthetic scenarios.</p>
+<details><summary>Observations and roles</summary><div id="obs"></div></details>
+<div class="actions"><button type="submit" value="compare">Compare</button><button type="submit" value="fit">Calibrate</button></div>
+</fieldset></form></section>
+<section><div class="row"><h2>Simulation results</h2><button id="cancel" hidden>Stop</button></div>
+<p id="status" role="status">Compare your inputs with the default profile, or calibrate to compare your inputs with the fitted profile.</p>
+<div id="results"></div></section></div></main>
+<script type="module" src="./anatomy/dt07-ui.mjs"></script></html>

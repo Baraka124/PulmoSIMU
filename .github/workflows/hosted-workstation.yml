@@ -49,6 +49,9 @@ on:
       - 'tests/hosted/dt04-longitudinal*.cjs'
       - 'tests/hosted/dt05-validation*.cjs'
       - 'tests/hosted/dt07-*'
+      - 'experimental/digital-twin-profiles.html'
+      - 'experimental/profiles.css'
+      - 'experimental/anatomy/dt07-*.mjs'
       - 'experimental/anatomy/dt07-fit.mjs'
       - 'experimental/DT07_3_4.json'
       - 'experimental/anatomy/dt07-profile.mjs'
@@ -129,3 +132,4 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/dt03-calibration-browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/dt04-longitudinal-browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/dt05-validation-browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/pulmo-browser/node_modules" node tests/hosted/dt07-browser.cjs
