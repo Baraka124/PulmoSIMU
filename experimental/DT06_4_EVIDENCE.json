@@ -1,0 +1,919 @@
+{
+  "candidate": "DT06.4",
+  "clinical_validated": false,
+  "protocol": "f5aa6dc6e3a0a43381cafbd98a288f8ef26da99dc9c27d92d23c7b19f0e209af",
+  "rules": [
+    {
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "absolute_tolerance": 0.05,
+      "max_RMSE": 0.05,
+      "max_abs_bias": 0.025,
+      "min_inside_fraction": 0.8
+    },
+    {
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "absolute_tolerance": 2.4,
+      "max_RMSE": 2.4,
+      "max_abs_bias": 1.2,
+      "min_inside_fraction": 0.8
+    },
+    {
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "absolute_tolerance": 4,
+      "max_RMSE": 4,
+      "max_abs_bias": 2,
+      "min_inside_fraction": 0.8
+    },
+    {
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "absolute_tolerance": 2,
+      "max_RMSE": 2,
+      "max_abs_bias": 1,
+      "min_inside_fraction": 0.8
+    },
+    {
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "absolute_tolerance": 0.6,
+      "max_RMSE": 0.6,
+      "max_abs_bias": 0.3,
+      "min_inside_fraction": 0.8
+    }
+  ],
+  "rows": [
+    {
+      "case_id": "SIM-A",
+      "day": 14,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.5888620628643917,
+      "conditional_sd": 0.025581354240302563,
+      "persistence_value": 0.5602378048151433
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 14,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 19.870079691981996,
+      "conditional_sd": 0.12861985223330594,
+      "persistence_value": 19.867135853517862
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 14,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 91.67020334278021,
+      "conditional_sd": 2.3254344278590193,
+      "persistence_value": 91.13041974145477
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 14,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 38.02782245655757,
+      "conditional_sd": 0.2391074556228753,
+      "persistence_value": 38.311134108293594
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 14,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 5.963999802849129,
+      "conditional_sd": 0.018402994733321337,
+      "persistence_value": 5.944513294350891
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 42,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.6159360216342078,
+      "conditional_sd": 0.01987905480240027,
+      "persistence_value": 0.5602378048151433
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 42,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 19.93160791889149,
+      "conditional_sd": 0.18108041014817094,
+      "persistence_value": 19.867135853517862
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 42,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 92.07039626954942,
+      "conditional_sd": 2.9289278742682856,
+      "persistence_value": 91.13041974145477
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 42,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 37.75305849204687,
+      "conditional_sd": 0.24069297855732658,
+      "persistence_value": 38.311134108293594
+    },
+    {
+      "case_id": "SIM-A",
+      "day": 42,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 5.742823701192443,
+      "conditional_sd": 0.02474190939614384,
+      "persistence_value": 5.944513294350891
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 14,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.6066180534474945,
+      "conditional_sd": 0.026116060134719246,
+      "persistence_value": 0.5815017412350807
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 14,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 19.98206645003652,
+      "conditional_sd": 0.131171986930189,
+      "persistence_value": 19.961986902700136
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 14,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 91.99854998281529,
+      "conditional_sd": 2.3400982396101506,
+      "persistence_value": 91.5915853475644
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 14,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 37.81990930424321,
+      "conditional_sd": 0.2071209763006073,
+      "persistence_value": 38.08944928513692
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 14,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 6.952028787983647,
+      "conditional_sd": 0.02202661367865609,
+      "persistence_value": 5.944871425021522
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 42,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.6384854095003263,
+      "conditional_sd": 0.021101338463293897,
+      "persistence_value": 0.5815017412350807
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 42,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 20.049796616391465,
+      "conditional_sd": 0.18440755112660337,
+      "persistence_value": 19.961986902700136
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 42,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 92.4108527772316,
+      "conditional_sd": 2.952208254319225,
+      "persistence_value": 91.5915853475644
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 42,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 37.556713851620756,
+      "conditional_sd": 0.25657939130550256,
+      "persistence_value": 38.08944928513692
+    },
+    {
+      "case_id": "SIM-B",
+      "day": 42,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 5.573164605768975,
+      "conditional_sd": 0.024472303137892965,
+      "persistence_value": 5.944871425021522
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 14,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.6235204215254844,
+      "conditional_sd": 0.02500954356888141,
+      "persistence_value": 0.6029679580318734
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 14,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 19.785472457545442,
+      "conditional_sd": 0.13026140687421153,
+      "persistence_value": 19.715717706251606
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 14,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 92.29864647902865,
+      "conditional_sd": 2.3631970228907746,
+      "persistence_value": 91.9523496967135
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 14,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 37.62376787611924,
+      "conditional_sd": 0.22199540570614157,
+      "persistence_value": 37.891244199213524
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 14,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 6.80609697492501,
+      "conditional_sd": 0.021391318636494266,
+      "persistence_value": 5.996376301938376
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 42,
+      "key": "tidal_volume_L",
+      "unit": "L",
+      "value": 0.6593018177318681,
+      "conditional_sd": 0.022590886760885935,
+      "persistence_value": 0.6029679580318734
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 42,
+      "key": "mean_PA_mmHg",
+      "unit": "mmHg",
+      "value": 19.803031404912794,
+      "conditional_sd": 0.18478944456534432,
+      "persistence_value": 19.715717706251606
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 42,
+      "key": "mean_PaO2_mmHg",
+      "unit": "mmHg",
+      "value": 92.68807378472307,
+      "conditional_sd": 2.9762558257285785,
+      "persistence_value": 91.9523496967135
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 42,
+      "key": "mean_PaCO2_mmHg",
+      "unit": "mmHg",
+      "value": 37.37149530991415,
+      "conditional_sd": 0.24705871234866983,
+      "persistence_value": 37.891244199213524
+    },
+    {
+      "case_id": "SIM-C",
+      "day": 42,
+      "key": "mean_cardiac_output_L_min",
+      "unit": "L/min",
+      "value": 5.460832313099861,
+      "conditional_sd": 0.02380237313111937,
+      "persistence_value": 5.996376301938376
+    }
+  ],
+  "matched": {
+    "status": "RESEARCH_CRITERIA_MET",
+    "stress": "RESEARCH_CRITERIA_NOT_MET",
+    "endpoints": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.002291742506043463,
+        "bias": 0.001254238643382884,
+        "mae": 0.002123239442476351,
+        "case_balanced_mae": 0.002123239442476351,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.042893669689541974,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.12893934307074165,
+        "bias": 0.08262639238733627,
+        "mae": 0.12387417604400497,
+        "case_balanced_mae": 0.12387417604400497,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.075979399764747,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.4970352199362797,
+        "bias": -0.45335042538922227,
+        "mae": 0.45335042538922227,
+        "case_balanced_mae": 0.45335042538922227,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 1.133635187266813,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.10635999631430919,
+        "bias": 0.10388250844442126,
+        "mae": 0.10388250844442126,
+        "case_balanced_mae": 0.10388250844442126,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.5257458363991886,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.029127746108984543,
+        "bias": 0.009562072008817127,
+        "mae": 0.023928577466626244,
+        "case_balanced_mae": 0.023928577466626244,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.5902597849098057,
+        "status": "CRITERIA_MET"
+      }
+    ],
+    "structural": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.0062376354478727095,
+        "bias": -0.0058929680353436336,
+        "mae": 0.0058929680353436336,
+        "case_balanced_mae": 0.0058929680353436336,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.049607471298416486,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 2.0795517306736366,
+        "bias": 2.073179043430734,
+        "mae": 2.073179043430734,
+        "case_balanced_mae": 2.073179043430734,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 0,
+        "persistence_rmse": 2.023383149333844,
+        "status": "CRITERIA_NOT_MET"
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 1.317010734203351,
+        "bias": 1.2798881479898394,
+        "mae": 1.2798881479898394,
+        "case_balanced_mae": 1.2798881479898394,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.7858992082829441,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.08696632785548843,
+        "bias": -0.08496048073514355,
+        "mae": 0.08496048073514355,
+        "case_balanced_mae": 0.08496048073514355,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.34601054253289387,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.2861630661558222,
+        "bias": -0.2831051414467036,
+        "mae": 0.2831051414467036,
+        "case_balanced_mae": 0.2831051414467036,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 0.6666666666666666,
+        "persistence_rmse": 0.7334842146046716,
+        "status": "CRITERIA_MET"
+      }
+    ],
+    "numerics": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "count": 6,
+        "time_step_RMS": 0.0007820316476475682,
+        "grid_RMS": 0.007201837162579608,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.0015602796064116062
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.01933395769860842,
+        "grid_RMS": 1.9946431671928697,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.040663256719482656
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.45784574294797964,
+        "grid_RMS": 1.7486682630215737,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.8717250763376481
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.0091862715577512,
+        "grid_RMS": 0.18979360820567573,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.01872619680890719
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "count": 6,
+        "time_step_RMS": 0.012208046668284709,
+        "grid_RMS": 0.29508345166008615,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.023787210838388168
+      }
+    ]
+  },
+  "legacyComparator": {
+    "status": "RESEARCH_CRITERIA_NOT_MET",
+    "stress": "RESEARCH_CRITERIA_MET",
+    "endpoints": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.0054438573931725786,
+        "bias": 0.005122564730228836,
+        "mae": 0.005122564730228836,
+        "case_balanced_mae": 0.005122564730228836,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.03931165009292885,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 1.4032954720453177,
+        "bias": -1.3999004169848266,
+        "mae": 1.3999004169848266,
+        "case_balanced_mae": 1.3999004169848266,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 0,
+        "persistence_rmse": 1.456981363287217,
+        "status": "CRITERIA_NOT_MET"
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 1.3059139181980148,
+        "bias": -1.2898894276035264,
+        "mae": 1.2898894276035264,
+        "case_balanced_mae": 1.2898894276035264,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 1.9495450749942065,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.2239723891516622,
+        "bias": 0.22272162770894846,
+        "mae": 0.22272162770894846,
+        "case_balanced_mae": 0.22272162770894846,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.6417216813305304,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.25905822474859286,
+        "bias": 0.25579609512915374,
+        "mae": 0.25579609512915374,
+        "case_balanced_mae": 0.25579609512915374,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 0.8333333333333334,
+        "persistence_rmse": 0.5707064439969739,
+        "status": "CRITERIA_MET"
+      }
+    ],
+    "structural": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.0036456572150444446,
+        "bias": -0.0030922068965657155,
+        "mae": 0.0030922068965657155,
+        "case_balanced_mae": 0.0030922068965657155,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.04695786493037153,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 1.0489472295779334,
+        "bias": 1.0354293235335377,
+        "mae": 1.0354293235335377,
+        "case_balanced_mae": 1.0354293235335377,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 0.8333333333333334,
+        "persistence_rmse": 0.9925905083114999,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.6672117049932309,
+        "bias": 0.5915767730023376,
+        "mae": 0.5915767730023376,
+        "case_balanced_mae": 0.5915767730023376,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.44287075273784343,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.019063300610358963,
+        "bias": -0.005387525707517919,
+        "mae": 0.015031307309438802,
+        "case_balanced_mae": 0.015031307309438802,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.4208956295938516,
+        "status": "CRITERIA_MET"
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "scheduled": 6,
+        "paired": 6,
+        "case_count": 3,
+        "coverage": 1,
+        "rmse": 0.11242607949912407,
+        "bias": -0.10718257723246645,
+        "mae": 0.10718257723246645,
+        "case_balanced_mae": 0.10718257723246645,
+        "within_tolerance_fraction": 1,
+        "conditional_combined_1sigma_fraction": 1,
+        "persistence_rmse": 0.636376301112272,
+        "status": "CRITERIA_MET"
+      }
+    ],
+    "numerics": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "count": 6,
+        "time_step_RMS": 0.0007339645191458902,
+        "grid_RMS": 0.008270121928696809,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.0014624663280862365
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.024074529554217954,
+        "grid_RMS": 2.4405243653314317,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.04999216877492867
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.41677010460708913,
+        "grid_RMS": 1.8952683855012447,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.7963063849727462
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "count": 6,
+        "time_step_RMS": 0.008262844005955334,
+        "grid_RMS": 0.22904165503495252,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.0168401830742429
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "count": 6,
+        "time_step_RMS": 0.010955268817761495,
+        "grid_RMS": 0.36585821940309055,
+        "display_grid_RMS": 0,
+        "coarse_time_step_RMS": 0.021113528209756715
+      }
+    ]
+  },
+  "refinement": [
+    {
+      "spacing": 2,
+      "step_s": 0.004,
+      "summary": {
+        "start_volume_L": 3.3909225513164447,
+        "min_volume_L": 3.38097998341502,
+        "max_volume_L": 3.877965414183111,
+        "mean_PA_mmHg": 19.251908245330025,
+        "mean_SA_mmHg": 116.62908361646316,
+        "mean_PaO2_mmHg": 101.46824292101383,
+        "mean_PaCO2_mmHg": 36.22083952226466,
+        "mean_SaO2_fraction": 0.9754278429461751,
+        "mean_cardiac_output_L_min": 5.973656738404267,
+        "mean_drive": 0.7755273022605399,
+        "regional_perfusion_L_min": [
+          1.1098790121435105,
+          1.2863710765587963,
+          1.085100580209228,
+          0.6956328618467564,
+          1.7878861293528068
+        ],
+        "regional_inspired_L_min": [
+          1.3365059258103795,
+          1.6321796952923757,
+          1.3360179808326884,
+          0.8901583245760684,
+          2.226343125302727
+        ],
+        "tidal_volume_L": 0.496985430768091,
+        "end_volume_L": 3.3909140584368997
+      },
+      "audit": {
+        "max_blood_volume_residual_ml": 2.637534635141492e-11,
+        "max_species_residual_ml": [
+          2.816591404553037e-11,
+          4.0472514228895307e-11,
+          6.73594513500575e-12
+        ],
+        "min_blood_volume_ml": 8.354682871335307,
+        "min_air_species_ml": 16.66172214620652
+      }
+    },
+    {
+      "spacing": 2,
+      "step_s": 0.002,
+      "summary": {
+        "start_volume_L": 3.391169346087506,
+        "min_volume_L": 3.381394973823239,
+        "max_volume_L": 3.8777721927607307,
+        "mean_PA_mmHg": 19.23405711841846,
+        "mean_SA_mmHg": 116.42900353666872,
+        "mean_PaO2_mmHg": 102.1315107710397,
+        "mean_PaCO2_mmHg": 36.2174856991212,
+        "mean_SaO2_fraction": 0.97584780781732,
+        "mean_cardiac_output_L_min": 5.962444513532288,
+        "mean_drive": 0.7752553176993738,
+        "regional_perfusion_L_min": [
+          1.107797822836825,
+          1.283959305334497,
+          1.0830656453151242,
+          0.6943284309299061,
+          1.7845337494050397
+        ],
+        "regional_inspired_L_min": [
+          1.334886614476161,
+          1.630196792836999,
+          1.334396923602737,
+          0.8890763327558243,
+          2.223641202027184
+        ],
+        "tidal_volume_L": 0.49637721893749154,
+        "end_volume_L": 3.3911594323326897
+      },
+      "audit": {
+        "max_blood_volume_residual_ml": 2.000888343900442e-11,
+        "max_species_residual_ml": [
+          6.417621989385225e-11,
+          4.604316927725449e-11,
+          1.1851852832478471e-11
+        ],
+        "min_blood_volume_ml": 8.356093575983266,
+        "min_air_species_ml": 16.67265098379281
+      }
+    },
+    {
+      "spacing": 1,
+      "step_s": 0.004,
+      "summary": {
+        "start_volume_L": 3.390923365786711,
+        "min_volume_L": 3.3809808831023713,
+        "max_volume_L": 3.8779575424596233,
+        "mean_PA_mmHg": 19.251271059142123,
+        "mean_SA_mmHg": 116.62981831455822,
+        "mean_PaO2_mmHg": 101.47154752186134,
+        "mean_PaCO2_mmHg": 36.22068111925897,
+        "mean_SaO2_fraction": 0.9754300390492248,
+        "mean_cardiac_output_L_min": 5.973696986209694,
+        "mean_drive": 0.7755173040420948,
+        "regional_perfusion_L_min": [
+          1.109873096845525,
+          1.2863896082355775,
+          1.0850897921949656,
+          0.6956419315039137,
+          1.7879202247991148
+        ],
+        "regional_inspired_L_min": [
+          1.3364813210051365,
+          1.6321501177341498,
+          1.3359930849670008,
+          0.8901421115835347,
+          2.2263031032681195
+        ],
+        "tidal_volume_L": 0.496976659357252,
+        "end_volume_L": 3.3909149291966902
+      },
+      "audit": {
+        "max_blood_volume_residual_ml": 1.8189894035458565e-11,
+        "max_species_residual_ml": [
+          3.115019353572279e-11,
+          3.313971319585107e-11,
+          7.929656931082718e-12
+        ],
+        "min_blood_volume_ml": 8.355805291014672,
+        "min_air_species_ml": 16.66184599860717
+      }
+    },
+    {
+      "spacing": 1,
+      "step_s": 0.002,
+      "summary": {
+        "start_volume_L": 3.3911703430850766,
+        "min_volume_L": 3.381396055986613,
+        "max_volume_L": 3.8777645602777735,
+        "mean_PA_mmHg": 19.23336267456226,
+        "mean_SA_mmHg": 116.4298562323125,
+        "mean_PaO2_mmHg": 102.13479515495607,
+        "mean_PaCO2_mmHg": 36.217328437958024,
+        "mean_SaO2_fraction": 0.975849940645261,
+        "mean_cardiac_output_L_min": 5.962491063980012,
+        "mean_drive": 0.7752454110128888,
+        "regional_perfusion_L_min": [
+          1.1077927407352883,
+          1.2839794562420148,
+          1.0830554706987303,
+          0.6943383251826892,
+          1.7845703516083569
+        ],
+        "regional_inspired_L_min": [
+          1.3348621924147068,
+          1.630167452849134,
+          1.3343722049867053,
+          0.8890602478967592,
+          2.2236015103531854
+        ],
+        "tidal_volume_L": 0.4963685042911603,
+        "end_volume_L": 3.391160487914199
+      },
+      "audit": {
+        "max_blood_volume_residual_ml": 3.3651303965598345e-11,
+        "max_species_residual_ml": [
+          6.841105459898245e-11,
+          4.96243046654854e-11,
+          7.119638212316204e-12
+        ],
+        "min_blood_volume_ml": 8.35715144471952,
+        "min_air_species_ml": 16.672777663653957
+      }
+    }
+  ]
+}

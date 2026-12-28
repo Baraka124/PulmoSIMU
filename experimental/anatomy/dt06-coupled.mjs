@@ -4,7 +4,7 @@ const A=globalThis.PulmoDTAnatomy,P=globalThis.PulmoDTPhysiology;
 // Fixed 9 mmHg head for tabulation only. Invert monotone volume curves
 // so existing conservative inflow and outflow update capillary storage.
 export function makeBed(seed,grid,spacing=2){
- if(![1,2].includes(spacing))throw Error('Invalid spacing');
+ if(![.5,1,2].includes(spacing))throw Error('Invalid spacing');
  const solve=pressureClosure({seed,grid}),tables=A.L.map(()=>[]);
  for(let p=-3.5;p<=34.5;p+=spacing){
   solve(p+4.5,p-4.5,0).lobes.forEach((l,j)=>{
