@@ -2,7 +2,7 @@ import {makeBed} from './dt06-coupled.mjs';
 const A=globalThis.PulmoDTAnatomy,simulate=globalThis.PulmoDTPhysiology.simulate;
 export function candidate(){
  const beds=new Map();
- return function predict(p,a,{step_s=.004,structuralScenario=false,raw=false,referenceMultiplier=1}={}){
+ return function predict(p,a,{step_s=.004,structuralScenario=false,raw=false,referenceMultiplier=1,regional=null}={}){
   const grid=structuralScenario?4:8,seed=a.parameters.seed,key=seed+'/'+grid;
   if(!beds.has(key))beds.set(key,makeBed(seed,grid,1));
   const bed=beds.get(key);
@@ -17,7 +17,7 @@ export function candidate(){
    return s;
   }};
   function run(h){
-   const r=simulate(p,geom,{step_s:h,pressureBed,structuralScenario});
+   const r=simulate(p,geom,{step_s:h,pressureBed,regional,structuralScenario});
    if(!(r.audit.max_blood_volume_residual_ml<1e-6&&Math.max(...r.audit.max_species_residual_ml)<1e-6))throw Error('Conservation failure');
    return r;
   }
