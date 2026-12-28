@@ -1,0 +1,259 @@
+{
+  "truth": [
+    2,
+    1.6
+  ],
+  "input": {
+    "schema": "pulmo.synthetic-profile/1",
+    "origin": "SYNTHETIC",
+    "seed": 2317,
+    "heart": {
+      "value": 75,
+      "unit": "bpm"
+    },
+    "respiration": {
+      "value": 15,
+      "unit": "breaths/min"
+    },
+    "oxygen": {
+      "value": 21,
+      "unit": "%"
+    },
+    "hemoglobin": {
+      "value": 150,
+      "unit": "g/L"
+    },
+    "lobes": [
+      {
+        "lobe": "LUL",
+        "rest": {
+          "value": 630,
+          "unit": "mL"
+        },
+        "airway": {
+          "value": 1,
+          "unit": "ratio"
+        },
+        "vascular": {
+          "value": 1,
+          "unit": "ratio"
+        }
+      },
+      {
+        "lobe": "LLL",
+        "rest": {
+          "value": 770,
+          "unit": "mL"
+        },
+        "airway": {
+          "value": 1,
+          "unit": "ratio"
+        },
+        "vascular": {
+          "value": 1,
+          "unit": "ratio"
+        }
+      },
+      {
+        "lobe": "RUL",
+        "rest": {
+          "value": 630,
+          "unit": "mL"
+        },
+        "airway": {
+          "value": 1,
+          "unit": "ratio"
+        },
+        "vascular": {
+          "value": 1,
+          "unit": "ratio"
+        }
+      },
+      {
+        "lobe": "RML",
+        "rest": {
+          "value": 420,
+          "unit": "mL"
+        },
+        "airway": {
+          "value": 1,
+          "unit": "ratio"
+        },
+        "vascular": {
+          "value": 1,
+          "unit": "ratio"
+        }
+      },
+      {
+        "lobe": "RLL",
+        "rest": {
+          "value": 1050,
+          "unit": "mL"
+        },
+        "airway": {
+          "value": 1,
+          "unit": "ratio"
+        },
+        "vascular": {
+          "value": 1,
+          "unit": "ratio"
+        }
+      }
+    ],
+    "observations": [
+      {
+        "key": "tidal_volume_L",
+        "measurement": {
+          "unit": "L",
+          "value": 0.4833514246510804
+        },
+        "sd": {
+          "unit": "L",
+          "value": 0.002
+        },
+        "role": "training"
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "measurement": {
+          "unit": "mmHg",
+          "value": 19.859928185867854
+        },
+        "sd": {
+          "unit": "mmHg",
+          "value": 0.1
+        },
+        "role": "training"
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "measurement": {
+          "unit": "mmHg",
+          "value": 101.89958429814926
+        },
+        "sd": {
+          "unit": "mmHg",
+          "value": 0.5
+        },
+        "role": "training"
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "measurement": {
+          "unit": "mmHg",
+          "value": 36.347583007023395
+        },
+        "sd": {
+          "unit": "mmHg",
+          "value": 0.2
+        },
+        "role": "holdout"
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "measurement": {
+          "unit": "L/min",
+          "value": 5.861959578125253
+        },
+        "sd": {
+          "unit": "L/min",
+          "value": 0.1
+        },
+        "role": "holdout"
+      }
+    ]
+  },
+  "result": {
+    "lobe": "RLL",
+    "clinical_validated": false,
+    "parameter_order": [
+      "airway",
+      "vascular"
+    ],
+    "training": [
+      "tidal_volume_L",
+      "mean_PA_mmHg",
+      "mean_PaO2_mmHg"
+    ],
+    "estimates": [
+      2.000000166723455,
+      1.600000064599686
+    ],
+    "absolute_conductance_calibrated": false,
+    "info": {
+      "rank": 2,
+      "condition": 1.1821563416341323,
+      "sd": [
+        0.13305275376309258,
+        0.12212407599209704
+      ],
+      "correlation": 0.14257163275752002,
+      "covariance": [
+        [
+          0.01770303528394215,
+          0.002316638563851155
+        ],
+        [
+          0.002316638563851155,
+          0.014914289936923493
+        ]
+      ]
+    },
+    "history": [
+      83.25892315081435,
+      14.836368766452411,
+      0.10673206571389474,
+      0.0000023687867617975914,
+      1.6963566347759882e-12
+    ],
+    "evaluations": 15,
+    "status": "LOCAL_FIT",
+    "scores": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "value": 0.4833514246510804,
+        "sigma": 0.002,
+        "role": "training",
+        "predicted": 0.4833514222657005,
+        "standardized_error": -0.0000011926899468051033
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "value": 19.859928185867854,
+        "sigma": 0.1,
+        "role": "training",
+        "predicted": 19.859928233789972,
+        "standardized_error": 4.792211782955746e-7
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "value": 101.89958429814926,
+        "sigma": 0.5,
+        "role": "training",
+        "predicted": 101.89958419303696,
+        "standardized_error": -2.1022461282882432e-7
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "value": 36.347583007023395,
+        "sigma": 0.2,
+        "role": "holdout",
+        "predicted": 36.347583026728785,
+        "standardized_error": 9.852694660139605e-8
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "value": 5.861959578125253,
+        "sigma": 0.1,
+        "role": "holdout",
+        "predicted": 5.861959571707076,
+        "standardized_error": -6.418177100897537e-8
+      }
+    ]
+  }
+}

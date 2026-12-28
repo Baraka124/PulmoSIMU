@@ -1,0 +1,103 @@
+{
+  "truth": [
+    2,
+    1.6
+  ],
+  "offsets_in_sd": [
+    0.5,
+    -0.5,
+    0.25
+  ],
+  "result": {
+    "lobe": "RLL",
+    "clinical_validated": false,
+    "parameter_order": [
+      "airway",
+      "vascular"
+    ],
+    "training": [
+      "tidal_volume_L",
+      "mean_PA_mmHg",
+      "mean_PaO2_mmHg"
+    ],
+    "estimates": [
+      1.924498109078703,
+      1.5335445186437744
+    ],
+    "absolute_conductance_calibrated": false,
+    "info": {
+      "rank": 2,
+      "condition": 1.2088313626987661,
+      "sd": [
+        0.13484628520873315,
+        0.11562144641163441
+      ],
+      "correlation": 0.11006839415546033,
+      "covariance": [
+        [
+          0.018183520634595007,
+          0.001716089820956384
+        ],
+        [
+          0.001716089820956384,
+          0.013368318870318446
+        ]
+      ]
+    },
+    "history": [
+      70.27376341506407,
+      11.507194382111036,
+      0.047656207206756805,
+      0.0006511944320899177
+    ],
+    "evaluations": 12,
+    "status": "LOCAL_FIT",
+    "scores": [
+      {
+        "key": "tidal_volume_L",
+        "unit": "L",
+        "value": 0.4843514246510804,
+        "sigma": 0.002,
+        "role": "training",
+        "predicted": 0.48435096246356846,
+        "standardized_error": -0.00023109375596463977
+      },
+      {
+        "key": "mean_PA_mmHg",
+        "unit": "mmHg",
+        "value": 19.809928185867854,
+        "sigma": 0.1,
+        "role": "training",
+        "predicted": 19.808901026958893,
+        "standardized_error": -0.010271589089612121
+      },
+      {
+        "key": "mean_PaO2_mmHg",
+        "unit": "mmHg",
+        "value": 102.02458429814926,
+        "sigma": 0.5,
+        "role": "training",
+        "predicted": 102.01290487730168,
+        "standardized_error": -0.02335884169517044
+      },
+      {
+        "key": "mean_PaCO2_mmHg",
+        "unit": "mmHg",
+        "value": 36.347583007023395,
+        "sigma": 0.2,
+        "role": "holdout",
+        "predicted": 36.33676436061434,
+        "standardized_error": -0.05409323204528249
+      },
+      {
+        "key": "mean_cardiac_output_L_min",
+        "unit": "L/min",
+        "value": 5.861959578125253,
+        "sigma": 0.1,
+        "role": "holdout",
+        "predicted": 5.86900896754233,
+        "standardized_error": 0.07049389417076668
+      }
+    ]
+  }
+}
