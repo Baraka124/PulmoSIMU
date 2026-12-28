@@ -1,0 +1,65 @@
+[
+  {
+    "seed": 2317,
+    "referenceMultiplier": 0.9,
+    "scale": 0.607100484351995,
+    "pressure_mmHg": 19.777368523788468,
+    "output_L_min": 5.86898718540314
+  },
+  {
+    "seed": 2317,
+    "referenceMultiplier": 1,
+    "scale": 0.6745560937244389,
+    "pressure_mmHg": 19.21099973367889,
+    "output_L_min": 5.950983452733279
+  },
+  {
+    "seed": 2317,
+    "referenceMultiplier": 1.1,
+    "scale": 0.7420117030968829,
+    "pressure_mmHg": 18.732107470065927,
+    "output_L_min": 6.020358471685219
+  },
+  {
+    "seed": 2346,
+    "referenceMultiplier": 0.9,
+    "scale": 0.585944825383178,
+    "pressure_mmHg": 19.87380756041686,
+    "output_L_min": 5.855175697148523
+  },
+  {
+    "seed": 2346,
+    "referenceMultiplier": 1,
+    "scale": 0.6510498059813089,
+    "pressure_mmHg": 19.300996584603077,
+    "output_L_min": 5.938120097867535
+  },
+  {
+    "seed": 2346,
+    "referenceMultiplier": 1.1,
+    "scale": 0.7161547865794399,
+    "pressure_mmHg": 18.81640741166325,
+    "output_L_min": 6.008297344890738
+  },
+  {
+    "seed": 2375,
+    "referenceMultiplier": 0.9,
+    "scale": 0.6258477327146257,
+    "pressure_mmHg": 19.607816863254055,
+    "output_L_min": 5.89334831191695
+  },
+  {
+    "seed": 2375,
+    "referenceMultiplier": 1,
+    "scale": 0.6953863696829173,
+    "pressure_mmHg": 19.05281450232203,
+    "output_L_min": 5.97366217337187
+  },
+  {
+    "seed": 2375,
+    "referenceMultiplier": 1.1,
+    "scale": 0.7649250066512092,
+    "pressure_mmHg": 18.58399104477866,
+    "output_L_min": 6.041613428418371
+  }
+]
