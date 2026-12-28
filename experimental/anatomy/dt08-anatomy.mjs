@@ -121,3 +121,30 @@ export async function inspectSource({ct,labels=null,manifest}){
  report.state=report.lobar.flags.length?'LOBE_QA_BLOCKED':'NATIVE_LOBES_REVIEW_PENDING';
  return report;
 }
+
+// Owner-scoped hosted atlas path. The source CT grid comes from the immutable
+// normalized-source publication receipt; only the labelmap bytes are re-read.
+export async function inspectPublishedLabel({labels,manifest,sourceFrame}){
+ binding(manifest);
+ require(sourceFrame?.ct_sha256===manifest.ct_sha256&&manifest.lobes_sha256,
+  'Normalized source grid and both source identities required');
+ require(labels instanceof ArrayBuffer&&labels.byteLength<=MAX_BYTES,'Bounded native label file required');
+ require(await digest(labels)===manifest.lobes_sha256,'Published label byte identity mismatch');
+ const unpacked=await unpack(labels),lab=header(unpacked,true);
+ const shape=sourceFrame.shape,a=sourceFrame.affine_ras_mm;
+ require(Array.isArray(shape)&&shape.length===3&&shape.every((n,i)=>n===lab.v.dims[i])&&
+  Array.isArray(a)&&a.length===4&&a.every((r,i)=>Array.isArray(r)&&r.length===4&&r.every((v,j)=>close(v,lab.v.affine[i][j]))),
+  'Native label grid differs from published normalized source frame');
+ const axis=[0,1,2].map(j=>Math.hypot(a[0][j],a[1][j],a[2][j]));
+ const voxel_ml=Math.abs(determinant(a))/1000;
+ const nativeFrame={...lab,voxel_ml,v:{...lab.v,dims:shape,affine:a,
+  ras:(i,j,k)=>a.slice(0,3).map(r=>r[0]*i+r[1]*j+r[2]*k+r[3])}};
+ const lobar=nativeMetrics(new Uint8Array(unpacked,lab.offset,lab.n),nativeFrame);
+ return {schema:SCHEMA,state:lobar.flags.length?'LOBE_QA_BLOCKED':'NATIVE_LOBES_REVIEW_PENDING',
+  ct_sha256:manifest.ct_sha256,lobes_sha256:manifest.lobes_sha256,acquisition_phase:manifest.acquisition_phase,
+  grid:{shape,affine_ras_mm:a,spacing_mm:axis,voxel_volume_ml:voxel_ml},lobar,
+  source_verification:'HOSTED_NORMALIZED_GRID_RECEIPT_MATCH_LABEL_BYTES_RECOUNTED',clinical_validated:false,anatomical_review:'PENDING',
+  limitations:['Normalized CT identity and frame are bound by the authorized atlas receipt; raw CT bytes were not downloaded for this verification.',
+   'Source labels are segmentation candidates; CT mask volume is not functional resting gas volume.',
+   'Anatomical morphology, fissures, source-series provenance and physiological validation remain separate.']};
+}

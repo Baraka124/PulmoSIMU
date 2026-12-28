@@ -604,6 +604,21 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   for(const note of data.limitations??[])host.append(el("p",note));
   const morph=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/morphometry-quality.json"&&data.assets?.[a.name]?.sha256===a.sha256);if(morph){const b=el("button","Quantitative anatomy report");b.type="button";b.onclick=()=>action(async t=>{const id=selected;const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,morph)));if(t!==epoch||id!==selected||!await campusAccess.revalidate(id,[morph]))return;if(t!==epoch||id!==selected)return;await inspect(morph,q,t);});host.append(b);}
   const hydraulic=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/hydraulic-quality.json"&&data.assets?.[a.name]?.sha256===a.sha256);if(hydraulic){const b=el("button","Regional hydraulic geometry");b.type="button";b.onclick=()=>action(async t=>{const id=selected;const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,hydraulic)));if(t!==epoch||id!==selected||!await campusAccess.revalidate(id,[hydraulic]))return;if(t!==epoch||id!==selected)return;await inspect(hydraulic,q,t);});host.append(b);}
+  const dtSource=el("button","Digital twin source anatomy");dtSource.type="button";host.append(dtSource);
+  const dtPanel=el("div");host.append(dtPanel);
+  dtSource.onclick=()=>action(async token=>{
+   const current=inspection,id=selected,ct=record?.workflow?.normalized?.sha256,inv=[...assets];
+   const guard=()=>{if(token!==epoch||!client.valid()||selected!==id||record?.workflow?.normalized?.sha256!==ct||!current||inspection!==current||!dtSource.isConnected)throw Error("Digital twin source authorization changed");};
+   guard();current.contextLoading=true;dtSource.disabled=true;dtPanel.replaceChildren(el("p","Checking the source-bound provider artifacts…"));
+   try{
+    const module=await import("./dt08-hosted-source-ui.mjs");guard();
+    await module.inspectHostedAnatomy({client,id,ct,inventory:inv,guard,host:dtPanel,
+     revalidate:async required=>{guard();const ok=await campusAccess.revalidate(id,required);guard();return ok;},
+     retain:required=>{guard();for(const a of required)if(!current.required.some(x=>x.asset_id===a.asset_id))current.required.push(a);}});
+    guard();status("Native digital twin evidence loaded · anatomical review pending.");
+   }catch(e){if(token===epoch&&selected===id&&dtSource.isConnected){dtPanel.replaceChildren(el("p","Digital twin anatomy withheld: "+e.message));throw e;}}
+   finally{current.contextLoading=false;if(dtSource.isConnected)dtSource.disabled=false;}
+  });
   const glb=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb");
   if(glb&&data.assets?.[glb.name]?.sha256===glb.sha256&&data.assets[glb.name].bytes===glb.bytes){
    const button=el("button","Open layered 3D / VR atlas");button.type="button";host.insertBefore(button,host.children[1]||null);

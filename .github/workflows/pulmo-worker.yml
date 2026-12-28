@@ -26,5 +26,5 @@ jobs:
         run: .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_r6*.py'
       - name: Cross-language physiological solver acceptance
         run: .worker-venv/bin/python tests/hosted/physiology_solver_bridge.py
-      - name: DT.08 source airway numerical preflight
-        run: .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_dt08_airway.py'
+      - name: DT.08 source airway and vascular numerical preflights
+        run: .worker-venv/bin/python -m unittest discover -s experimental/anatomy -p 'test_dt08_*.py'
