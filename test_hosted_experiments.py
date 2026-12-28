@@ -68,6 +68,30 @@ class Experiments(unittest.TestCase):
         with self.assertRaises(HTTPException):
             e.network_context_asset(self.case,asset_id(quality),sha)
 
+    def test_refinement_lifecycle_and_candidate_not_physiological_parent(self):
+        import sys
+        from fastapi import HTTPException
+        sys.path.insert(0,str(Path(__file__).resolve().parent/"experimental"/"anatomy"))
+        from test_dt08_hosted_refinement import fixture
+        # All case contents are manufactured for this test.
+        receipt=fixture(self.case/"anatomy",self.case/"normalized"/"source.nii")
+        summary={"assets":receipt["assets"],"domain":{}}
+        config={"mode":e.REFINEMENT_MODE,"parent_experiment_id":None,"parent_sha256":w.sha(self.case/"anatomy"/"anatomy-receipt.json"),"parameters":{"profile":e.REFINEMENT_PROFILE},"review_attested":True}
+        with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=summary):
+            with self.assertRaises(HTTPException):e.queue(self.case,{**config,"review_attested":False})
+            with self.assertRaises(HTTPException):e.queue(self.case,{**config,"parameters":{"profile":"untrusted"}})
+            first=e.queue(self.case,config,include_disposition=True);self.assertFalse(first["reused"])
+            self.assertTrue(e.queue(self.case,config,include_disposition=True)["reused"])
+            job=e.job_dir(self.case,first["experiment_id"]);e.run_job(self.case,job);self.assertEqual(e.job_status(job)["state"],"RESULT_REVIEW_PENDING")
+            pub=e.verify_result(job);self.assertIn("candidate-atlas-review.glb",pub["assets"])
+            self.assertFalse(w.read(job/"result"/"report.json")["physiology_promotion_allowed"])
+            self.assertEqual(w.sha(self.case/"anatomy"/"anatomy-receipt.json"),config["parent_sha256"])
+            cat=e.catalogue(self.case);candidate=next(row[0] for row in cat.values() if row[0]["name"]=="candidate-atlas-review.glb")
+            self.assertEqual(candidate["group"],job.name);self.assertEqual(e.asset(self.case,candidate["asset_id"])[1],candidate)
+            with self.assertRaises(HTTPException):e.parent_for(self.case,"cardiopulmonary",job.name,summary)
+            (job/"result"/"candidate-lobes.nii.gz").write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):e.verify_result(job)
+
     def test_queue_creation_and_reuse(self):
         with patch.object(e,"enabled",return_value=True),patch.object(e,"verified_anatomy",return_value=self.summary):
             first=e.queue(self.case,self.config,include_disposition=True)
@@ -210,3 +234,4 @@ class Experiments(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

@@ -30,6 +30,12 @@ MODES["coupled_respiration"]=("atlas","territories.json","coupled-respiration-ex
 MODES["dynamic_respiration"]=("atlas","territories.json","dynamic-respiration-experiment.json","pulmo.dynamic-respiration-experiment/1","territories_sha256")
 MODES["regional_twin"]=("atlas","vascular.json","regional-twin-experiment.json","pulmo.regional-twin-experiment/1","atlas_vascular_sha256")
 MODES["spatial_twin"]=("atlas","network-graph.json","spatial-twin-experiment.json","pulmo.spatial-twin-experiment/1","graph_sha256")
+REFINEMENT_MODE="anatomy_refinement"
+REFINEMENT_PROFILE="DT08.4-R1-R5-HOSTED/1"
+REFINEMENT_ENGINE=Path(__file__).resolve().parent/"experimental"/"anatomy"/"dt08_hosted_refinement.py"
+REFINEMENT_SOURCES={"lung-model/lobes.nii.gz","airway.nii.gz","atlas/artery-mask.nii.gz","atlas/vein-mask.nii.gz","atlas/terminal-territories.nii.gz","atlas/network-graph.json","atlas/territories.json","atlas/quality.json","atlas/surfaces/quality.json","atlas/surfaces/atlas.glb"}
+REFINEMENT_FILES={"candidate-lobes.nii.gz","bilateral-uncertainty.nii.gz","LLL.npz","RLL.npz","lower-lobes-review.glb","candidate-network-paths.json","candidate-territories.nii.gz","candidate-territories.json","candidate-atlas-review.glb"}
+MODES[REFINEMENT_MODE]=("","anatomy-receipt.json","report.json","pulmo.dt08-refinement/1","source_receipt_sha256")
 MECHANICS={"linear_solid","hyperelastic_solid","coupled_fsi","fsi_sensitivity"}
 PENDING={"QUEUED","RUNNING","WAITING_STORAGE"}
 MAX_REQUEST=65536
@@ -134,6 +140,28 @@ def verify_result(job,folder=None):
         raise ValueError("Result lineage mismatch")
     if w().read(folder/"experiment.json")!=req["parameters"]:
         raise ValueError("Parameter lineage mismatch")
+    if req["mode"]==REFINEMENT_MODE:
+        # The candidate is a distinct publication, not an eligible physiological parent.
+        receipt_path=job.parent.parent/"anatomy"/"anatomy-receipt.json"
+        receipt=w().read(receipt_path)
+        if (w().sha(receipt_path)!=req["anatomy_receipt_sha256"] or req["parent_sha256"]!=req["anatomy_receipt_sha256"] or index.get("source_ct_sha256")!=receipt["request"]["normalized_sha256"] or index.get("profile")!=REFINEMENT_PROFILE or req["parameters"]!={"profile":REFINEMENT_PROFILE} or index.get("physiology_promotion_allowed") is not False):raise ValueError("Refinement publication lineage mismatch")
+        if index.get("source_artifacts")!={name:receipt["assets"][name] for name in REFINEMENT_SOURCES}:raise ValueError("Refinement sources mismatch")
+        derived={k:v for k,v in pub["assets"].items() if k not in {"experiment.json","report.json"}}
+        if set(derived)-REFINEMENT_FILES or index.get("candidate_artifacts")!=derived:raise ValueError("Refinement output inventory mismatch")
+        if index["R1"]["state"]=="BLOCKED":
+            if derived or index.get("R5") is not None:raise ValueError("Blocked candidate contains derived geometry")
+        elif index["R1"]["state"]=="CANDIDATE_REVIEW_PENDING":
+            required={"candidate-lobes.nii.gz","bilateral-uncertainty.nii.gz","candidate-network-paths.json","candidate-territories.nii.gz","candidate-territories.json"}
+            if not required<=set(derived) or index["R5"]["coupled_physiology_allowed"] is not False or index["R5"]["source_hashes_reverified"] is not True:raise ValueError("Refinement evidence incomplete")
+            for name in ("LLL","RLL"):
+                if (index["R2"][name]["state"]=="CANDIDATE_REVIEW_PENDING")!=(name+".npz" in derived):raise ValueError("Refinement mesh mismatch")
+        else:raise ValueError("Unknown refinement state")
+        display=index["display"]
+        if display.get("display_only") is not True or display.get("clinical_navigation_allowed") is not False:raise ValueError("Display review flags mismatch")
+        if display["state"]=="DISPLAY_REVIEW_PENDING":
+            if display.get("asset")!="candidate-atlas-review.glb" or display["asset"] not in derived or display.get("profile")!="DT08.4-REVIEW-DISPLAY/1" or display.get("native_network_source")!=receipt["assets"]["atlas/surfaces/atlas.glb"] or display.get("native_geometry_replaced") is not False or display.get("candidate_paths_rendered") is not False or set(display.get("layers",{}))!={"LUL","LLL","RUL","RML","RLL","airway","artery","vein"} or not 0<display["triangles"]<=1800000 or display["triangles"]!=sum(row["faces"] for row in display["layers"].values()):raise ValueError("Refinement display identity mismatch")
+        elif display["state"]!="BLOCKED" or "candidate-atlas-review.glb" in derived:raise ValueError("Unexpected refinement display")
+        return pub
     for name,meta in index["assets"].items():
         if name not in pub["assets"] or pub["assets"][name]!=meta:
             raise ValueError("Manifest asset mismatch")
@@ -141,6 +169,11 @@ def verify_result(job,folder=None):
 
 def parent_for(case,mode,parent_id,summary):
     sub,index,_,_,_=MODES[mode]
+    if mode==REFINEMENT_MODE:
+        if parent_id is not None:cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
+        if not REFINEMENT_SOURCES<=set(summary["assets"]):cases.fail(409,"REFINEMENT_SOURCE_UNAVAILABLE")
+        parent=case/"anatomy"
+        return parent,w().sha(parent/"anatomy-receipt.json")
     if mode=="prepare_wall_domains":
         if parent_id is not None: cases.fail(400,"UNEXPECTED_PARENT_EXPERIMENT")
         if "regions/airway-wall/mask.nii.gz" not in summary["assets"]: cases.fail(409,"WALL_CANDIDATE_UNAVAILABLE")
@@ -190,6 +223,8 @@ def queue(case,data,*,include_disposition=False):
     mode=data["mode"]
     if not isinstance(mode,str) or mode not in MODES or not isinstance(data["parameters"],dict) or not is_hash(data["parent_sha256"]):
         cases.fail(400,"EXPERIMENT_CONFIGURATION_REQUIRED")
+    if mode==REFINEMENT_MODE and data["parameters"]!={"profile":REFINEMENT_PROFILE}:
+        cases.fail(400,"REFINEMENT_PROFILE_REQUIRED")
     try:
         if len(json.dumps(data,allow_nan=False))>MAX_REQUEST:
             cases.fail(413,"EXPERIMENT_REQUEST_BUDGET")
@@ -303,7 +338,10 @@ def run_job(case,job):
             env["PULMO_NETWORK_MOTION_PROFILE"]=req.get("network_motion_profile","LEGACY")
             env["PULMO_INTERFACE_MOTION_PROFILE"]=req.get("interface_motion_profile","LEGACY")
             env["PULMO_TEMPORAL_AUDIT_PROFILE"]=req.get("temporal_audit_profile","LEGACY")
-        anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
+        if req["mode"]==REFINEMENT_MODE:
+            anatomy.run_group([sys.executable,str(REFINEMENT_ENGINE),str(parent),str(case/"normalized"/"source.nii"),actual,str(work/"package")],env,work,600)
+        else:
+            anatomy.run_group([sys.executable,str(ENGINE),req["mode"],str(parent),str(work/"parameters.json"),str(work/"package")],env,work,TIMEOUT)
         summary=verified_anatomy(case)
         if flow.sha(case/"anatomy"/"anatomy-receipt.json")!=req["anatomy_receipt_sha256"] or parent_for(case,req["mode"],req["parent_experiment_id"],summary)[1]!=actual:
             raise ValueError("Inputs changed")
@@ -474,3 +512,4 @@ def network_context_asset(case,asset_id,atlas_sha):
             raise ValueError("Atlas inventory mismatch")
         return check_file(root,rel,meta),{"asset_id":asset_id,"group":"anatomy","name":rel,**meta}
     cases.fail(404,"ASSET_NOT_FOUND")
+

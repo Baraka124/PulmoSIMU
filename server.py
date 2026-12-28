@@ -90,7 +90,7 @@ async def capabilities(request: Request):
             "research_intake_configured":cases.config() is not None,
             "normalization_configured":workflow.enabled(),"anatomy_configured":anatomy.enabled(),
             "medical_ingestion_enabled":False,"job_dispatch_enabled":False,
-            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight","case_experiment_lifecycle","network_context_fastpath"]}
+            "research_intake_max_bytes":cases.MAX_BYTES,"release_features":["evidence","bounded_retry","scientific_inspector","reconstruction_preflight","case_experiment_lifecycle","network_context_fastpath","dt08_refinement_review"]}
 
 @app.post("/v1/cases",status_code=201)
 async def create_case(request: Request):
@@ -305,4 +305,5 @@ async def download_network_context(case_id: str,asset_id: str,request: Request):
 if __name__=="__main__":
     import uvicorn
     uvicorn.run(app,host="0.0.0.0",port=int(os.getenv("PORT","8001")))
+
 

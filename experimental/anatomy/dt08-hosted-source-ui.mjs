@@ -71,5 +71,10 @@ export async function inspectHostedAnatomy({client,id,ct,inventory,guard,revalid
    },run).finally(()=>{if(input.isConnected)input.disabled=false});
   };
  }
+ if(typeof client.jobs==='function'&&typeof client.capabilities==='function'){
+  const review=await import('./dt08-refinement-review.mjs');guard();
+  await review.mountRefinement({client,id,ct,inventory,receipt,sourceRequired:prepared.required,guard,revalidate,retain,host});
+ }
  return report;
 }
+
