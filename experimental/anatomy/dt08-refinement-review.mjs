@@ -1,4 +1,5 @@
 /* Owner-scoped DT.08.4 candidate review. Source atlas and physiological gates stay unchanged. */
+import {mountCoupledReview} from './dt08-coupled-review.mjs';
 export const MODE='anatomy_refinement', PROFILE='DT08.4-R1-R5-HOSTED/1';
 export const SOURCES=['lung-model/lobes.nii.gz','airway.nii.gz','atlas/artery-mask.nii.gz','atlas/vein-mask.nii.gz','atlas/terminal-territories.nii.gz','atlas/network-graph.json','atlas/territories.json','atlas/quality.json','atlas/surfaces/quality.json','atlas/surfaces/atlas.glb'];
 const labels=['LUL','LLL','RUL','RML','RLL'],nets=['airway','artery','vein'];
@@ -61,7 +62,7 @@ export async function mountRefinement({client,id,ct,inventory,receipt,sourceRequ
  // The owner-specific status route reads jobs, not private file bytes, while the worker runs.
  function later(){clearTimeout(poll);if(active())poll=setTimeout(()=>void refreshState(),12000)}
  async function renderCandidate(bound){
-  ensure();const {report:r,derived,source}=bound;clearViewer();result.replaceChildren(el('h4','Published review candidate'),el('p','Source receipt verified · anatomy and clinical review pending. DT.08.5 remains withheld.'));
+  ensure();const {report:r,derived,source}=bound;clearViewer();result.replaceChildren(el('h4','Published review candidate'),el('p','Source receipt verified · anatomy and clinical review pending. Source-specific physiology remains withheld.'));
   result.append(table(['Bilateral contacts','Original','Candidate'],[['Shared faces',r.R1.original_contact_faces,r.R1.candidate_contact_faces],['Quarantined voxels','—',r.R1.removed_voxels]]));
   if(r.R1.state==='BLOCKED'){result.append(el('p','Candidate blocked by bilateral label guard. No candidate geometry published.'));return}
   result.append(table(['Lower lobe','State','Triangles','Volume error'],['LLL','RLL'].map(n=>[n,r.R2[n].state,r.R2[n].faces??'—',pct(r.R2[n].relative_volume_error)])));
@@ -69,6 +70,7 @@ export async function mountRefinement({client,id,ct,inventory,receipt,sourceRequ
   result.append(table(['Geometric territory','Assigned','Unresolved'],[['Original',r.R4.baseline_assigned+' ('+pct(r.R4.baseline_assigned/(r.R4.candidate_label_voxels+r.R1.removed_voxels))+')',r.R4.candidate_label_voxels+r.R1.removed_voxels-r.R4.baseline_assigned],['Candidate',r.R4.candidate_assigned+' ('+pct(r.R4.candidate_assigned/r.R4.candidate_label_voxels)+')',r.R4.candidate_unassigned]]));
   result.append(el('p','Territories are nearest-terminal geometric estimates, not ventilation/perfusion. Paths remain separate mask-support evidence, not hydraulic edges.'));
   const controls=el('div'),out=el('div'),detail=el('p');result.append(controls,detail,out);
+  mountCoupledReview({bound,read,valid,active,host:result});
   async function show(button,fn){if(working)return;working=true;busy();button.disabled=true;try{await valid(bound.required);clearViewer();out.replaceChildren();detail.textContent='Loading authorized candidate…';await fn();await valid(bound.required);detail.textContent='Verified candidate · research review only.'}catch(e){if(active()){clearViewer();out.replaceChildren();detail.textContent='Withheld: '+e.message}}finally{working=false;if(active()){button.disabled=false;busy()}}}
   if(r.display.state==='DISPLAY_REVIEW_PENDING'){
    const b=el('button','Open refined 5-lobe atlas + networks');b.type='button';controls.append(b);b.onclick=()=>void show(b,async()=>{
