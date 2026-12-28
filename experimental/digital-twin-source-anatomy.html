@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Source anatomy · PulmoSIMU</title><link rel="stylesheet" href="./profiles.css"><link rel="stylesheet" href="./source-anatomy.css"></head>
+<body><header><strong>PulmoSIMU</strong><a href="./hosted-workstation.html">Research workstation</a><a href="./digital-twin-profiles.html">Profile comparison</a></header>
+<main><h1>Source anatomy</h1><p>DT.08 · Local research verification and conditional model allocation. No upload, storage, clinical validation or navigation.</p>
+<div class="layout"><section><form id="source-form"><fieldset id="source-controls">
+<div class="row"><h2>Native CT and lobe labels</h2><button id="historical" type="button">Use saved CT identity</button></div>
+<p>Select authorized files and copy their SHA-256 values from the matching source receipt, not from an unrelated case.</p>
+<label for="ct">CT source (.nii or .nii.gz)</label><input id="ct" type="file" accept=".nii,.gz" required>
+<label for="ct-hash">Expected CT SHA-256</label><input id="ct-hash" type="text" pattern="[a-fA-F0-9]{64}" required spellcheck="false" autocomplete="off">
+<label for="labels">Matching five-lobe labelmap (optional)</label><input id="labels" type="file" accept=".nii,.gz">
+<label for="label-hash">Expected labelmap SHA-256</label><input id="label-hash" type="text" pattern="[a-fA-F0-9]{64}" spellcheck="false" autocomplete="off">
+<label for="phase">Acquisition phase</label><select id="phase"><option value="UNKNOWN">Unknown</option><option value="INSPIRATION">Inspiration</option><option value="EXPIRATION">Expiration</option><option value="OTHER">Other documented phase</option></select>
+<p>Required label convention: 0 background · 1 LUL · 2 LLL · 3 RUL · 4 RML · 5 RLL. Native unscaled uint8.</p>
+<label class="checkbox"><input id="attest" type="checkbox"> The receipt identifies this labelmap as derived from this CT and specifies the above convention.</label>
+<div class="actions"><button type="submit">Verify source &amp; measure</button></div></fieldset></form>
+<hr><form id="scenario-form"><fieldset id="scenario-controls" disabled><h2>Conditional model allocation</h2>
+<p>Use CT mask fractions as a surrogate distribution, not as measured functional volumes. All other physiology remains synthetic.</p>
+<label for="rest">Independent assumed total resting gas volume (mL)</label><input id="rest" required type="number" min="1" step="any" placeholder="Specify an independent assumption">
+<div class="actions"><button type="submit" value="allocate">Allocate volume</button><button type="submit" value="run">Run scenario</button></div>
+</fieldset></form></section>
+<section><div class="row"><h2>Evidence and results</h2><button id="clear" type="button">Clear session</button></div>
+<p id="status" role="status">No source verified.</p><div id="evidence"></div><div id="scenario"></div></section></div></main>
+<script type="module" src="./anatomy/dt08-ui.mjs"></script>
+</body></html>

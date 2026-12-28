@@ -1,0 +1,9 @@
+#source-controls>label,#scenario-controls>label{display:block;margin:12px 0 5px}
+#source-controls>input,#source-controls>select,#scenario-controls>input{width:100%}
+#source-controls>label.checkbox{display:flex;align-items:flex-start;gap:9px}
+.checkbox input{width:auto;margin:4px 0 0;flex:none}
+hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+#scenario{margin-top:24px}
+#evidence .flags{color:var(--gold);overflow-wrap:anywhere}
+#evidence table,#scenario table{font-variant-numeric:tabular-nums}
+#evidence td,#scenario td{white-space:normal}
