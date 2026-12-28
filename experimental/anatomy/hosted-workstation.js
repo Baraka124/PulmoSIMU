@@ -609,12 +609,12 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   dtSource.onclick=()=>action(async token=>{
    const current=inspection,id=selected,ct=record?.workflow?.normalized?.sha256,inv=[...assets];
    const guard=()=>{if(token!==epoch||!client.valid()||selected!==id||record?.workflow?.normalized?.sha256!==ct||!current||inspection!==current||!dtSource.isConnected)throw Error("Digital twin source authorization changed");};
-   guard();current.contextLoading=true;dtSource.disabled=true;dtPanel.replaceChildren(el("p","Checking the source-bound provider artifacts…"));
+   guard();current.contextLoading=true;dtSource.disabled=true;const details=host.querySelector(".atlas-report");if(details)details.open=true;dtPanel.replaceChildren(el("p","Checking the source-bound provider artifacts…"));dtPanel.scrollIntoView({block:"start"});
    try{
     const module=await import("./dt08-hosted-source-ui.mjs");guard();
     await module.inspectHostedAnatomy({client,id,ct,inventory:inv,guard,host:dtPanel,
      revalidate:async required=>{guard();const ok=await campusAccess.revalidate(id,required);guard();return ok;},
-     retain:required=>{guard();for(const a of required)if(!current.required.some(x=>x.asset_id===a.asset_id))current.required.push(a);}});
+     retain:required=>{guard();current.dtSourceRequired=required;for(const a of required)if(!current.required.some(x=>x.asset_id===a.asset_id))current.required.push(a);}});
     guard();status("Native digital twin evidence loaded · anatomical review pending.");
    }catch(e){if(token===epoch&&selected===id&&dtSource.isConnected){dtPanel.replaceChildren(el("p","Digital twin anatomy withheld: "+e.message));throw e;}}
    finally{current.contextLoading=false;if(dtSource.isConnected)dtSource.disabled=false;}
@@ -633,10 +633,10 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
       try{const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,candidate)));if(token!==epoch||id!==selected||!button.isConnected)return;if(q.schema!=="pulmo.atlas-surfaces/1"||q.ct_sha256!==data.ct_sha256||q.glb_units!=="m"||q.glb!=="atlas.glb")throw Error("Frame evidence mismatch");if(useDisplay&&(q.display_glb!=="atlas-display.glb"||q.display_only!==true))throw Error("Display evidence mismatch");frame=PulmoHostedAtlas.frameContract(data.source_shape,data.voxel_to_ras_mm,q.model_from_ras_mm,q.ras_from_model);if(!await campusAccess.revalidate(id,[asset,chosen,candidate]))throw Error("Frame authorization changed");frameAsset=candidate;qualityLayers=q.layers??null;}catch{frame=null;frameAsset=null;qualityLayers=null;}
     }
     if(token!==epoch||id!==selected||!button.isConnected||!client.valid())return;
-    if(useDisplay&&!frameAsset)throw Error("Verified display frame required");const prior=atlasViewer?.snapshotView?.();closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=frameAsset?[asset,chosen,frameAsset]:[asset,chosen];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
+    if(useDisplay&&!frameAsset)throw Error("Verified display frame required");const prior=atlasViewer?.snapshotView?.();closeAtlas();host.querySelector(".atlas-viewer")?.remove();inspection.required=[...new Map([...(frameAsset?[asset,chosen,frameAsset]:[asset,chosen]),...(inspection.dtSourceRequired||[])].map(a=>[a.asset_id,a])).values()];const view=el("div",undefined,"atlas-viewer");host.insertBefore(view,button.nextSibling);button.disabled=true;
     let pickedIJK=null;const jump=el("button","Inspect selected point in CT");jump.type="button";jump.disabled=true;
     atlasViewer=PulmoHostedAtlas.create(view,bytes,()=>token===epoch&&id===selected&&client.valid()&&view.isConnected&&assets.some(a=>a.name===chosen.name&&a.sha256===chosen.sha256)&&(!frameAsset||assets.some(a=>a.name===frameAsset.name&&a.sha256===frameAsset.sha256)),frame,{displayOnly:useDisplay,qualityLayers,identity:{case_id:id,asset_sha256:chosen.sha256,ct_sha256:data.ct_sha256},onPlaneChange:p=>selectCtLink(p?.axis??null),onNativePick:ijk=>{pickedIJK=ijk;jump.disabled=!ijk;}});
-    view.querySelector(".atlas-tools").prepend(jump);jump.onclick=()=>action(async t=>{if(!pickedIJK||t!==epoch||id!==selected||!view.isConnected)return;await loadCt(t,pickedIJK);if(t===epoch&&id===selected)document.dispatchEvent(new Event("pulmo-open-ct"));});
+    view.querySelector(".atlas-tools").prepend(jump);view.querySelector(".atlas-tools").append(dtSource);jump.onclick=()=>action(async t=>{if(!pickedIJK||t!==epoch||id!==selected||!view.isConnected)return;await loadCt(t,pickedIJK);if(t===epoch&&id===selected)document.dispatchEvent(new Event("pulmo-open-ct"));});
     if(prior&&!focusLayer)atlasViewer.restoreView(prior);
     if(focusLayer&&(!qualityLayers?.[focusLayer]||atlasViewer.mesh.layers.find(l=>l.name===focusLayer)?.idx.length/3!==qualityLayers[focusLayer].faces||!atlasViewer.focusLayer(focusLayer))){closeAtlas();view.remove();button.disabled=false;throw Error("Selected native structure does not match its published surface audit");}
     const link=currentCtLink();if(link){atlasViewer.setPlanes(link.planes);atlasViewer.selectPlane(link.axis,false);}
