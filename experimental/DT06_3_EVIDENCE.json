@@ -1,0 +1,746 @@
+[
+  {
+    "seed": 2317,
+    "step_s": 0.004,
+    "spacing": 2,
+    "parameters": {
+      "period_s": 4,
+      "heart_rate_bpm": 75,
+      "effort_cmH2O": 6,
+      "inspired_O2": 0.21,
+      "Hb_g_dL": 15,
+      "metabolism_O2_ml_min": 220,
+      "RQ": 0.8,
+      "warmup_breaths": 10,
+      "airway_resistance_factor": 1,
+      "regional_airway_factor": 1,
+      "regional_vascular_factor": 1,
+      "chemo_gain": 0.55,
+      "hpv_gain": 1.5,
+      "target": "RLL",
+      "feedback": true
+    },
+    "runs": [
+      {
+        "grid": 8,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.3909225513164447,
+          "min_volume_L": 3.38097998341502,
+          "max_volume_L": 3.877965414183111,
+          "mean_PA_mmHg": 19.251908245330025,
+          "mean_SA_mmHg": 116.62908361646316,
+          "mean_PaO2_mmHg": 101.46824292101383,
+          "mean_PaCO2_mmHg": 36.22083952226466,
+          "mean_SaO2_fraction": 0.9754278429461751,
+          "mean_cardiac_output_L_min": 5.973656738404267,
+          "mean_drive": 0.7755273022605399,
+          "regional_perfusion_L_min": [
+            1.1098790121435105,
+            1.2863710765587963,
+            1.085100580209228,
+            0.6956328618467564,
+            1.7878861293528068
+          ],
+          "regional_inspired_L_min": [
+            1.3365059258103795,
+            1.6321796952923757,
+            1.3360179808326884,
+            0.8901583245760684,
+            2.226343125302727
+          ],
+          "tidal_volume_L": 0.496985430768091,
+          "end_volume_L": 3.3909140584368997
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 2.637534635141492e-11,
+          "max_species_residual_ml": [
+            2.816591404553037e-11,
+            4.0472514228895307e-11,
+            6.73594513500575e-12
+          ],
+          "min_blood_volume_ml": 8.354682871335307,
+          "min_air_species_ml": 16.66172214620652
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0009313366457561756,
+          "mean_PaO2_mmHg": 1.0426277370067538,
+          "mean_PaCO2_mmHg": -0.16173802050479935,
+          "mean_cardiac_output_L_min": -0.006223147128004314,
+          "tidal_volume_L": -0.008405609807510483
+        }
+      },
+      {
+        "grid": 4,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.390879667680416,
+          "min_volume_L": 3.3809374327178805,
+          "max_volume_L": 3.8779153423870714,
+          "mean_PA_mmHg": 19.24741722393499,
+          "mean_SA_mmHg": 116.61740535753881,
+          "mean_PaO2_mmHg": 101.47102668235317,
+          "mean_PaCO2_mmHg": 36.220673823107255,
+          "mean_SaO2_fraction": 0.9754297098814949,
+          "mean_cardiac_output_L_min": 5.973059814033276,
+          "mean_drive": 0.7755170181752961,
+          "regional_perfusion_L_min": [
+            1.110381540089952,
+            1.2858218693789951,
+            1.0849604616193724,
+            0.6956454944209908,
+            1.7874617055024637
+          ],
+          "regional_inspired_L_min": [
+            1.3364891305145603,
+            1.632119905456088,
+            1.3360119901009988,
+            0.8901512004887585,
+            2.2262813963035253
+          ],
+          "tidal_volume_L": 0.49697790966919086,
+          "end_volume_L": 3.390871210501354
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.7280399333685637e-11,
+          "max_species_residual_ml": [
+            2.8336444302112795e-11,
+            3.956301952712238e-11,
+            5.4001247917767614e-12
+          ],
+          "min_blood_volume_ml": 8.355259728917648,
+          "min_air_species_ml": 16.66180687422411
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0009295454765876343,
+          "mean_PaO2_mmHg": 1.0431547953177471,
+          "mean_PaCO2_mmHg": -0.16171210189606455,
+          "mean_cardiac_output_L_min": -0.006225074177189427,
+          "tidal_volume_L": -0.008406458553505747
+        }
+      },
+      {
+        "grid": 4,
+        "raw": true,
+        "summary": {
+          "start_volume_L": 3.400234169937902,
+          "min_volume_L": 3.3901307703595904,
+          "max_volume_L": 3.892625541360041,
+          "mean_PA_mmHg": 17.460338191355923,
+          "mean_SA_mmHg": 121.52863261054709,
+          "mean_PaO2_mmHg": 100.601202615235,
+          "mean_PaCO2_mmHg": 36.331267534358815,
+          "mean_SaO2_fraction": 0.9748032508227321,
+          "mean_cardiac_output_L_min": 6.233498723763627,
+          "mean_drive": 0.7835703287065765,
+          "regional_perfusion_L_min": [
+            1.090857394963668,
+            1.4129166520682712,
+            1.0556081295308528,
+            0.7130390450062127,
+            1.951500173615111
+          ],
+          "regional_inspired_L_min": [
+            1.35008462090331,
+            1.6515511414868502,
+            1.3494624919097888,
+            0.8998124159681095,
+            2.252575090585648
+          ],
+          "tidal_volume_L": 0.5024947710004506,
+          "end_volume_L": 3.400214863235997
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 2.637534635141492e-11,
+          "max_species_residual_ml": [
+            2.991384917550022e-11,
+            2.998490344907623e-11,
+            3.936406756110955e-12
+          ],
+          "min_blood_volume_ml": 8.342601357657294,
+          "min_air_species_ml": 16.65912788416821
+        },
+        "drift": {
+          "mean_PA_mmHg": 0.00022160806111770626,
+          "mean_PaO2_mmHg": 1.1066698561013055,
+          "mean_PaCO2_mmHg": -0.17582365158373392,
+          "mean_cardiac_output_L_min": -0.006559422196121822,
+          "tidal_volume_L": -0.00889197804360764
+        }
+      }
+    ],
+    "anchored_delta": {
+      "mean_PA_mmHg": -0.004491021395036654,
+      "mean_PaO2_mmHg": 0.002783761339344437,
+      "mean_PaCO2_mmHg": -0.0001656991574066069,
+      "mean_cardiac_output_L_min": -0.0005969243709911254,
+      "tidal_volume_L": -0.0000075210989001206485
+    },
+    "raw_delta": {
+      "mean_PA_mmHg": -1.7915700539741017,
+      "mean_PaO2_mmHg": -0.8670403057788292,
+      "mean_PaCO2_mmHg": 0.11042801209415387,
+      "mean_cardiac_output_L_min": 0.2598419853593601,
+      "tidal_volume_L": 0.005509340232359605
+    },
+    "clinical_validated": false
+  },
+  {
+    "seed": 2346,
+    "step_s": 0.004,
+    "spacing": 2,
+    "parameters": {
+      "period_s": 4,
+      "heart_rate_bpm": 75,
+      "effort_cmH2O": 6,
+      "inspired_O2": 0.21,
+      "Hb_g_dL": 15,
+      "metabolism_O2_ml_min": 220,
+      "RQ": 0.8,
+      "warmup_breaths": 10,
+      "airway_resistance_factor": 1,
+      "regional_airway_factor": 1,
+      "regional_vascular_factor": 1,
+      "chemo_gain": 0.55,
+      "hpv_gain": 1.5,
+      "target": "RLL",
+      "feedback": true
+    },
+    "runs": [
+      {
+        "grid": 8,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.39042463754137,
+          "min_volume_L": 3.3804908286532687,
+          "max_volume_L": 3.8771689851348645,
+          "mean_PA_mmHg": 19.337516989697914,
+          "mean_SA_mmHg": 116.37579677507495,
+          "mean_PaO2_mmHg": 101.51644089420692,
+          "mean_PaCO2_mmHg": 36.21461767616864,
+          "mean_SaO2_fraction": 0.9754620278618369,
+          "mean_cardiac_output_L_min": 5.960240721974657,
+          "mean_drive": 0.7750775204273357,
+          "regional_perfusion_L_min": [
+            1.0470168265259105,
+            1.3060669284750115,
+            1.0785151470354413,
+            0.7379315375193192,
+            1.7819615493511944
+          ],
+          "regional_inspired_L_min": [
+            1.3345285971649947,
+            1.631584248964134,
+            1.3351323877881114,
+            0.8904449456199951,
+            2.2248951089900655
+          ],
+          "tidal_volume_L": 0.49667815648159586,
+          "end_volume_L": 3.390416673366818
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.9099388737231493e-11,
+          "max_species_residual_ml": [
+            3.056754849239951e-11,
+            2.6986413104168605e-11,
+            7.901235221652314e-12
+          ],
+          "min_blood_volume_ml": 8.353196567447782,
+          "min_air_species_ml": 16.852134323599437
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.00098427130747325,
+          "mean_PaO2_mmHg": 1.0399334526307058,
+          "mean_PaCO2_mmHg": -0.16095261729083177,
+          "mean_cardiac_output_L_min": -0.006207256099415304,
+          "tidal_volume_L": -0.008380787761819164
+        }
+      },
+      {
+        "grid": 4,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.3904130994847086,
+          "min_volume_L": 3.3804794490423093,
+          "max_volume_L": 3.877152715873421,
+          "mean_PA_mmHg": 19.33749252764973,
+          "mean_SA_mmHg": 116.3716274667927,
+          "mean_PaO2_mmHg": 101.51629700729539,
+          "mean_PaCO2_mmHg": 36.21454265589382,
+          "mean_SaO2_fraction": 0.9754619775944232,
+          "mean_cardiac_output_L_min": 5.960023503975794,
+          "mean_drive": 0.7750704042177663,
+          "regional_perfusion_L_min": [
+            1.0476631851964797,
+            1.3064018921837148,
+            1.078238127598201,
+            0.7375694040399383,
+            1.7814029501467534
+          ],
+          "regional_inspired_L_min": [
+            1.334517963338604,
+            1.6315756079965293,
+            1.3351168318038547,
+            0.8904266348787463,
+            2.224871140086629
+          ],
+          "tidal_volume_L": 0.4966732668311118,
+          "end_volume_L": 3.390405161126573
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.3642420526593924e-11,
+          "max_species_residual_ml": [
+            3.234390533179976e-11,
+            3.5072389437118545e-11,
+            7.958078640513122e-12
+          ],
+          "min_blood_volume_ml": 8.352946586858028,
+          "min_air_species_ml": 16.850555798663393
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0009851894598575939,
+          "mean_PaO2_mmHg": 1.040231702777831,
+          "mean_PaCO2_mmHg": -0.1609129672206464,
+          "mean_cardiac_output_L_min": -0.006207188340901837,
+          "tidal_volume_L": -0.008379828983724469
+        }
+      },
+      {
+        "grid": 4,
+        "raw": true,
+        "summary": {
+          "start_volume_L": 3.4006123634345444,
+          "min_volume_L": 3.390501107395129,
+          "max_volume_L": 3.8933083797631918,
+          "mean_PA_mmHg": 17.389328427052586,
+          "mean_SA_mmHg": 121.72691395471486,
+          "mean_PaO2_mmHg": 100.41790367094835,
+          "mean_PaCO2_mmHg": 36.33791967241715,
+          "mean_SaO2_fraction": 0.9746782015557859,
+          "mean_cardiac_output_L_min": 6.2440175545658905,
+          "mean_drive": 0.7840440943791843,
+          "regional_perfusion_L_min": [
+            1.0866363004593982,
+            1.3380086792049797,
+            1.1736397488112285,
+            0.7623630023366555,
+            1.8737495709182281
+          ],
+          "regional_inspired_L_min": [
+            1.350835078728317,
+            1.651210989593282,
+            1.3524277353602958,
+            0.901242789058372,
+            2.2525299970469854
+          ],
+          "tidal_volume_L": 0.5028072723680626,
+          "end_volume_L": 3.4005926739342636
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.9099388737231493e-11,
+          "max_species_residual_ml": [
+            2.9118041311448906e-11,
+            3.268496584496461e-11,
+            8.29913915367797e-12
+          ],
+          "min_blood_volume_ml": 8.337567213605627,
+          "min_air_species_ml": 16.864933110850355
+        },
+        "drift": {
+          "mean_PA_mmHg": 0.00026490106644772027,
+          "mean_PaO2_mmHg": 1.1126463445756656,
+          "mean_PaCO2_mmHg": -0.17640600709891174,
+          "mean_cardiac_output_L_min": -0.006581881679484702,
+          "tidal_volume_L": -0.00891930923785944
+        }
+      }
+    ],
+    "anchored_delta": {
+      "mean_PA_mmHg": -0.000024462048184403784,
+      "mean_PaO2_mmHg": -0.0001438869115304442,
+      "mean_PaCO2_mmHg": -0.00007502027482075846,
+      "mean_cardiac_output_L_min": -0.00021721799886265103,
+      "tidal_volume_L": -0.000004889650484063424
+    },
+    "raw_delta": {
+      "mean_PA_mmHg": -1.9481885626453277,
+      "mean_PaO2_mmHg": -1.0985372232585746,
+      "mean_PaCO2_mmHg": 0.12330199624850735,
+      "mean_cardiac_output_L_min": 0.28377683259123376,
+      "tidal_volume_L": 0.006129115886466696
+    },
+    "clinical_validated": false
+  },
+  {
+    "seed": 2375,
+    "step_s": 0.004,
+    "spacing": 2,
+    "parameters": {
+      "period_s": 4,
+      "heart_rate_bpm": 75,
+      "effort_cmH2O": 6,
+      "inspired_O2": 0.21,
+      "Hb_g_dL": 15,
+      "metabolism_O2_ml_min": 220,
+      "RQ": 0.8,
+      "warmup_breaths": 10,
+      "airway_resistance_factor": 1,
+      "regional_airway_factor": 1,
+      "regional_vascular_factor": 1,
+      "chemo_gain": 0.55,
+      "hpv_gain": 1.5,
+      "target": "RLL",
+      "feedback": true
+    },
+    "runs": [
+      {
+        "grid": 8,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.3917734500414847,
+          "min_volume_L": 3.381816625624718,
+          "max_volume_L": 3.879278269940246,
+          "mean_PA_mmHg": 19.09367767830987,
+          "mean_SA_mmHg": 117.07180355312936,
+          "mean_PaO2_mmHg": 101.43386049661017,
+          "mean_PaCO2_mmHg": 36.23027934432965,
+          "mean_SaO2_fraction": 0.9754006221402434,
+          "mean_cardiac_output_L_min": 5.997123948605681,
+          "mean_drive": 0.7762154742353676,
+          "regional_perfusion_L_min": [
+            1.0739735349160813,
+            1.2995476941215303,
+            1.0724720308763847,
+            0.7015374532235559,
+            1.8407392627353765
+          ],
+          "regional_inspired_L_min": [
+            1.337020218467676,
+            1.6338855056592219,
+            1.3370014089358984,
+            0.8910750038865286,
+            2.229334868016349
+          ],
+          "tidal_volume_L": 0.497461644315528,
+          "end_volume_L": 3.3917641009560406
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.546140993013978e-11,
+          "max_species_residual_ml": [
+            3.6209257814334705e-11,
+            2.3817392502678558e-11,
+            5.9685589803848416e-12
+          ],
+          "min_blood_volume_ml": 8.354233647400658,
+          "min_air_species_ml": 16.6805534209675
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0008383442373052219,
+          "mean_PaO2_mmHg": 1.0480422313792985,
+          "mean_PaCO2_mmHg": -0.16301841584064647,
+          "mean_cardiac_output_L_min": -0.006250478063567044,
+          "tidal_volume_L": -0.00844568508328658
+        }
+      },
+      {
+        "grid": 4,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.391695018587358,
+          "min_volume_L": 3.381738899865421,
+          "max_volume_L": 3.8791807701826277,
+          "mean_PA_mmHg": 19.089204798681134,
+          "mean_SA_mmHg": 117.04720407120905,
+          "mean_PaO2_mmHg": 101.44012488474793,
+          "mean_PaCO2_mmHg": 36.22984303412202,
+          "mean_SaO2_fraction": 0.9754048651812062,
+          "mean_cardiac_output_L_min": 5.995853877351726,
+          "mean_drive": 0.7761878331065339,
+          "regional_perfusion_L_min": [
+            1.074125645980979,
+            1.299266335786668,
+            1.0723793057263218,
+            0.7016310664954762,
+            1.839595523617081
+          ],
+          "regional_inspired_L_min": [
+            1.3369596329113778,
+            1.6338018710741826,
+            1.3369273081300128,
+            0.8910479689157302,
+            2.2292226429583475
+          ],
+          "tidal_volume_L": 0.49744187031720655,
+          "end_volume_L": 3.391685736716366
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 3.637978807091713e-11,
+          "max_species_residual_ml": [
+            3.0112801141513046e-11,
+            3.2386537895945366e-11,
+            8.569145393266808e-12
+          ],
+          "min_blood_volume_ml": 8.355128550142718,
+          "min_air_species_ml": 16.68112339220604
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0008368648722765215,
+          "mean_PaO2_mmHg": 1.0486883073427862,
+          "mean_PaCO2_mmHg": -0.16297355560487148,
+          "mean_cardiac_output_L_min": -0.006253033777691819,
+          "tidal_volume_L": -0.00844689756468453
+        }
+      },
+      {
+        "grid": 4,
+        "raw": true,
+        "summary": {
+          "start_volume_L": 3.4002327272151245,
+          "min_volume_L": 3.3901292660187576,
+          "max_volume_L": 3.892628885607505,
+          "mean_PA_mmHg": 17.458809027225925,
+          "mean_SA_mmHg": 121.52930639734966,
+          "mean_PaO2_mmHg": 100.54937714888989,
+          "mean_PaCO2_mmHg": 36.331418008852374,
+          "mean_SaO2_fraction": 0.9747689624291959,
+          "mean_cardiac_output_L_min": 6.233537843306516,
+          "mean_drive": 0.7835795809277339,
+          "regional_perfusion_L_min": [
+            1.1139164005116813,
+            1.4106610675982736,
+            1.112394976001594,
+            0.7550960985564931,
+            1.8318922881417319
+          ],
+          "regional_inspired_L_min": [
+            1.350531358280228,
+            1.6515432166126884,
+            1.3505036651209033,
+            0.900590396844982,
+            2.250429084454424
+          ],
+          "tidal_volume_L": 0.5024996195887472,
+          "end_volume_L": 3.400213470648104
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 2.7284841053187847e-11,
+          "max_species_residual_ml": [
+            3.1533886613033246e-11,
+            3.105071755271638e-11,
+            1.2818190953112207e-11
+          ],
+          "min_blood_volume_ml": 8.3429932637294,
+          "min_air_species_ml": 16.843937687308514
+        },
+        "drift": {
+          "mean_PA_mmHg": 0.00022095606282590552,
+          "mean_PaO2_mmHg": 1.1096658005134117,
+          "mean_PaCO2_mmHg": -0.1757646956759018,
+          "mean_cardiac_output_L_min": -0.0065621320905515645,
+          "tidal_volume_L": -0.008893168523336659
+        }
+      }
+    ],
+    "anchored_delta": {
+      "mean_PA_mmHg": -0.004472879628735882,
+      "mean_PaO2_mmHg": 0.006264388137765309,
+      "mean_PaCO2_mmHg": -0.0004363102076325731,
+      "mean_cardiac_output_L_min": -0.001270071253955507,
+      "tidal_volume_L": -0.000019773998321426234
+    },
+    "raw_delta": {
+      "mean_PA_mmHg": -1.634868651083945,
+      "mean_PaO2_mmHg": -0.8844833477202769,
+      "mean_PaCO2_mmHg": 0.10113866452272191,
+      "mean_cardiac_output_L_min": 0.23641389470083496,
+      "tidal_volume_L": 0.005037975273219253
+    },
+    "clinical_validated": false
+  },
+  {
+    "seed": 2317,
+    "step_s": 0.002,
+    "spacing": 1,
+    "parameters": {
+      "period_s": 4,
+      "heart_rate_bpm": 75,
+      "effort_cmH2O": 6,
+      "inspired_O2": 0.21,
+      "Hb_g_dL": 15,
+      "metabolism_O2_ml_min": 220,
+      "RQ": 0.8,
+      "warmup_breaths": 10,
+      "airway_resistance_factor": 1,
+      "regional_airway_factor": 1,
+      "regional_vascular_factor": 1,
+      "chemo_gain": 0.55,
+      "hpv_gain": 1.5,
+      "target": "RLL",
+      "feedback": true
+    },
+    "runs": [
+      {
+        "grid": 8,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.3911703430850766,
+          "min_volume_L": 3.381396055986613,
+          "max_volume_L": 3.8777645602777735,
+          "mean_PA_mmHg": 19.23336267456226,
+          "mean_SA_mmHg": 116.4298562323125,
+          "mean_PaO2_mmHg": 102.13479515495607,
+          "mean_PaCO2_mmHg": 36.217328437958024,
+          "mean_SaO2_fraction": 0.975849940645261,
+          "mean_cardiac_output_L_min": 5.962491063980012,
+          "mean_drive": 0.7752454110128888,
+          "regional_perfusion_L_min": [
+            1.1077927407352883,
+            1.2839794562420148,
+            1.0830554706987303,
+            0.6943383251826892,
+            1.7845703516083569
+          ],
+          "regional_inspired_L_min": [
+            1.3348621924147068,
+            1.630167452849134,
+            1.3343722049867053,
+            0.8890602478967592,
+            2.2236015103531854
+          ],
+          "tidal_volume_L": 0.4963685042911603,
+          "end_volume_L": 3.391160487914199
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 3.3651303965598345e-11,
+          "max_species_residual_ml": [
+            6.841105459898245e-11,
+            4.96243046654854e-11,
+            7.119638212316204e-12
+          ],
+          "min_blood_volume_ml": 8.35715144471952,
+          "min_air_species_ml": 16.672777663653957
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0009500205721408861,
+          "mean_PaO2_mmHg": 1.056264705809454,
+          "mean_PaCO2_mmHg": -0.16101784092160187,
+          "mean_cardiac_output_L_min": -0.006198911635543425,
+          "tidal_volume_L": -0.0083720812332988
+        }
+      },
+      {
+        "grid": 4,
+        "raw": false,
+        "summary": {
+          "start_volume_L": 3.3911276115216324,
+          "min_volume_L": 3.3813536467255627,
+          "max_volume_L": 3.877714212359087,
+          "mean_PA_mmHg": 19.228825721318003,
+          "mean_SA_mmHg": 116.41830092986694,
+          "mean_PaO2_mmHg": 102.13627603943395,
+          "mean_PaCO2_mmHg": 36.217149048560586,
+          "mean_SaO2_fraction": 0.9758509609400222,
+          "mean_cardiac_output_L_min": 5.96190074752489,
+          "mean_drive": 0.7752344895610548,
+          "regional_perfusion_L_min": [
+            1.1082883122217182,
+            1.2833922090521803,
+            1.082956817938378,
+            0.6943766675494168,
+            1.7841304183313493
+          ],
+          "regional_inspired_L_min": [
+            1.3348438416563517,
+            1.6301044306678425,
+            1.3343664933074435,
+            0.8890530523931253,
+            2.22353666103813
+          ],
+          "tidal_volume_L": 0.49636056563352415,
+          "end_volume_L": 3.391117789400807
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 1.546140993013978e-11,
+          "max_species_residual_ml": [
+            6.707523425575346e-11,
+            6.127720553195104e-11,
+            2.0122570276726037e-11
+          ],
+          "min_blood_volume_ml": 8.357924769355805,
+          "min_air_species_ml": 16.67306429722119
+        },
+        "drift": {
+          "mean_PA_mmHg": -0.0009484543177542548,
+          "mean_PaO2_mmHg": 1.0566947156322044,
+          "mean_PaCO2_mmHg": -0.16099580126873292,
+          "mean_cardiac_output_L_min": -0.0062007475687080316,
+          "tidal_volume_L": -0.008373036736007311
+        }
+      },
+      {
+        "grid": 4,
+        "raw": true,
+        "summary": {
+          "start_volume_L": 3.400470560082973,
+          "min_volume_L": 3.3905423628773814,
+          "max_volume_L": 3.892419605926705,
+          "mean_PA_mmHg": 17.44193807726952,
+          "mean_SA_mmHg": 121.32102589669078,
+          "mean_PaO2_mmHg": 101.27041649518969,
+          "mean_PaCO2_mmHg": 36.32789045999543,
+          "mean_SaO2_fraction": 0.9752411052296915,
+          "mean_cardiac_output_L_min": 6.221882996052528,
+          "mean_drive": 0.783302654981064,
+          "regional_perfusion_L_min": [
+            1.0887699250900198,
+            1.4101928333161133,
+            1.0536969329561174,
+            0.7117921677334768,
+            1.9478748064905989
+          ],
+          "regional_inspired_L_min": [
+            1.348434236573061,
+            1.6495390328872868,
+            1.3478122817180977,
+            0.8987139178418175,
+            2.2498368554059858
+          ],
+          "tidal_volume_L": 0.5018772430493237,
+          "end_volume_L": 3.4004503199659117
+        },
+        "audit": {
+          "max_blood_volume_residual_ml": 3.092281986027956e-11,
+          "max_species_residual_ml": [
+            7.312905836442951e-11,
+            5.4370730140362866e-11,
+            1.4708234630234074e-11
+          ],
+          "min_blood_volume_ml": 8.344337076637682,
+          "min_air_species_ml": 16.670779633304196
+        },
+        "drift": {
+          "mean_PA_mmHg": 0.00016399102590014536,
+          "mean_PaO2_mmHg": 1.1202468682054558,
+          "mean_PaCO2_mmHg": -0.17519786554819206,
+          "mean_cardiac_output_L_min": -0.0065389438434433345,
+          "tidal_volume_L": -0.008859088849286767
+        }
+      }
+    ],
+    "anchored_delta": {
+      "mean_PA_mmHg": -0.0045369532442585125,
+      "mean_PaO2_mmHg": 0.0014808844778855246,
+      "mean_PaCO2_mmHg": -0.0001793893974380012,
+      "mean_cardiac_output_L_min": -0.0005903164551224194,
+      "tidal_volume_L": -0.000007938657636152868
+    },
+    "raw_delta": {
+      "mean_PA_mmHg": -1.7914245972927425,
+      "mean_PaO2_mmHg": -0.8643786597663734,
+      "mean_PaCO2_mmHg": 0.1105620220374064,
+      "mean_cardiac_output_L_min": 0.259391932072516,
+      "tidal_volume_L": 0.0055087387581633784
+    },
+    "clinical_validated": false
+  }
+]
