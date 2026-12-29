@@ -1,6 +1,7 @@
 /* Case-linked gate and independent manufactured reference instrument. No source
  * parameters or segmentation bytes are passed into the reference solver. */
 import {LOBES,PROFILE} from './dt08-coupled-network.mjs';
+import {mountLivingPlayback} from './dt08-living-playback.mjs';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);return e};
 const btn=text=>{const b=el('button',text);b.type='button';return b};
 const table=(heads,rows)=>{const t=el('table'),h=t.createTHead().insertRow();for(const x of heads)h.append(el('th',x));const b=t.createTBody();for(const vals of rows){const row=b.insertRow();for(const x of vals)row.append(el('td',x))}return t};
@@ -41,6 +42,7 @@ export function mountCoupledReview({bound,read,valid,active,host}){
   result.append(el('h5',r.numerical_acceptance?'Reference numerical checks passed':'Reference did not meet numerical acceptance'),checks);
   if(r.numerical_acceptance){result.append(table(['Reference endpoint','Baseline','Perturbed','Δ'],metrics.map(([name,k])=>[name,num(a[k]),num(b[k]),num(r.delta[k])])),table(['Lobe','Fresh gas (L/min)','Δ fresh gas','Venous outflow (L/min)','Δ outflow'],LOBES.map((l,i)=>[l,num(b.regional_inspired_L_min[i]),num(r.delta.regional_inspired_L_min[i]),num(b.regional_perfusion_L_min[i]),num(r.delta.regional_perfusion_L_min[i])])),el('p','Reference feedback response only. Fresh gas is direct ambient-gas delivery in the zero-storage tree closure; it is not clinically measured alveolar ventilation. No clinical prediction or patient-specific V/Q.'));}
   else result.append(el('p','Endpoint differences are withheld when time-step sensitivity or cycle-drift limits fail.'));
+  if(r.numerical_acceptance){try{mountLivingPlayback(result,r,live);}catch(e){result.append(el('p','Playback withheld: '+e.message));}}
   message.textContent=r.numerical_acceptance?'Manufactured coupled reference completed; source-specific coupling remains withheld.':'Manufactured calculation completed, but numerical gate withheld its endpoints.';
  }catch(e){if(live())message.textContent='Reference withheld: '+e.message}finally{if(live())busy(false)}};
  busy(false);
