@@ -7,7 +7,8 @@
 const $=id=>document.getElementById(id);
 const state={volume:null,qa:null,structureQA:null,qaSha:null,gltf:null,model:null,meshNames:[],ctSha:null,meshSha:null,cross:[256,256,75],surfaceOpacity:1,
   window:'lung',clip:false,clipping:[],fileNames:[],numSlices:0,reviewMarks:[],metric:{a:null,b:null}};
-let seg=null,segManifest=null,segBytes=null,segDigest=null,segEpoch=0;
+let seg=null,segManifest=null,segBytes=null,segDigest=null,segEpoch=0,pendingSegDigest=null;
+const segLabels=window.PulmoSegmentation.labelBook();
 let routeGraph=null,routeStart=null,routeTarget=null,route=null,routeEpoch=0;
 let movingVolume=null,movingStudy=null,motionManifest=null,motionBytes=null,motionDigest=null,motion=null,motionEpoch=0;
 let rodResult=null,rodEpoch=0;
@@ -439,7 +440,7 @@ function renderSlice(plane){
     const v=Math.max(0,Math.min(255,Math.round(255*(value-min)/(max-min))));
     const z=4*(x+y*w);px[z]=v;px[z+1]=v;px[z+2]=v;px[z+3]=255;
     if(seg&&$('seg-overlay').checked&&seg.at(p)){
-      const label=caseRecord?.labels?.[p[0]+state.volume.dims[0]*(p[1]+state.volume.dims[1]*p[2])];
+      const label=seg.structure==='lung'?caseRecord?.labels?.[p[0]+state.volume.dims[0]*(p[1]+state.volume.dims[1]*p[2])]:null;
       const color=label===1?[118,166,220]:label===2?[220,143,137]:[255,178,70];
       for(let h=0;h<3;h++)px[z+h]=Math.round(v*.58+color[h]*.42);
     }
@@ -648,7 +649,8 @@ $('case-ct-file').addEventListener('change',e=>{
    await loadManifest(new File([data.manifest],'reconstruction.json'));
    segManifest=JSON.parse(new TextDecoder().decode(data.segmentation));
    segBytes=new Uint8Array(data.mask);segDigest=assets['mask.raw'].sha256;
-   seg=window.PulmoSegmentation.bind(currentStudy(),segManifest,segBytes,segDigest);
+   seg=segLabels.register(window.PulmoSegmentation.bind(currentStudy(),segManifest,segBytes,segDigest));
+   segManifest=segBytes=pendingSegDigest=null;
    if(!currentStudy().surface)throw Error('Generated surface did not bind');
    updateSegUI('Generated airspace candidate · unreviewed');renderSlices();
    $('ct-file-name').textContent=file.name;
@@ -741,7 +743,11 @@ function installDraftTools(){
  const panel=document.createElement('div');
  panel.className='review-controls';
  panel.innerHTML=`
- <label>Tool <select id="draft-mode"><option value="move">Navigate</option><option value="paint">Paint</option><option value="erase">Erase</option><option value="range">Threshold brush</option><option value="grow">Seeded HU region (3D)</option><option value="polygon">Polygon add</option><option value="polygon-erase">Polygon erase</option></select></label>
+ <label>Active label <select id="draft-label"></select></label>
+ <label>New label <select id="draft-new-label"><option>airway_lumen</option><option>RUL</option><option>RML</option><option>RLL</option><option>LUL</option><option>LLL</option><option>pulmonary_artery</option><option>pulmonary_vein</option><option>lung</option></select></label><button id="draft-create-label">Create empty label</button>
+ <label><input id="draft-lock" type="checkbox"> Lock active label</label>
+ <button id="draft-nifti">Export draft NIfTI</button><button id="draft-obj">Export voxel surface OBJ</button>
+ <label>Tool <select id="draft-mode"><option value="move">Navigate</option><option value="paint">Paint</option><option value="erase">Erase</option><option value="range">Threshold brush</option><option value="grow">Seeded HU region (3D)</option><option value="polygon">Polygon add</option><option value="polygon-erase">Polygon erase</option><option value="polygon-interpolate">Interpolate contours</option></select></label>
  <label>Radius (mm) <input id="draft-radius" type="number" min=".25" max="25" step=".25" value="2" style="width:5em"></label>
  <label>Min HU <input id="draft-min" type="number" value="-1024" style="width:6em"></label>
  <label>Max HU <input id="draft-max" type="number" value="-500" style="width:6em"></label>
@@ -754,24 +760,39 @@ function installDraftTools(){
  <small id="draft-hint" role="status"></small>`;
  $('seg-metrics').before(panel);
  const mode=$('draft-mode'),hint=$('draft-hint'),axes={axial:[0,1],coronal:[0,2],sagittal:[1,2]};
- let bound=null,stroke=null,undo=[],redo=[],raf=0,vertices=[],polygonPlane=null,polygonCross=null,exclude=[],draftCloud=null;
+ let bound=null,stroke=null,undo=[],redo=[],raf=0,vertices=[],polygonPlane=null,polygonCross=null,exclude=[],draftCloud=null,firstContour=null;
+ const history=new WeakMap();
  function sync(){
-  if(bound!==seg){clear3D();bound=seg;stroke=null;undo=[];redo=[];vertices=[];exclude=[];mode.value='move';}
-  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke;
-  $('draft-apply').disabled=!stroke?.points.size||!!stroke.drag;
-  $('draft-cancel').disabled=!stroke&&!vertices.length;
-  $('draft-undo').disabled=!!stroke||!undo.length;
-  $('draft-redo').disabled=!!stroke||!redo.length;
-  for(const id of ['seg-add','seg-remove','seg-clear','seg-export'])$(id).disabled=!seg||!!stroke;
-  $('draft-close-polygon').disabled=!seg||!!stroke||vertices.length<3;
-  $('draft-exclude').disabled=!seg||!!stroke||exclude.length>=32;
-  $('draft-exclude-clear').disabled=!seg||!!stroke||!exclude.length;
-  hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?(vertices.length?vertices.length+' contour vertices · close polygon to preview':mode.value==='grow'?'Click an HU seed. Radius bounds growth; '+exclude.length+' exclusion balls.':mode.value.startsWith('polygon')?'Click contour vertices on one slice, then close polygon.':'Local draft · drag on a slice, then apply. Export patch before leaving.'):'A matching mask is required.';
+  if(bound!==seg){clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
+  const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour;
+  const list=$('draft-label');
+  const labels=segLabels.list();
+  const signature=labels.map(x=>x.structure+(x.isLocked()?' 🔒':'')).join('|');
+  if(list.dataset.signature!==signature){list.replaceChildren();for(const x of labels){const o=document.createElement('option');o.value=x.structure;o.textContent=x.structure+(x.isLocked()?' (locked)':'');list.append(o);}list.dataset.signature=signature;}
+  list.value=seg?.structure||'';
+  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke||locked;
+  list.disabled=pending||!labels.length;
+  $('draft-new-label').disabled=!state.volume||pending;
+  $('draft-create-label').disabled=!state.volume||pending;
+  $('draft-lock').checked=locked;$('draft-lock').disabled=!seg||pending;
+  $('draft-nifti').disabled=!seg||pending;$('draft-obj').disabled=!seg||pending;
+  $('draft-3d').disabled=!seg;
+  $('draft-apply').disabled=locked||!stroke?.points.size||!!stroke.drag;
+  $('draft-cancel').disabled=!stroke&&!vertices.length&&!firstContour;
+  $('draft-undo').disabled=locked||pending||!undo.length;
+  $('draft-redo').disabled=locked||pending||!redo.length;
+  for(const id of ['seg-add','seg-remove','seg-clear'])$(id).disabled=!seg||pending||locked;
+  $('seg-export').disabled=!seg||pending;
+  $('draft-close-polygon').disabled=!seg||locked||!!stroke||vertices.length<3;
+  $('draft-exclude').disabled=!seg||locked||pending||exclude.length>=32;
+  $('draft-exclude-clear').disabled=!seg||locked||pending||!exclude.length;
+  hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?(vertices.length?vertices.length+' contour vertices · close polygon to preview':mode.value==='grow'?'Click an HU seed. Radius bounds growth; '+exclude.length+' exclusion balls.':mode.value==='polygon-interpolate'?(firstContour?'First contour captured at slice '+(firstContour.fixed+1)+'. Scroll in the same plane and trace the second contour.':'Draw first contour, then close to capture it.'):mode.value.startsWith('polygon')?'Click contour vertices on one slice, then close polygon.':'Local draft · drag on a slice, then apply. Export patch before leaving.'):'Load CT and import a matching mask, or create an empty label.';
+  if(locked)hint.textContent='Label locked · export or select another label.';
  }
  function repaint(){
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
  }
- function cancel(){stroke=null;vertices=[];polygonPlane=null;polygonCross=null;sync();repaint();}
+ function cancel(){stroke=null;vertices=[];firstContour=null;polygonPlane=null;polygonCross=null;sync();repaint();}
  function applyChanges(list,reverse){
   try{seg.transact(list,reverse);return true;}catch(e){hint.textContent=e.message;return false;}
  }
@@ -798,12 +819,33 @@ function installDraftTools(){
  $('draft-exclude').onclick=()=>{const r=$('draft-radius').valueAsNumber;if(seg&&r>=.25&&r<=25&&exclude.length<32){exclude.push({p:state.cross.slice(),radius:r});sync();}};
  $('draft-exclude-clear').onclick=()=>{exclude=[];sync();};
  $('draft-close-polygon').onclick=()=>{if(vertices.length<3||!polygonPlane||!seg)return;try{
-  const a=axes[polygonPlane],c=3-a[0]-a[1],points=PulmoSegmentation.polygon(state.volume.dims,vertices,a,polygonCross[c]);vertices=[];polygonPlane=null;proposalFor(points,mode.value==='polygon-erase'?0:1);
+  const a=axes[polygonPlane],c=3-a[0]-a[1],contour={fixed:polygonCross[c],vertices:vertices.slice(),plane:polygonPlane};
+  if(mode.value==='polygon-interpolate'){
+   if(!firstContour){PulmoSegmentation.polygon(state.volume.dims,vertices,a,contour.fixed);firstContour=contour;vertices=[];polygonPlane=null;sync();repaint();return;}
+   if(firstContour.plane!==polygonPlane)throw Error('Both contours must use the same plane');
+   const points=PulmoSegmentation.interpolate(state.volume.dims,state.volume.spacing,a,firstContour,contour);firstContour=null;vertices=[];polygonPlane=null;proposalFor(points);
+  }else{const points=PulmoSegmentation.polygon(state.volume.dims,vertices,a,contour.fixed);vertices=[];polygonPlane=null;proposalFor(points,mode.value==='polygon-erase'?0:1);}
  }catch(e){hint.textContent=e.message;}};
  $('draft-import').addEventListener('change',async e=>{const file=e.target.files?.[0],original=seg,prior=seg&&JSON.stringify(seg.patch());e.target.value='';if(!file||!original)return;
   try{if(file.size>1000000)throw Error('Patch exceeds size limit');const patch=JSON.parse(await file.text());if(seg!==original||stroke||JSON.stringify(seg.patch())!==prior)throw Error('Mask or draft changed');propose(seg.planPatch(patch));}catch(e){hint.textContent=e.message;}
  });
- mode.onchange=()=>{vertices=[];polygonPlane=null;sync();};
+ mode.onchange=()=>{vertices=[];firstContour=null;polygonPlane=null;sync();repaint();};
+ function download(parts,name,type){const url=URL.createObjectURL(new Blob(parts,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ $('draft-label').onchange=()=>{if(stroke||vertices.length||firstContour)return;const next=segLabels.get($('draft-label').value);if(next){seg=next;segDigest=next.digest;updateSegUI('Active source-linked label · review pending');renderSlices();}};
+ $('draft-lock').onchange=()=>{if(seg&&!stroke&&!vertices.length&&!firstContour){seg.setLocked($('draft-lock').checked);sync();}};
+ $('draft-create-label').onclick=async()=>{if(stroke||vertices.length||firstContour)return;try{
+  const study=currentStudy(),kind=$('draft-new-label').value,prior=seg,volume=state.volume;
+  if(segLabels.get(kind))throw Error('Label already exists; select it instead');
+  const dims=study.source.dimensions,n=dims.reduce((a,b)=>a*b,1);
+  if(n>250000000||n+segLabels.list().reduce((a,s)=>a+s.dims.reduce((x,y)=>x*y,1),0)>250000000)throw Error('Label memory budget reached');
+  const bytes=new Uint8Array(n),digest=await sha256(bytes.buffer);
+  if(state.volume!==volume||seg!==prior||stroke||vertices.length||firstContour)throw Error('Study or draft changed');
+  const manifest={schema:'pulmosimu.mask/1',ct_sha256:study.source.sha256,mask_sha256:digest,dimensions:dims,structure:kind,encoding:'uint8-x-fast-binary',voxel_to_ras_mm:study.spatial.voxel_to_ras_mm};
+  seg=segLabels.register(PulmoSegmentation.bind(study,manifest,bytes,digest));segDigest=seg.digest;updateSegUI('Empty manual label · no source anatomy inferred');renderSlices();
+ }catch(e){hint.textContent=e.message;}};
+ $('draft-nifti').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour)return;download(PulmoSegmentation.niftiMask(seg,currentStudy().spatial.voxel_to_ras_mm),'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.nii','application/octet-stream');hint.textContent='Unreviewed revised binary mask exported in native RAS geometry.';}catch(e){hint.textContent=e.message;}};
+ $('draft-obj').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour)return;download([PulmoSegmentation.surfaceOBJ(seg,currentStudy().spatial.voxel_to_ras_mm)],'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.obj','text/plain');hint.textContent='Unreviewed exact voxel-cell boundary exported in RAS mm; not smoothed or registered to the display.';}catch(e){hint.textContent=e.message;}};
+
  function clear3D(){if(draftCloud){scene?.remove(draftCloud);draftCloud.geometry.dispose();draftCloud.material.dispose();draftCloud=null;}}
  function update3D(){
   clear3D();
@@ -818,7 +860,7 @@ function installDraftTools(){
   draftCloud=new THREE.Points(geometry,new THREE.PointsMaterial({vertexColors:true,size:4,sizeAttenuation:false,depthTest:false}));draftCloud.renderOrder=12;scene.add(draftCloud);
  }
  $('draft-3d').onchange=update3D;
- function enabled(){return seg&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
+ function enabled(){return seg&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
  function index([x,y,z]){const [w,h]=state.volume.dims;return x+w*(y+h*z);}
  function sample(e,plane,cv){
   const s=stroke;if(!s||s.drag!==e.pointerId||s.plane!==plane)return;
@@ -859,7 +901,7 @@ function installDraftTools(){
     const p=position(x,y);
     try{
      if(mode.value==='grow'){proposalFor(PulmoSegmentation.connected(state.volume,p,{lo:$('draft-min').valueAsNumber,hi:$('draft-max').valueAsNumber,radius:$('draft-radius').valueAsNumber,exclude}));}
-     else{if(vertices.length&&(polygonPlane!==plane||state.cross[3-axes[plane][0]-axes[plane][1]]!==polygonCross[3-axes[plane][0]-axes[plane][1]]))throw Error('Finish or cancel contour before changing slice');
+     else{if(firstContour&&firstContour.plane!==plane)throw Error('Use the same plane as the first contour');if(vertices.length&&(polygonPlane!==plane||state.cross[3-axes[plane][0]-axes[plane][1]]!==polygonCross[3-axes[plane][0]-axes[plane][1]]))throw Error('Finish or cancel contour before changing slice');
       if(vertices.length>=256)throw Error('Contour vertex limit');polygonPlane=plane;polygonCross=state.cross.slice();vertices.push(axes[plane].map(a=>p[a]));sync();repaint();}
     }catch(err){hint.textContent=err.message;}return;
    }
@@ -880,7 +922,7 @@ function installDraftTools(){
  }
  new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
  sync();
- return {sync,enabled,update3D,clear3D,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
+ return {sync,enabled,update3D,clear3D,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
 }
 const draftTools=installDraftTools();
 
@@ -1026,28 +1068,31 @@ function updateSegUI(message){
  const m=seg?.metrics();
  $('seg-metrics').textContent=m?seg.structure+' · '+m.edited_voxels.toLocaleString()+' voxels · '+m.volume_ml.toFixed(3)+' mL · +'+m.added+' / −'+m.removed+' proposed edits · agreement to original (Dice): '+(m.dice_to_original===null?'undefined':m.dice_to_original.toFixed(4))+' · not accuracy against ground truth.':'Load CT, then matching mask manifest and raw mask.';
 }
-function resetSegmentation(){segEpoch++;seg=null;segManifest=null;segBytes=null;segDigest=null;updateSegUI('No mask loaded');}
+function resetSegmentation(){segEpoch++;segLabels.clear();seg=null;segManifest=null;segBytes=null;segDigest=null;pendingSegDigest=null;updateSegUI('No mask loaded');}
 function trySeg(){
- seg=null;
- try{if(!segManifest||!segBytes){updateSegUI('Awaiting manifest and binary mask');return;}
-  seg=window.PulmoSegmentation.bind(currentStudy(),segManifest,segBytes,segDigest);
+ try{if(!segManifest||!segBytes){updateSegUI('Awaiting manifest and binary mask; active label retained');return;}
+  if(draftTools.hasProposal())throw Error('Apply or cancel the current proposal before loading another label');
+  const next=segLabels.register(window.PulmoSegmentation.bind(currentStudy(),segManifest,segBytes,pendingSegDigest));
+  seg=next;segDigest=seg.digest;segManifest=segBytes=pendingSegDigest=null;
   updateSegUI('Exact source-linked mask · unreviewed');
  }catch(e){updateSegUI('Rejected: '+e.message);}finally{if(state.volume)renderSlices();}
 }
 $('seg-manifest').addEventListener('change',async ev=>{
  const file=ev.target.files?.[0];ev.target.value='';if(!file)return;
- const epoch=++segEpoch;seg=null;segManifest=null;updateSegUI('Reading mask manifest');renderSlices();
+ if(draftTools.hasProposal())return updateSegUI('Apply or cancel the current proposal first');
+ const epoch=++segEpoch;segManifest=null;updateSegUI('Reading mask manifest; active label retained');
  try{if(file.size>64*1024)throw Error('Manifest exceeds 64 KiB');const m=JSON.parse(await file.text());if(epoch!==segEpoch)return;segManifest=m;trySeg();}catch(e){if(epoch===segEpoch)updateSegUI('Rejected: '+e.message);}
 });
 $('seg-mask').addEventListener('change',async ev=>{
  const file=ev.target.files?.[0];ev.target.value='';if(!file)return;
- const epoch=++segEpoch;seg=null;segBytes=null;segDigest=null;updateSegUI('Reading mask');renderSlices();
- try{if(!state.volume)throw Error('Load CT first');if(file.size>250000000)throw Error('Mask exceeds local size limit');const bytes=await file.arrayBuffer(),digest=await sha256(bytes);if(epoch!==segEpoch)return;segBytes=new Uint8Array(bytes);segDigest=digest;trySeg();}catch(e){if(epoch===segEpoch)updateSegUI('Rejected: '+e.message);}
+ if(draftTools.hasProposal())return updateSegUI('Apply or cancel the current proposal first');
+ const epoch=++segEpoch;segBytes=null;pendingSegDigest=null;updateSegUI('Reading mask; active label retained');
+ try{if(!state.volume)throw Error('Load CT first');if(file.size>250000000)throw Error('Mask exceeds local size limit');const bytes=await file.arrayBuffer(),digest=await sha256(bytes);if(epoch!==segEpoch)return;segBytes=new Uint8Array(bytes);pendingSegDigest=digest;trySeg();}catch(e){if(epoch===segEpoch)updateSegUI('Rejected: '+e.message);}
 });
-for(const [id,value] of [['seg-add',1],['seg-remove',0]])$(id).addEventListener('click',()=>{if(!seg)return;try{seg.set(state.cross.slice(),value);updateSegUI('Local correction proposal · unreviewed');renderSlices();}catch(e){updateSegUI(e.message);}});
+for(const [id,value] of [['seg-add',1],['seg-remove',0]])$(id).addEventListener('click',()=>{if(!seg||seg.isLocked()||draftTools.hasProposal())return;try{seg.set(state.cross.slice(),value);updateSegUI('Local correction proposal · unreviewed');renderSlices();}catch(e){updateSegUI(e.message);}});
 $('seg-overlay').addEventListener('change',renderSlices);
-$('seg-clear').addEventListener('click',()=>{if(seg){seg.clear();updateSegUI('Original mask restored');renderSlices();}});
-$('seg-export').addEventListener('click',()=>{if(!seg)return;const url=URL.createObjectURL(new Blob([JSON.stringify(seg.patch(),null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_MaskPatch_'+seg.digest.slice(0,12)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);});
+$('seg-clear').addEventListener('click',()=>{if(seg&&!seg.isLocked()&&!draftTools.hasProposal()){seg.clear();updateSegUI('Original mask restored');renderSlices();}});
+$('seg-export').addEventListener('click',()=>{if(!seg)return;const url=URL.createObjectURL(new Blob([JSON.stringify(seg.patch(),null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_MaskPatch_'+seg.structure+'_'+seg.digest.slice(0,12)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);});
 
 function clearCandidate(){
  scheduleScientific();
@@ -1341,7 +1386,8 @@ function receiveReference(){
    if(!multi){
    segManifest=JSON.parse(await d.files["airway-mask/mask.json"].text());
    segBytes=new Uint8Array(await d.files["airway-mask/mask.raw"].arrayBuffer());segDigest=inventory["airway-mask/mask.raw"].sha256;
-   seg=window.PulmoSegmentation.bind(study,segManifest,segBytes,segDigest);
+   seg=segLabels.register(window.PulmoSegmentation.bind(study,segManifest,segBytes,segDigest));
+   segManifest=segBytes=pendingSegDigest=null;
    updateSegUI("Exact reference airway mask · unreviewed");renderSlices();
    routeGraph=window.PulmoAirwayRoute.open(study,seg,JSON.parse(await d.files["airway-mask/airway-skeleton.json"].text()));
    $("route-root").disabled=false;$("route-target").disabled=false;$("route-status").textContent="Skeleton bound · unreviewed";describeRoute();
