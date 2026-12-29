@@ -462,6 +462,14 @@ function renderSlice(plane){
       if(score>=fissure.meta.threshold){const alpha=.28+.42*score/255,colour=[84,230,219];for(let h=0;h<3;h++)px[z+h]=Math.round(px[z+h]*(1-alpha)+colour[h]*alpha);}
     }
   }
+  const preview=draftTools.preview();
+  if(preview?.size){
+    const [nx,ny]=state.volume.dims;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const [i,j,k]=position(x,y),change=preview.get(i+nx*(j+ny*k));
+      if(change){const z=4*(x+y*w);px[z]=change[2]?36:250;px[z+1]=change[2]?225:80;px[z+2]=change[2]?190:108;}
+    }
+  }
   ctx.putImageData(img,0,0);
   ctx.lineWidth=Math.max(.7,w/512);ctx.strokeStyle='rgba(222,183,131,.85)';
   ctx.beginPath();ctx.moveTo(cross[0]+.5,0);ctx.lineTo(cross[0]+.5,h);
@@ -723,10 +731,117 @@ $('ui-layer-fissure').addEventListener('change',renderSlices);
 $('ui-layer-airway').addEventListener('change',renderSlices);
 $('ui-layer-vascular').addEventListener('change',renderSlices);
 $('ui-layer-quantitative').addEventListener('change',renderSlices);
+// SEG.01–03: transient proposals on the bound binary mask only.
+function installDraftTools(){
+ const panel=document.createElement('div');
+ panel.className='review-controls';
+ panel.innerHTML=`
+ <label>Tool <select id="draft-mode"><option value="move">Navigate</option><option value="paint">Paint</option><option value="erase">Erase</option><option value="range">Threshold brush</option></select></label>
+ <label>Radius (mm) <input id="draft-radius" type="number" min=".25" max="25" step=".25" value="2" style="width:5em"></label>
+ <label>Min HU <input id="draft-min" type="number" value="-1024" style="width:6em"></label>
+ <label>Max HU <input id="draft-max" type="number" value="-500" style="width:6em"></label>
+ <button id="draft-apply">Apply stroke</button><button id="draft-cancel">Cancel</button>
+ <button id="draft-undo">Undo</button><button id="draft-redo">Redo</button>
+ <small id="draft-hint" role="status"></small>`;
+ $('seg-metrics').before(panel);
+ const mode=$('draft-mode'),hint=$('draft-hint'),axes={axial:[0,1],coronal:[0,2],sagittal:[1,2]};
+ let bound=null,stroke=null,undo=[],redo=[],raf=0;
+ function sync(){
+  if(bound!==seg){bound=seg;stroke=null;undo=[];redo=[];mode.value='move';}
+  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke;
+  $('draft-apply').disabled=!stroke?.points.size||!!stroke.drag;
+  $('draft-cancel').disabled=!stroke;
+  $('draft-undo').disabled=!!stroke||!undo.length;
+  $('draft-redo').disabled=!!stroke||!redo.length;
+  for(const id of ['seg-add','seg-remove','seg-clear','seg-export'])$(id).disabled=!seg||!!stroke;
+  hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?'Local draft · drag on a slice, then apply. Export patch before leaving.':'A matching mask is required.';
+ }
+ function repaint(){
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
+ }
+ function cancel(){stroke=null;sync();repaint();}
+ function applyChanges(list,reverse){
+  const done=[];
+  try{
+   for(const [p,old,v] of list){
+    if(seg.at(p)!==(reverse?v:old))throw Error('Draft changed. Cancel and retry.');
+    seg.set(p,reverse?old:v);done.push([p,old,v]);
+   }
+  }catch(e){for(const [p,old,v] of done.reverse())seg.set(p,reverse?v:old);hint.textContent=e.message;return false;}
+  return true;
+ }
+ function finish(){
+  stroke=null;updateSegUI('Local correction proposal · unreviewed');sync();renderSlices();
+ }
+ $('draft-apply').onclick=()=>{
+  if(!stroke||stroke.drag||bound!==seg)return;
+  const list=[...stroke.points.values()];
+  if(applyChanges(list,false)){undo.push(list);if(undo.length>24)undo.shift();redo=[];finish();}
+ };
+ $('draft-cancel').onclick=cancel;
+ for(const [id,reverse] of [['draft-undo',true],['draft-redo',false]])$(id).onclick=()=>{
+  const from=reverse?undo:redo,to=reverse?redo:undo;
+  if(!stroke&&from.length&&applyChanges(from.at(-1),reverse)){to.push(from.pop());finish();}
+ };
+ for(const id of ['seg-add','seg-remove','seg-clear'])$(id).addEventListener('click',()=>{undo=[];redo=[];sync();},true);
+ function enabled(){return seg&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
+ function index([x,y,z]){const [w,h]=state.volume.dims;return x+w*(y+h*z);}
+ function sample(e,plane,cv){
+  const s=stroke;if(!s||s.drag!==e.pointerId||s.plane!==plane)return;
+  if(!enabled()||state.volume!==s.volume||state.cross.some((x,i)=>x!==s.cross[i]))return cancel();
+  const rect=cv.getBoundingClientRect(),{w,h,position}=imageBuffer(plane);
+  const scale=Math.min(rect.width/w,rect.height/h);
+  if(!(scale>0))return;
+  const x=Math.floor((e.clientX-rect.left-rect.width/2)/scale+w/2);
+  const y=Math.floor((e.clientY-rect.top-rect.height/2)/scale+h/2);
+  if(x<0||x>=w||y<0||y>=h){s.last=null;return;}
+  const next=position(x,y),prev=s.last||next,[a,b]=axes[plane],{spacing:sp,dims}=s.volume;
+  const steps=Math.max(1,Math.abs(next[a]-prev[a]),Math.abs(next[b]-prev[b]));
+  const ra=Math.floor(s.radius/sp[a]),rb=Math.floor(s.radius/sp[b]);
+  if((2*ra+1)*(2*rb+1)*steps>2000000){cancel();hint.textContent='Reduce brush size.';return;}
+  for(let n=1;n<=steps;n++){
+   const center=next.map((v,i)=>Math.round(prev[i]+(v-prev[i])*n/steps));
+   for(let i=-ra;i<=ra;i++)for(let j=-rb;j<=rb;j++){
+    if((i*sp[a])**2+(j*sp[b])**2>s.radius**2)continue;
+    const p=center.slice();p[a]+=i;p[b]+=j;
+    if(p[a]<0||p[a]>=dims[a]||p[b]<0||p[b]>=dims[b])continue;
+    if(s.range){const hu=s.volume.voxel(...p);if(!Number.isFinite(hu)||hu<s.lo||hu>s.hi)continue;}
+    const old=seg.at(p);
+    if(old!==s.value)s.points.set(index(p),[p,old,s.value]);
+    if(s.points.size>10000){cancel();hint.textContent='Stroke discarded · limit 10,000 voxels.';return;}
+   }
+  }
+  s.last=next;sync();repaint();
+ }
+ for(const plane of Object.keys(axes)){
+  const cv=$('mpr-'+plane);
+  cv.addEventListener('pointerdown',e=>{
+   if(!enabled()||stroke||e.button!==0||!e.isPrimary)return;
+   const radius=$('draft-radius').valueAsNumber,lo=$('draft-min').valueAsNumber,hi=$('draft-max').valueAsNumber,range=mode.value==='range';
+   if(!(radius>=.25&&radius<=25)||range&&!(lo<=hi)){hint.textContent='Check radius and HU bounds.';return;}
+   e.preventDefault();cv.setPointerCapture(e.pointerId);
+   stroke={radius,lo,hi,range,value:mode.value==='erase'?0:1,volume:state.volume,cross:state.cross.slice(),plane,points:new Map(),drag:e.pointerId};
+   sample(e,plane,cv);
+  });
+  cv.addEventListener('pointermove',e=>sample(e,plane,cv));
+  cv.addEventListener('pointerup',e=>{
+   if(stroke?.drag!==e.pointerId)return;
+   sample(e,plane,cv);if(!stroke)return;
+   stroke.drag=null;sync();
+  });
+  cv.addEventListener('lostpointercapture',e=>{if(stroke?.drag===e.pointerId)cancel();});
+  cv.addEventListener('wheel',e=>{if(stroke?.drag!=null){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false});
+ }
+ new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
+ sync();
+ return {sync,enabled,preview:()=>stroke&&seg===bound?stroke.points:null};
+}
+const draftTools=installDraftTools();
+
 let sliceScrollFrame=0;
 for(const p of ['axial','coronal','sagittal']){
  const canvas=$('mpr-'+p),axis={axial:2,coronal:1,sagittal:0}[p];
- canvas.addEventListener('click',ev=>clickSlice(p,ev));
+ canvas.addEventListener('click',ev=>{if(!draftTools.enabled())clickSlice(p,ev);});
  canvas.addEventListener('wheel',ev=>{
   if(!state.volume||ev.ctrlKey||ev.metaKey||!ev.deltaY)return;
   ev.preventDefault();
@@ -861,6 +976,7 @@ function updateSegUI(message){
  resetRoute();renderFidelity();
  $('seg-status').textContent=message;
  for(const id of ['seg-add','seg-remove','seg-clear','seg-export'])$(id).disabled=!seg;
+ draftTools.sync();
  const m=seg?.metrics();
  $('seg-metrics').textContent=m?seg.structure+' · '+m.edited_voxels.toLocaleString()+' voxels · '+m.volume_ml.toFixed(3)+' mL · +'+m.added+' / −'+m.removed+' proposed edits · agreement to original (Dice): '+(m.dice_to_original===null?'undefined':m.dice_to_original.toFixed(4))+' · not accuracy against ground truth.':'Load CT, then matching mask manifest and raw mask.';
 }
