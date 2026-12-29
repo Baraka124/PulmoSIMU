@@ -5,8 +5,10 @@ const campusAccess=PulmoCampusAccess.create(client),registry=PulmoScientificRegi
 let immersiveViewer=null,immersiveEvidence=null,viewerRecheck=false,campusStation='anatomy',atlasViewer=null,ctLink=null,inspection=null,inspectionRecheck=false,pendingResult=null;
 let llRegistry=null,llRegistryGeneration=0;
 function clearAnatomyRegistry(){clearMultiscale();llRegistryGeneration++;llRegistry=null;const host=$("ll-registry-host");if(host)host.replaceChildren();}
+let registryQueued=false;
 function refreshAnatomyRegistry(force=false){
  const host=$("ll-registry-host");if(!host||document.body.dataset.uiWorkspace!=="anatomy-registry"||!client.valid())return;
+ if(refreshing){registryQueued=true;return;}
  const api=PulmoAnatomyRegistry,id=selected,ct=record?.workflow?.normalized?.sha256||null,inv=[...assets],key=api.inventoryKey(id,ct,inv);
  if(!force&&llRegistry?.key===key)return;
  const generation=++llRegistryGeneration,run=epoch;
@@ -22,6 +24,7 @@ function refreshAnatomyRegistry(force=false){
  }:null});};
  const atlas=inv.find(a=>a.group==="anatomy"&&a.name==="atlas/quality.json");
  if(!id||!ct||!atlas){render(api.referenceOnly(id,ct,id?"No published computational atlas is currently listed.":"Select a research case to inspect its evidence."));return;}
+ const pendingRegistry=llRegistry;pendingRegistry.checking=true;
  host.replaceChildren(el("h2","Anatomy registry"),el("p","Checking the published atlas and layer evidence…"));
  const fast=!!caps?.release_features?.includes("network_context_fastpath")&&typeof client.contextAsset==="function";
  const read=async(meta,scoped=true)=>{if(meta.bytes>2097152)throw Error("Registry report exceeds metadata budget");const bytes=await (fast&&scoped?client.contextAsset(id,meta,atlas.sha256):client.asset(id,meta));if(!active())throw Error("Case changed");return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));};
@@ -38,7 +41,7 @@ function refreshAnatomyRegistry(force=false){
   if(inspection?.id===id)for(const item of llRegistry.required)if(!inspection.required.some(x=>x.asset_id===item.asset_id))inspection.required.push(item);
   if(!await campusAccess.revalidate(id,llRegistry.required)||!active())throw Error("Registry source authorization changed");
   render(report);
- }catch(e){if(active())render(api.referenceOnly(id,ct,"Case-specific registry unavailable: "+(e.name==="AbortError"?"transfer timed out":e.message)+". Retry evidence loading."));}})();
+ }catch(e){if(active())render(api.referenceOnly(id,ct,"Case-specific registry unavailable: "+(e.name==="AbortError"?"transfer timed out":e.message)+". Retry evidence loading."));}finally{pendingRegistry.checking=false;}})();
 }
 document.addEventListener("pulmo-workspace-change",e=>{if(e.detail==="anatomy-registry")refreshAnatomyRegistry();});
 /* LL.16–20: case-bound, read-only multiscale explorer. No clinical navigation. */
@@ -502,7 +505,7 @@ function render(){
  parentOptions();controls();
 }
 async function refresh(){
- if(!client.valid()||refreshing||immersiveViewer||inspection)return;refreshing=true;controls();const run=epoch,id=selected;
+ if(!client.valid()||refreshing||immersiveViewer||inspection||llRegistry?.checking)return;refreshing=true;controls();const run=epoch,id=selected;
  try{
   const list=await client.list();if(run!==epoch)return;rows=list.cases||[];renderList();
   if(id&&!rows.some(r=>r.case_id===id)){clearCase();renderList();document.dispatchEvent(new Event("pulmo-open-anatomy"));status("The selected case was removed.");return;}
@@ -520,7 +523,7 @@ async function refresh(){
    }
   }
  }catch(e){if(run===epoch){if(!client.valid()){reset();status("Session ended. Sign in again.");}else{clearAnatomyRegistry();campusAccess.clear();registry.clear();record=null;ctLink=null;assets=[];jobs=[];resetView();$("report-downloads").replaceChildren();render();status("Case refresh unavailable · stale artifacts withheld: "+e.message);}}}
- finally{if(run===epoch){refreshing=false;controls();}}
+ finally{if(run===epoch){refreshing=false;controls();if(registryQueued){registryQueued=false;refreshAnatomyRegistry();}}}
 }
 function scientificSummary(host,title,rows){
  host.append(el("h3",title));const dl=el("dl",undefined,"metric-grid");
