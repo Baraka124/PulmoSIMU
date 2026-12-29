@@ -41,6 +41,24 @@ function refreshAnatomyRegistry(force=false){
   if(inspection?.id===id)for(const item of llRegistry.required)if(!inspection.required.some(x=>x.asset_id===item.asset_id))inspection.required.push(item);
   if(!await campusAccess.revalidate(id,llRegistry.required)||!active())throw Error("Registry source authorization changed");
   render(report);
+  const review=el("button","Review digital twin evidence without 3D");
+  review.type="button";
+  review.onclick=async()=>{
+   if(!active()||busy)return;
+   review.disabled=true;
+   try{
+    if(refreshing)status("Waiting for case refresh before reviewing evidence…");
+    const until=Date.now()+30000;
+    while(refreshing&&active()&&Date.now()<until)await new Promise(resolve=>setTimeout(resolve,100));
+    if(!active())return;
+    if(refreshing||busy){status("Case still updating. Retry evidence review.");return;}
+    await action(async token=>{
+     if(!active()||!await campusAccess.revalidate(id,llRegistry.required)||!active())throw Error("Registry source authorization or identity changed");
+     await inspect(atlas,a,token,false,null,true);
+    });
+   }finally{if(review.isConnected)review.disabled=false;}
+  };
+  host.prepend(review);
  }catch(e){if(active())render(api.referenceOnly(id,ct,"Case-specific registry unavailable: "+(e.name==="AbortError"?"transfer timed out":e.message)+". Retry evidence loading."));}finally{pendingRegistry.checking=false;}})();
 }
 document.addEventListener("pulmo-workspace-change",e=>{if(e.detail==="anatomy-registry")refreshAnatomyRegistry();});
@@ -530,7 +548,7 @@ function scientificSummary(host,title,rows){
  for(const [name,value,unit] of rows){if(value===undefined||value===null)continue;let s=typeof value==="number"?Number.isInteger(value)?String(value):value.toPrecision(5):String(value);dl.append(el("dt",name),el("dd",s+(unit?" "+unit:"")));}
  host.append(dl);
 }
-async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=null){
+async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=null,evidenceOnly=false){
  if(inspection)resetView();else endInspection();const host=$("result");host.replaceChildren();rodPreview=null;draw();
  if(asset.group==="anatomy"&&asset.name.startsWith("atlas/")){inspection={id:selected,required:[asset]};$("surface-pane").hidden=true;$("graph-pane").hidden=true;$("ct-overview").hidden=true;const back=el("button","Close scientific inspection");back.onclick=()=>{resetView();setLayout("focus",false);controls();void refresh();};host.append(back);requestAnimationFrame(()=>host.scrollIntoView({block:"start"}));}
  if(data.schema==="pulmo.hosted-field-review/1"){
@@ -609,7 +627,7 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
   const hydraulic=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/hydraulic-quality.json"&&data.assets?.[a.name]?.sha256===a.sha256);if(hydraulic){const b=el("button","Regional hydraulic geometry");b.type="button";b.onclick=()=>action(async t=>{const id=selected;const q=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await client.asset(id,hydraulic)));if(t!==epoch||id!==selected||!await campusAccess.revalidate(id,[hydraulic]))return;if(t!==epoch||id!==selected)return;await inspect(hydraulic,q,t);});host.append(b);}
   const dtSource=el("button","Digital twin source anatomy");dtSource.type="button";host.append(dtSource);
   const dtPanel=el("div");host.append(dtPanel);
-  dtSource.onclick=()=>action(async token=>{
+  const loadTwinEvidence=async token=>{
    const current=inspection,id=selected,ct=record?.workflow?.normalized?.sha256,inv=[...assets];
    const guard=()=>{if(token!==epoch||!client.valid()||selected!==id||record?.workflow?.normalized?.sha256!==ct||!current||inspection!==current||!dtSource.isConnected)throw Error("Digital twin source authorization changed");};
    guard();current.contextLoading=true;dtSource.disabled=true;const details=host.querySelector(".atlas-report");if(details)details.open=true;dtPanel.replaceChildren(el("p","Checking the source-bound provider artifacts…"));dtPanel.scrollIntoView({block:"start"});
@@ -621,7 +639,9 @@ async function inspect(asset,data,run=epoch,openImmediately=false,focusLayer=nul
     guard();status("Native digital twin evidence loaded · anatomical review pending.");
    }catch(e){if(token===epoch&&selected===id&&dtSource.isConnected){dtPanel.replaceChildren(el("p","Digital twin anatomy withheld: "+e.message));throw e;}}
    finally{current.contextLoading=false;if(dtSource.isConnected)dtSource.disabled=false;}
-  });
+  };
+  dtSource.onclick=()=>action(loadTwinEvidence);
+  if(evidenceOnly){await loadTwinEvidence(run);return;}
   const glb=assets.find(a=>a.group==="anatomy"&&a.name==="atlas/surfaces/atlas.glb");
   if(glb&&data.assets?.[glb.name]?.sha256===glb.sha256&&data.assets[glb.name].bytes===glb.bytes){
    const button=el("button","Open layered 3D / VR atlas");button.type="button";host.insertBefore(button,host.children[1]||null);
