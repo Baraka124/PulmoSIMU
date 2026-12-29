@@ -1,0 +1,9 @@
+.living-main {max-width:1180px;margin:0 auto;padding:24px clamp(12px,3vw,36px) 48px}
+.living-experiment{margin:18px 0}
+.living-controls,.dt08-living-playback>div:first-of-type{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.living-controls label,.dt08-living-playback label{display:flex;flex-direction:column;gap:4px}
+.dt08-living-playback{margin-top:24px;border:1px solid #68737566;padding:16px}
+.dt08-living-playback canvas{display:block;width:100%;height:auto;max-height:520px;object-fit:contain;background:#161b1f;margin:12px 0}
+.dt08-living-playback output{font-variant-numeric:tabular-nums;align-self:center}
+.dt08-living-playback input[type="range"]{min-width:120px;max-width:180px}
+.dt08-living-playback p{line-height:1.55}
