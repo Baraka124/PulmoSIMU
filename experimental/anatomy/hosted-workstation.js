@@ -55,6 +55,7 @@ function refreshAnatomyRegistry(force=false){
     await action(async token=>{
      if(!active()||!await campusAccess.revalidate(id,llRegistry.required)||!active())throw Error("Registry source authorization or identity changed");
      await inspect(atlas,a,token,false,null,true);
+     if(token===epoch&&id===selected)document.dispatchEvent(new Event("pulmo-open-anatomy"));
     });
    }finally{if(review.isConnected)review.disabled=false;}
   };
