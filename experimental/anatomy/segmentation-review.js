@@ -15,13 +15,15 @@ function bind(study,manifest,bytes,digest){
  assert(Array.isArray(a)&&a.length===4&&a.every((r,i)=>Array.isArray(r)&&r.length===4&&r.every((x,j)=>Number.isFinite(x)&&Math.abs(x-b[i][j])<=.001)),'Mask affine differs');
  assert(manifest.encoding==='uint8-x-fast-binary'&&bytes instanceof Uint8Array&&bytes.length===d[0]*d[1]*d[2],'Invalid raw mask length or encoding');
  let count=0;for(const v of bytes){assert(v===0||v===1,'Mask is not binary');count+=v;}
- const edits=new Map();
+ const edits=new Map();let locked=false;
+ const writable=()=>assert(!locked,"Label is locked");
  function index(p){assert(Array.isArray(p)&&p.length===3&&p.every((x,i)=>Number.isInteger(x)&&x>=0&&x<d[i]),'Voxel out of bounds');return p[0]+d[0]*(p[1]+d[1]*p[2]);}
  function at(p){const i=index(p);return edits.get(i)??bytes[i];}
- function set(p,value){assert(value===0||value===1,'Invalid binary edit');const i=index(p);assert(edits.has(i)||value===bytes[i]||edits.size<10000,'Edit limit reached');if(value===bytes[i])edits.delete(i);else edits.set(i,value);}
+ function set(p,value){writable();assert(value===0||value===1,'Invalid binary edit');const i=index(p);assert(edits.has(i)||value===bytes[i]||edits.size<10000,'Edit limit reached');if(value===bytes[i])edits.delete(i);else edits.set(i,value);}
  function metrics(){let added=0,removed=0;for(const [i,v] of edits){if(v===1)added++;else removed++;}const m=b;const det=Math.abs(m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]));const revised=count+added-removed;return {original_voxels:count,edited_voxels:revised,added,removed,volume_ml:revised*det/1000,dice_to_original:count+revised?2*(count-removed)/(count+revised):null};}
  function patch(){return {schema:'pulmosimu.mask-patch/1',ct_sha256:study.source.sha256,mask_sha256:digest,structure:manifest.structure,edits:[...edits].sort((a,b)=>a[0]-b[0]).map(([index,value])=>({index,value})),review:'PENDING'};}
  function transact(rows,reverse=false){
+  writable();
   const next=new Map(edits),seen=new Set();
   for(const [p,old,v] of rows){const i=index(p),was=reverse?v:old,value=reverse?old:v;
    assert(!seen.has(i)&&(value===0||value===1)&&at(p)===was,'Draft changed. Cancel and retry.');seen.add(i);
@@ -39,7 +41,7 @@ function bind(study,manifest,bytes,digest){
   const rows=[];for(const i of union){const old=edits.get(i)??bytes[i],v=next.get(i)??bytes[i];if(old!==v)rows.push([[i%d[0],Math.floor(i/d[0])%d[1],Math.floor(i/(d[0]*d[1]))],old,v]);}
   return rows.sort((a,b)=>Number(a[2]!==bytes[index(a[0])])-Number(b[2]!==bytes[index(b[0])]));
  }
- return Object.freeze({at,set,metrics,patch,planPatch,transact,clear:()=>edits.clear(),structure:manifest.structure,digest});
+ return Object.freeze({at,set,metrics,patch,planPatch,transact,clear:()=>{writable();edits.clear()},materialize:()=>{const out=bytes.slice();for(const [i,v] of edits)out[i]=v;return out;},setLocked:v=>{locked=!!v},isLocked:()=>locked,ctSha:study.source.sha256,dims:Object.freeze(d.slice()),structure:manifest.structure,digest});
 }
 function connected(volume,seed,{lo,hi,radius,exclude=[],limit=10000}){
  const {dims:d,spacing:sp}=volume;
@@ -70,5 +72,74 @@ function polygon(dims,vertices,axes,fixed,limit=10000){
  }
  return q;
 }
-root.PulmoSegmentation=Object.freeze({bind,connected,polygon,kinds:Object.freeze(kinds)});
+// Signed-distance interpolation of two explicitly drawn contours, in the
+// physical in-plane metric. All output remains a bounded review proposal.
+function interpolate(dims,spacing,axes,A,B,limit=10000){
+ const [a,b]=axes,c=3-a-b;
+ assert(axes.length===2&&new Set(axes).size===2&&axes.every(x=>[0,1,2].includes(x))&&spacing.length===3&&spacing.every(v=>Number.isFinite(v)&&v>0),'Invalid interpolation geometry');
+ if(A.fixed>B.fixed)[A,B]=[B,A];
+ assert(B.fixed>A.fixed&&B.fixed-A.fixed<=64,'Choose distinct slices within 64 indices');
+ const first=polygon(dims,A.vertices,axes,A.fixed,limit),last=polygon(dims,B.vertices,axes,B.fixed,limit);
+ assert(first.length&&last.length,'Empty endpoint contour');
+ const av=[...A.vertices,...B.vertices],lo=[Math.min(...av.map(p=>p[0])),Math.min(...av.map(p=>p[1]))],hi=[Math.max(...av.map(p=>p[0])),Math.max(...av.map(p=>p[1]))];
+ const area=(hi[0]-lo[0]+1)*(hi[1]-lo[1]+1),n=B.fixed-A.fixed;
+ assert(area*(A.vertices.length+B.vertices.length)<=2000000&&area*n<=1000000,'Interpolation exceeds local compute budget');
+ function signed(x,y,vertices){
+  let inside=false,best=Infinity;
+  for(let i=0,j=vertices.length-1;i<vertices.length;j=i++){const [xi,yi]=vertices[i],[xj,yj]=vertices[j],dx=(xj-xi)*spacing[a],dy=(yj-yi)*spacing[b],px=(x-xi)*spacing[a],py=(y-yi)*spacing[b],len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,(px*dx+py*dy)/len)):0;
+   best=Math.min(best,Math.hypot(px-t*dx,py-t*dy));if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;
+  }return inside?best:-best;
+ }
+ const out=[...first];assert(out.length+last.length<=limit,'Interpolation exceeds edit limit');
+ for(let y=lo[1];y<=hi[1];y++)for(let x=lo[0];x<=hi[0];x++){
+  const da=signed(x,y,A.vertices),db=signed(x,y,B.vertices);
+  for(let k=1;k<n;k++)if(da+(db-da)*k/n>=-1e-10){assert(out.length+last.length<limit,'Interpolation exceeds edit limit; use a smaller ROI');const p=[0,0,0];p[a]=x;p[b]=y;p[c]=A.fixed+k;out.push(p);}
+ }return out.concat(last);
+}
+function labelBook(){
+ const entries=new Map();let source=null;
+ return Object.freeze({register(s){
+  assert(s?.ctSha&&s.dims&&kinds.includes(s.structure),'Invalid bound label');
+  assert(!source||s.ctSha===source,'Labels belong to another CT');
+  const old=entries.get(s.structure);
+  assert(!old||old.digest===s.digest,'A different base already exists for this label; start a new study to replace it');
+  if(old)return old;
+  const total=[...entries.values(),s].reduce((n,m)=>n+m.dims.reduce((a,b)=>a*b,1),0);
+  assert(total<=250000000,'Label memory budget reached');
+  entries.set(s.structure,s);source=s.ctSha;return s;
+ },get:k=>entries.get(k),list:()=>[...entries.values()],clear:()=>{entries.clear();source=null}});
+}
+function niftiMask(seg,affine){
+ const d=seg.dims,bytes=seg.materialize();
+ assert(d.every(x=>x<=32767)&&affine?.length===4&&affine.every(r=>r.length===4&&r.every(Number.isFinite)),'Invalid NIfTI geometry');
+ const header=new Uint8Array(352),v=new DataView(header.buffer),i16=(o,x)=>v.setInt16(o,x,true),f=(o,x)=>v.setFloat32(o,x,true);
+ v.setInt32(0,348,true);i16(40,3);d.forEach((n,j)=>i16(42+2*j,n));for(let j=3;j<7;j++)i16(42+j*2,1);
+ i16(68,1002);i16(70,2);i16(72,8);f(76,1);for(let j=0;j<3;j++)f(80+4*j,Math.hypot(...affine.slice(0,3).map(r=>r[j])));f(108,352);f(112,1);header[123]=2;i16(254,1);
+ for(let i=0;i<3;i++)for(let j=0;j<4;j++)f(280+16*i+4*j,affine[i][j]);header.set(new TextEncoder().encode('PulmoSIMU unreviewed '+seg.structure),148);header.set([110,43,49,0],344);
+ return [header,bytes];
+}
+// Exact boundary of occupied voxel cells; no smoothing or hole filling.
+// Output coordinates are native RAS millimetres, not display coordinates.
+function voxelSurface(seg,affine,{maxVoxels=16000000,maxFaces=150000}={}){
+ const [w,h,d]=seg.dims,n=w*h*d;
+ assert(n<=maxVoxels,'Volume exceeds bounded surface preview; export NIfTI for offline reconstruction');
+ const m=affine,det=m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+ assert(Number.isFinite(det)&&Math.abs(det)>1e-12,'Invalid surface affine');
+ const bytes=seg.materialize(),vertices=[],faces=[],cache=new Map();
+ function vert(p){const key=p.join(',');if(cache.has(key))return cache.get(key);const v=m.slice(0,3).map(r=>r[0]*p[0]+r[1]*p[1]+r[2]*p[2]+r[3]);assert(v.every(Number.isFinite),'Invalid vertex');const i=vertices.length;vertices.push(v);cache.set(key,i);return i;}
+ const sides=[[0,-1],[0,1],[1,-1],[1,1],[2,-1],[2,1]];
+ for(let i=0;i<n;i++)if(bytes[i]){
+  const p=[i%w,Math.floor(i/w)%h,Math.floor(i/(w*h))];
+  for(const [a,sign] of sides){const q=p.slice();q[a]+=sign;if(q.every((x,j)=>x>=0&&x<[w,h,d][j])&&bytes[q[0]+w*(q[1]+h*q[2])])continue;
+   assert(faces.length<maxFaces,'Surface exceeds face budget; export NIfTI for offline reconstruction');
+   const b=(a+1)%3,c=(a+2)%3,ids=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(([u,v])=>{const r=p.slice();r[a]+=sign*.5;r[b]+=u;r[c]+=v;return vert(r)});
+   if(sign*det<0)ids.reverse();faces.push(ids);
+  }
+ }return {vertices,faces};
+}
+function surfaceOBJ(seg,affine){
+ const mesh=voxelSurface(seg,affine);assert(mesh.faces.length,'Empty mask has no surface');
+ return ['# PulmoSIMU draft; native RAS mm; voxel-cell boundary; review pending','# CT '+seg.ctSha+' base '+seg.digest,'o '+seg.structure,...mesh.vertices.map(p=>'v '+p.join(' ')),...mesh.faces.map(f=>'f '+f.map(i=>i+1).join(' '))].join('\n')+'\n';
+}
+root.PulmoSegmentation=Object.freeze({bind,connected,polygon,interpolate,labelBook,niftiMask,voxelSurface,surfaceOBJ,kinds:Object.freeze(kinds)});
 })(typeof window!=='undefined'?window:globalThis);
