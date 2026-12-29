@@ -1,4 +1,4 @@
-import {mountLivingPlayback,acceptedSeries} from './dt08-living-playback.mjs';
+import {mountLivingPlayback,acceptedSeries} from './dt08-living-playback.mjs?v=DT086B';
 const $=id=>document.getElementById(id);
 let worker=null,timer=null,playback=null;
 const controls=['mechanism','target','factor','run'];
