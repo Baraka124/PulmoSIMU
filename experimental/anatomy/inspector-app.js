@@ -1066,7 +1066,7 @@ function updateSegUI(message){
  for(const id of ['seg-add','seg-remove','seg-clear','seg-export'])$(id).disabled=!seg;
  draftTools.sync();
  const m=seg?.metrics();
- $('seg-metrics').textContent=m?seg.structure+' · '+m.edited_voxels.toLocaleString()+' voxels · '+m.volume_ml.toFixed(3)+' mL · +'+m.added+' / −'+m.removed+' proposed edits · agreement to original (Dice): '+(m.dice_to_original===null?'undefined':m.dice_to_original.toFixed(4))+' · not accuracy against ground truth.':'Load CT, then matching mask manifest and raw mask.';
+ $('seg-metrics').textContent=m?seg.structure+' · '+m.edited_voxels.toLocaleString()+' voxels · '+m.volume_ml.toFixed(3)+' mL · +'+m.added+' / −'+m.removed+' proposed edits · agreement to original (Dice): '+(m.dice_to_original===null?'undefined':m.dice_to_original.toFixed(4))+' · not accuracy against ground truth.':'Load CT, then import a matching mask or create an empty manual label.';
 }
 function resetSegmentation(){segEpoch++;segLabels.clear();seg=null;segManifest=null;segBytes=null;segDigest=null;pendingSegDigest=null;updateSegUI('No mask loaded');}
 function trySeg(){
