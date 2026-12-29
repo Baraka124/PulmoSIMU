@@ -4,7 +4,7 @@ Engineering baseline [f366395](https://github.com/Baraka124/PulmoSIMU/commit/f36
 
 ## Resume here
 
-- [ ] DT.08.5 production acceptance. In the authenticated atlas open the published refinement under Digital twin source anatomy → DT.08.4 → DT.08.5 → Audit native graph readiness. Record revision, integrity, components, cycles, seams, roots, terminal mappings and exclusion reasons in the restricted case record. Verify that unsupported source coupling stays disabled. Run the separate manufactured reference scenarios and record conservation and response. Correct rejection can pass the software check while anatomy remains ineligible.
+- [x] DT.08.5 production acceptance. In the authenticated atlas open the published refinement under Digital twin source anatomy → DT.08.4 → DT.08.5 → Audit native graph readiness. Record revision, integrity, components, cycles, seams, roots, terminal mappings and exclusion reasons in the restricted case record. Verify that unsupported source coupling stays disabled. Run the separate manufactured reference scenarios and record conservation and response. Correct rejection can pass the software check while anatomy remains ineligible.
 - [ ] DT.08.6 integrated living 3D twin. Synchronize deformation, ventilation, circulation, gas exchange and inspection with one simulation clock. Keep reference experiments distinct from case anatomy. Require independently reviewed hydraulic geometry and boundary conditions before source-specific runs.
 - [ ] DT.08.7 integrated verification. Check stability, conservation, regression, spatial alignment, browser performance and production behaviour. Track clinical validation separately.
 
@@ -24,3 +24,13 @@ Start design alongside DT.08.6. Preserve DT numbering. Use existing CT inspectio
 Retain R6.F01–42, R6.QA.01–06, UI.14–19, AR.01–14, LL.01–25, C.01–05, PM.01–35, DT.01–07 including DT.05.1–4, DT.08.1–4 and refinement R1–R5. Reconcile R6.F43–45 and historical QA evidence before declaring closure. This inventory does not certify individual milestones.
 
 Future research includes patient-specific calibration, longitudinal updates and independent validation.
+
+## 2026-12-29 production checkpoint · 431c6a4
+
+DT.08.5 software acceptance passed. Registry metadata and source receipt verified. Use Anatomy registry → Review digital twin evidence without 3D → 3D anatomy workspace → Audit native graph readiness. This workspace displays the report without requiring WebGL2. The browser lacked WebGL2, so rendering remains unverified. Improve automatic navigation to the report.
+
+The independent recount found disconnected networks, cycles and unassigned terminal candidates. Source-specific coupling correctly remained withheld. No source edits or clinical validation. Both manufactured RLL 3× resistance experiments passed their numerical checks. Airway run Δ fresh gas −0.575 L/min. Microvascular run Δ venous outflow −1.051 L/min.
+
+SEG.01–03 partial. Local inspector supports physical-radius brush, erase, HU-filtered paint, preview, apply/cancel, undo/redo on a bound binary mask. Export the local patch before leaving. Node fixture experimental/anatomy/draft-test.cjs passed with anisotropic spacing. Verify real browser strokes, draft reimport, 3D updates, region growing and polygon tools separately.
+
+Next DT.08.6 synchronized reference playback and 3D integration. Preserve source exclusions.
