@@ -24,3 +24,23 @@ stroke('erase');click('apply');assert.equal(edits().length,0);
 for(const plane of ['coronal','sagittal']){stroke('paint',plane);click('apply');assert.equal(edits().length,7);click('undo');}
 stroke('range','axial',40,60);click('apply');assert(edits().length>0&&edits().every(x=>x.index%100<50));
 console.log('PASS: mask draft pointer operations on anisotropic fixture');
+// Confirm a threshold-connected component cannot cross a high-HU barrier or bounded ROI.
+const volume={dims:[9,7,5],spacing:[1,1,2],voxel:(x,y,z)=>x===4?100:-800};
+const options={lo:-1000,hi:-500,radius:5};
+const p=PulmoSegmentation.connected(volume,[2,3,2],options);
+assert(p.length>0&&p.every(q=>q[0]<4&&Math.hypot(q[0]-2,q[1]-3,(q[2]-2)*2)<=5));
+const blocked=PulmoSegmentation.connected(volume,[2,3,2],{...options,exclude:[{p:[3,3,2],radius:.9}]});
+assert(blocked.length<p.length&&!blocked.some(q=>Math.hypot(q[0]-3,q[1]-3,(q[2]-2)*2)<=.9));
+assert.throws(()=>PulmoSegmentation.connected(volume,[4,3,2],options));
+assert.throws(()=>PulmoSegmentation.connected(volume,[2,3,2],{...options,limit:2}));
+for(const [a,b] of [[0,1],[0,2],[1,2]]){
+ const q=PulmoSegmentation.polygon([9,9,9],[[1,1],[3,1],[3,3],[1,3]],[a,b],5);
+ assert.equal(q.length,9);assert(q.every(v=>v[3-a-b]===5));
+}
+const saved=seg.patch();seg.clear();
+const changes=seg.planPatch(saved);assert(changes.length>0);seg.transact(changes);assert.deepEqual(seg.patch(),saved);
+seg.transact(changes,true);assert.equal(seg.patch().edits.length,0);
+assert.throws(()=>seg.planPatch({...saved,ct_sha256:'b'.repeat(64)}));
+assert.throws(()=>seg.planPatch({...saved,edits:[saved.edits[0],saved.edits[0]]}));
+assert.throws(()=>seg.transact([[ [0,0,0],1,0 ]]));
+console.log('PASS: bounded HU growth, exclusion, all polygon planes, atomic patch reimport/undo, mismatch rejection');
