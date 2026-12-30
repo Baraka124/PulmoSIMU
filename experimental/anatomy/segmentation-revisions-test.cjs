@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict');
+require('./segmentation-review.js');require('./segmentation-revisions.js');
+const R=PulmoSegRevisions,hash='a'.repeat(64),base='b'.repeat(64),aff=[[1,0,0,15],[0,1,0,25],[0,0,-2,50],[0,0,0,1]],dims=[40,40,28],n=dims.reduce((a,b)=>a*b,1);
+function label({ct=hash,digest=base,structure='lung',affine=aff,bytes=new Uint8Array(n)}={}){return PulmoSegmentation.bind({schema:'pulmosimu.study/1',source:{sha256:ct,dimensions:dims},spatial:{voxel_to_ras_mm:affine}},{schema:'pulmosimu.mask/1',ct_sha256:ct,mask_sha256:digest,dimensions:dims,structure,encoding:'uint8-x-fast-binary',voxel_to_ras_mm:affine},bytes,digest);}
+(async()=>{
+const a=label();for(let i=0;i<1081;i++)a.set([i%40,Math.floor(i/40),0],1);
+const first=await R.capture(a,aff,'Initial threshold');assert.equal(first.voxel_count,1081);assert.equal(first.parent_revision_id,null);
+for(let i=1081;i<1910;i++)a.set([i%40,Math.floor(i/40)%40,Math.floor(i/1600)],1);
+const second=await R.capture(a,aff,'Dilation',first.id);assert.equal(second.parent_revision_id,first.id);assert.equal(second.voxel_count,1910);
+const portable=JSON.parse(JSON.stringify(first));const {plan,metrics}=await R.verify(portable,a,aff);assert.equal(plan.size,829);assert.equal(metrics.saved_voxels,1081);assert.equal(metrics.current_voxels,1910);assert.equal(metrics.added_since_saved,829);assert.equal(metrics.removed_since_saved,0);assert.equal(metrics.saved_ml,2.162);assert.equal(metrics.delta_ml,1.658);assert.equal(a.metrics().edited_voxels,1910);
+a.applyDelta(plan.delta,plan.version);assert.equal(a.metrics().edited_voxels,1081);assert.equal((await R.verify(portable,a,aff)).plan.size,0);a.applyDelta(plan.delta,a.version());assert.equal(a.metrics().edited_voxels,1910);
+const fresh=label(),replay=await R.verify(second,fresh,aff);fresh.applyDelta(replay.plan.delta,replay.plan.version);assert.equal(fresh.metrics().edited_voxels,1910);assert.deepEqual(fresh.packedMask(),a.packedMask());
+await assert.rejects(R.verify(first,label({ct:'c'.repeat(64)}),aff),/exact CT/);await assert.rejects(R.verify(first,label({digest:'d'.repeat(64)}),aff),/exact CT/);await assert.rejects(R.verify(first,label({structure:'RLL'}),aff),/exact CT/);const shifted=aff.map(r=>r.slice());shifted[0][3]+=1;await assert.rejects(R.verify(first,label({affine:shifted}),shifted),/affine/);
+const bad=structuredClone(first);bad.patch.edits[0].index+=5;await assert.rejects(R.verify(bad,a,aff),/integrity hash/);await assert.rejects(R.verify({...first,review:'APPROVED'},a,aff),/Invalid revision/);
+const invalid=structuredClone(first);invalid.voxel_count++;const {id,...payload}=invalid;invalid.id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),x=>x.toString(16).padStart(2,'0')).join('');await assert.rejects(R.verify(invalid,a,aff),/mask integrity/);
+fresh.setLocked(true);const restore=await R.verify(first,fresh,aff);assert.throws(()=>fresh.applyDelta(restore.plan.delta,restore.plan.version),/locked/);fresh.setLocked(false);fresh.set([39,39,27],1);assert.throws(()=>fresh.applyDelta(restore.plan.delta,restore.plan.version),/changed/);
+const large=label();for(let i=0;i<15000;i++)large.set([i%40,Math.floor(i/40)%40,Math.floor(i/1600)],1);const packed=await R.capture(large,aff,'Packed revision');assert.equal(packed.patch.schema,'pulmosimu.mask-patch/2');const empty=label(),restored=await R.verify(JSON.parse(JSON.stringify(packed)),empty,aff);empty.applyDelta(restored.plan.delta,restored.plan.version);assert.deepEqual(empty.packedMask(),large.packedMask());assert.equal(large.metrics().original_voxels,0);
+const both=R.comparePacked(Uint8Array.of(0b1100),Uint8Array.of(0b1010),2);assert.equal(both.added_since_saved,1);assert.equal(both.removed_since_saved,1);assert.equal(both.dice,.5);assert.equal(R.comparePacked(Uint8Array.of(0),Uint8Array.of(0),2).dice,null);
+console.log('PASS: exact source, mirrored affine, 1081→1910 voxels, preview/restore/undo, fresh label, tamper rejection, locked/stale rejection, packed revision and comparison');
+})().catch(e=>{console.error(e);process.exitCode=1;});
