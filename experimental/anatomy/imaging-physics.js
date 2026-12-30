@@ -1,7 +1,7 @@
 (function physics(root){
 'use strict';
 const check=(v,m)=>{if(!v)throw Error(m)},finite=Number.isFinite,range=(x,a,b)=>finite(x)&&x>=a&&x<=b,dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=a=>Math.hypot(...a),unit=a=>{const n=norm(a);check(n>1e-9,'Invalid direction');return a.map(x=>x/n);},clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),apply=(m,p,translate=true)=>m.slice(0,3).map(r=>dot(r.slice(0,3),p)+(translate?r[3]:0));
-function bound(study,seg,route){check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&seg?.structure==='airway_lumen'&&seg.patch().ct_sha256===route.ct_sha256&&seg.patch().edits.length===0&&route.clinical_navigation_allowed!==true,'Exact unchanged source route required');}
+function bound(study,seg,route){check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&seg?.structure==='airway_lumen'&&(seg.ctSha??seg.patch().ct_sha256)===route.ct_sha256&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0)&&route.clinical_navigation_allowed!==true,'Exact unchanged source route required');}
 function radiance({distance,cosine,reflectance=.55,roughness=.5,power=1,ambient=.015,exposure=1,vignette=1}){
  check(range(distance,0,100)&&range(cosine,0,1)&&range(reflectance,0,1)&&range(roughness,.1,1)&&range(power,.1,5)&&range(ambient,0,.1)&&range(exposure,.25,3)&&range(vignette,0,1),'Invalid optical parameters');
  const diffuse=reflectance/Math.PI*cosine,exponent=Math.max(1,2/(roughness*roughness)-2),specular=.04*(exponent+2)/(2*Math.PI)*Math.pow(cosine,exponent)*cosine;
