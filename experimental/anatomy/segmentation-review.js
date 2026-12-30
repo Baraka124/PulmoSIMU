@@ -15,35 +15,59 @@ function bind(study,manifest,bytes,digest){
  assert(Array.isArray(a)&&a.length===4&&a.every((r,i)=>Array.isArray(r)&&r.length===4&&r.every((x,j)=>Number.isFinite(x)&&Math.abs(x-b[i][j])<=.001)),'Mask affine differs');
  assert(manifest.encoding==='uint8-x-fast-binary'&&bytes instanceof Uint8Array&&bytes.length===d[0]*d[1]*d[2],'Invalid raw mask length or encoding');
  let count=0;for(const v of bytes){assert(v===0||v===1,'Mask is not binary');count+=v;}
- const edits=new Map();let locked=false;
+ // A single changed-bit per voxel, allocated lazily; original binary bytes
+ // are never modified. No cumulative sparse-map or 10k-voxel ceiling.
+ const n=bytes.length,nb=Math.ceil(n/8),MAX=200000;
+ let bits=null,added=0,removed=0,version=0,locked=false;
  const writable=()=>assert(!locked,"Label is locked");
+ const changed=i=>bits?((bits[i>>3]>>(i&7))&1):0;
+ const atIndex=i=>bytes[i]^changed(i);
  function index(p){assert(Array.isArray(p)&&p.length===3&&p.every((x,i)=>Number.isInteger(x)&&x>=0&&x<d[i]),'Voxel out of bounds');return p[0]+d[0]*(p[1]+d[1]*p[2]);}
- function at(p){const i=index(p);return edits.get(i)??bytes[i];}
- function set(p,value){writable();assert(value===0||value===1,'Invalid binary edit');const i=index(p);assert(edits.has(i)||value===bytes[i]||edits.size<10000,'Edit limit reached');if(value===bytes[i])edits.delete(i);else edits.set(i,value);}
- function metrics(){let added=0,removed=0;for(const [i,v] of edits){if(v===1)added++;else removed++;}const m=b;const det=Math.abs(m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]));const revised=count+added-removed;return {original_voxels:count,edited_voxels:revised,added,removed,volume_ml:revised*det/1000,dice_to_original:count+revised?2*(count-removed)/(count+revised):null};}
- function patch(){return {schema:'pulmosimu.mask-patch/1',ct_sha256:study.source.sha256,mask_sha256:digest,structure:manifest.structure,edits:[...edits].sort((a,b)=>a[0]-b[0]).map(([index,value])=>({index,value})),review:'PENDING'};}
+ function at(p){return atIndex(index(p));}
+ function flip(i){if(!bits)bits=new Uint8Array(nb);const was=changed(i);bits[i>>3]^=1<<(i&7);if(bytes[i])removed+=was?-1:1;else added+=was?-1:1;}
+ function set(p,value){writable();assert(value===0||value===1,'Invalid binary edit');const i=index(p);if(atIndex(i)!==value){flip(i);version++;}}
+ const coord=i=>[i%d[0],Math.floor(i/d[0])%d[1],Math.floor(i/(d[0]*d[1]))];
+ function* changes(){if(bits)for(let b=0;b<bits.length;b++){let v=bits[b];while(v){const l=v&-v,i=b*8+31-Math.clz32(l);yield {index:i,value:bytes[i]^1};v^=l;}}}
+ function metrics(){const m=b;const det=Math.abs(m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]));const revised=count+added-removed;return {original_voxels:count,edited_voxels:revised,added,removed,volume_ml:revised*det/1000,dice_to_original:count+revised?2*(count-removed)/(count+revised):null};}
+ const identity={ct_sha256:study.source.sha256,mask_sha256:digest,structure:manifest.structure,review:'PENDING'};
+ function encode(a){let s='';for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode(...a.subarray(i,i+32768));return btoa(s);}
+ function patch(){return added+removed<=10000?{schema:'pulmosimu.mask-patch/1',...identity,edits:[...changes()]}:{schema:'pulmosimu.mask-patch/2',...identity,voxel_count:n,changed_count:added+removed,encoding:'xor-bitset-lsb0-base64',changed_bits:encode(bits)};}
  function transact(rows,reverse=false){
-  writable();
-  const next=new Map(edits),seen=new Set();
+  writable();assert(Array.isArray(rows)&&rows.length<=MAX,'Proposal exceeds 200,000 voxels; use a smaller ROI');
+  const seen=new Set(),indices=[];
   for(const [p,old,v] of rows){const i=index(p),was=reverse?v:old,value=reverse?old:v;
-   assert(!seen.has(i)&&(value===0||value===1)&&at(p)===was,'Draft changed. Cancel and retry.');seen.add(i);
-   if(value===bytes[i])next.delete(i);else next.set(i,value);
+   assert(!seen.has(i)&&(value===0||value===1)&&atIndex(i)===was,'Draft changed. Cancel and retry.');seen.add(i);if(was!==value)indices.push(i);
   }
-  assert(next.size<=10000,'Edit limit reached');
-  edits.clear();for(const [i,v] of next)edits.set(i,v);
+  for(const i of indices)flip(i);if(indices.length)version++;
+ }
+ function targetBits(p){
+  assert(p?.ct_sha256===identity.ct_sha256&&p.mask_sha256===digest&&p.structure===identity.structure&&p.review==='PENDING','Patch does not match the bound source and mask');
+  if(p.schema==='pulmosimu.mask-patch/1'){
+   assert(Array.isArray(p.edits)&&p.edits.length<=10000,'Invalid legacy patch edit count');
+   const out=new Uint8Array(nb);
+   for(const e of p.edits){assert(Number.isSafeInteger(e.index)&&e.index>=0&&e.index<n&&(e.value===0||e.value===1)&&!(out[e.index>>3]&(1<<(e.index&7))),'Invalid or duplicate patch edit');assert(e.value!==bytes[e.index],'Patch contains no-op edit');out[e.index>>3]|=1<<(e.index&7);}return out;
+  }
+  assert(p.schema==='pulmosimu.mask-patch/2'&&p.voxel_count===n&&p.encoding==='xor-bitset-lsb0-base64'&&typeof p.changed_bits==='string'&&p.changed_bits.length===4*Math.ceil(nb/3),'Invalid packed patch');
+  const str=atob(p.changed_bits);assert(str.length===nb,'Invalid packed patch length');const out=Uint8Array.from(str,c=>c.charCodeAt(0));
+  assert(n%8===0||out.at(-1)>>(n%8)===0,'Nonzero padding bits');
+  let total=0;for(let v of out){while(v){v&=v-1;total++;}}assert(total===p.changed_count,'Packed patch count mismatch');return out;
+ }
+ function planRestore(p){
+  const delta=targetBits(p);let size=0;for(let j=0;j<nb;j++){delta[j]^=bits?.[j]||0;let v=delta[j];while(v){v&=v-1;size++;}}
+  return {delta,size,version,get:i=>delta[i>>3]&(1<<(i&7))?[coord(i),atIndex(i),atIndex(i)^1]:undefined};
+ }
+ function applyDelta(delta,expectedVersion){
+  writable();assert(version===expectedVersion&&delta instanceof Uint8Array&&delta.length===nb&&(n%8===0||delta.at(-1)>>(n%8)===0),'Draft changed or invalid packed transaction');
+  let touched=false;for(let b=0;b<nb;b++){let v=delta[b];while(v){const l=v&-v;flip(b*8+31-Math.clz32(l));v^=l;touched=true;}}if(touched)version++;
  }
  function planPatch(p){
-  assert(p?.schema==='pulmosimu.mask-patch/1'&&p.ct_sha256===study.source.sha256&&p.mask_sha256===digest&&p.structure===manifest.structure&&p.review==='PENDING','Patch does not match the bound source and mask');
-  assert(Array.isArray(p.edits)&&p.edits.length<=10000,'Invalid patch edit count');
-  const next=new Map();
-  for(const e of p.edits){assert(Number.isSafeInteger(e.index)&&e.index>=0&&e.index<bytes.length&&(e.value===0||e.value===1)&&!next.has(e.index),'Invalid or duplicate patch edit');assert(e.value!==bytes[e.index],'Patch contains no-op edit');next.set(e.index,e.value);}
-  const union=new Set([...edits.keys(),...next.keys()]);
-  const rows=[];for(const i of union){const old=edits.get(i)??bytes[i],v=next.get(i)??bytes[i];if(old!==v)rows.push([[i%d[0],Math.floor(i/d[0])%d[1],Math.floor(i/(d[0]*d[1]))],old,v]);}
-  return rows.sort((a,b)=>Number(a[2]!==bytes[index(a[0])])-Number(b[2]!==bytes[index(b[0])]));
+  const q=planRestore(p);assert(q.size<=MAX,'Use packed restore for large patch');const rows=[];for(let b=0;b<nb;b++){let v=q.delta[b];while(v){const l=v&-v,i=b*8+31-Math.clz32(l);rows.push(q.get(i));v^=l;}}return rows;
  }
- return Object.freeze({at,set,metrics,patch,planPatch,transact,clear:()=>{writable();edits.clear()},materialize:()=>{const out=bytes.slice();for(const [i,v] of edits)out[i]=v;return out;},setLocked:v=>{locked=!!v},isLocked:()=>locked,ctSha:study.source.sha256,dims:Object.freeze(d.slice()),structure:manifest.structure,digest});
+ function materialize(){const out=bytes.slice();for(const {index,value} of changes())out[index]=value;return out;}
+ function packedMask(){const out=new Uint8Array(nb);for(let i=0;i<n;i++)if(bytes[i])out[i>>3]|=1<<(i&7);if(bits)for(let i=0;i<nb;i++)out[i]^=bits[i];return out;}
+ return Object.freeze({at,atIndex,set,metrics,patch,planPatch,planRestore,applyDelta,transact,changes,version:()=>version,clear:()=>{writable();if(added+removed){bits=null;added=removed=0;version++;}},materialize,packedMask,setLocked:v=>{locked=!!v},isLocked:()=>locked,ctSha:study.source.sha256,dims:Object.freeze(d.slice()),structure:manifest.structure,digest});
 }
-function connected(volume,seed,{lo,hi,radius,exclude=[],limit=10000}){
+function connected(volume,seed,{lo,hi,radius,exclude=[],limit=200000}){
  const {dims:d,spacing:sp}=volume;
  assert(d?.length===3&&sp?.length===3&&d.every(x=>Number.isSafeInteger(x)&&x>0)&&sp.every(x=>Number.isFinite(x)&&x>0),'Invalid volume geometry');
  assert(Number.isFinite(lo)&&Number.isFinite(hi)&&lo<=hi&&Number.isFinite(radius)&&radius>=.25&&radius<=25,'Invalid grow bounds');
@@ -58,7 +82,7 @@ function connected(volume,seed,{lo,hi,radius,exclude=[],limit=10000}){
  for(let i=0;i<q.length;i++)for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){const p=q[i].slice();p[axis]+=sign;add(p);}
  return q;
 }
-function polygon(dims,vertices,axes,fixed,limit=10000){
+function polygon(dims,vertices,axes,fixed,limit=200000){
  assert(vertices.length>=3&&vertices.length<=256&&axes.length===2&&new Set(axes).size===2&&axes.every(x=>[0,1,2].includes(x)),'Invalid polygon');
  const [a,b]=axes,c=3-a-b;
  assert(Number.isInteger(fixed)&&fixed>=0&&fixed<dims[c]&&vertices.every(p=>p.length===2&&p.every((v,i)=>Number.isInteger(v)&&v>=0&&v<dims[axes[i]])),'Polygon outside image');
@@ -74,7 +98,7 @@ function polygon(dims,vertices,axes,fixed,limit=10000){
 }
 // Signed-distance interpolation of two explicitly drawn contours, in the
 // physical in-plane metric. All output remains a bounded review proposal.
-function interpolate(dims,spacing,axes,A,B,limit=10000){
+function interpolate(dims,spacing,axes,A,B,limit=200000){
  const [a,b]=axes,c=3-a-b;
  assert(axes.length===2&&new Set(axes).size===2&&axes.every(x=>[0,1,2].includes(x))&&spacing.length===3&&spacing.every(v=>Number.isFinite(v)&&v>0),'Invalid interpolation geometry');
  if(A.fixed>B.fixed)[A,B]=[B,A];
