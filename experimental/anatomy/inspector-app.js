@@ -874,7 +874,7 @@ function installDraftTools(){
   if(!stroke||stroke.drag||bound!==seg)return;
   const list=stroke.packed?{delta:stroke.packed.delta}: [...stroke.points.values()];
   if(stroke.packed&&stroke.packed.version!==seg.version()){cancel();hint.textContent='Draft changed; reopen patch';return;}
-  if(applyChanges(list,false)){if(stroke.revisionId){revParent.set(seg,stroke.revisionId);revStatus('Restored '+stroke.revisionName+' · derived surface and route invalidated. Undo is available.');}undo.push(list);while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();redo=[];finish();}
+  if(applyChanges(list,false)){const restored=stroke.revisionId?{id:stroke.revisionId,name:stroke.revisionName}:null;if(restored)revParent.set(seg,restored.id);undo.push(list);while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();redo=[];finish();if(restored){revStatus('Restored '+restored.name+' · derived surface and route invalidated. Undo is available.');revComparison=true;}}
  };
  $('draft-cancel').onclick=cancel;
  for(const [id,reverse] of [['draft-undo',true],['draft-redo',false]])$(id).onclick=()=>{
