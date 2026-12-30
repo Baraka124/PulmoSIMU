@@ -19,7 +19,7 @@ function camera(route,k,roll=0){
  return {origin:p[k].slice(),forward,right:right.map((x,i)=>c*x+s*up[i]),up:up.map((x,i)=>c*x-s*right[i])};
 }
 function tracer(study,seg){
- check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&seg.patch().ct_sha256===study.source.sha256&&seg.patch().edits.length===0,'Unchanged exact airway mask required');
+ check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&(seg.ctSha??seg.patch().ct_sha256)===study.source.sha256&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Unchanged exact airway mask required');
  const inv=study.spatial.ras_mm_to_voxel,d=study.source.dimensions;
  const inside=p=>p.every((x,i)=>x>=0&&x<d[i]);
  return (origin,dir,maxMm)=>{
