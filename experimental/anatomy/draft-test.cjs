@@ -1,5 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 require('./segmentation-review.js');
+require('./segmentation-revisions.js');
+const location={search:'?referenceEmbed=1'}; // Existing pointer fixture is memory-only.
 const src=fs.readFileSync(__dirname+'/inspector-app.js','utf8');
 const controls=new Map(),$=id=>{
  if(!controls.has(id))controls.set(id,{valueAsNumber:({'draft-radius':2,'draft-min':-1024,'draft-max':-500})[id],
