@@ -873,7 +873,7 @@ function installDraftTools(){
  function clearPoints(){if(draftCloud){scene?.remove(draftCloud);draftCloud.geometry.dispose();draftCloud.material.dispose();draftCloud=null;}pointKey=null;}
  function clearSurface(){
   if(surfaceMesh){scene?.remove(surfaceMesh);surfaceMesh.geometry.dispose();surfaceMesh.material.dispose();surfaceMesh=null;}
-  if(surfaceData){surfaceData=null;$('draft-surface-view').hidden=true;}
+  if(surfaceData){surfaceData=null;$('draft-surface-view').hidden=true;$('draft-stage-overlay').hidden=true;}
  }
  function clear3D(){clearPoints();clearSurface();}
  function checkSurface(){if(surfaceData&&(seg!==surfaceData.seg||seg.version()!==surfaceData.version||state.volume!==surfaceData.volume||state.model!==surfaceData.model||state.qa!==surfaceData.qa))clearSurface();}
@@ -936,17 +936,24 @@ function installDraftTools(){
   });
  }catch(e){advancedStatus().textContent=e.message;}};
  function drawSurface(){
-  if(!surfaceData)return;const {vertices,triangles}=surfaceData.result,cv=$('draft-surface-canvas'),ctx=cv.getContext('2d');if(!ctx)return;
-  const w=cv.width,h=cv.height,angle=Number($('draft-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  if(!surfaceData)return;const {vertices,triangles}=surfaceData.result,angle=Number($('draft-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<vertices.length;i++) {const a=i%3;lo[a]=Math.min(lo[a],vertices[i]);hi[a]=Math.max(hi[a],vertices[i]);}
-  const mid=lo.map((x,i)=>(x+hi[i])/2),scale=.76*Math.min(w,h)/Math.max(1,Math.hypot(...hi.map((x,i)=>x-lo[i]))),points=[];
-  for(let i=0;i<vertices.length;i+=3){const x=vertices[i]-mid[0],y=vertices[i+1]-mid[1],z=vertices[i+2]-mid[2];points.push([w/2+scale*(ca*x+sa*y),h/2-scale*(z*.95+.31*(-sa*x+ca*y)),sa*x-ca*y]);}
-  const faces=[],step=Math.max(1,Math.ceil(triangles.length/3/18000));
-  for(let i=0;i<triangles.length;i+=3*step){const q=[points[triangles[i]],points[triangles[i+1]],points[triangles[i+2]]];faces.push({q,z:(q[0][2]+q[1][2]+q[2][2])/3});}
-  faces.sort((a,b)=>a.z-b.z);ctx.fillStyle='#151b20';ctx.fillRect(0,0,w,h);
-  for(const {q} of faces){const cross=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]);ctx.fillStyle=cross>0?'#64bcb0':'#367c79';ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);ctx.lineTo(q[1][0],q[1][1]);ctx.lineTo(q[2][0],q[2][1]);ctx.closePath();ctx.fill();}
-  ctx.fillStyle='#dbe4e6';ctx.font='11px system-ui';ctx.fillText('Native RAS · draft · '+(step>1?'sampled projection':'surface projection'),9,15);
+  const mid=lo.map((x,i)=>(x+hi[i])/2),extent=Math.max(1,Math.hypot(...hi.map((x,i)=>x-lo[i]))),step=Math.max(1,Math.ceil(triangles.length/3/18000));
+  const canvases=[$('draft-surface-canvas')];if(!state.model){const overlay=$('draft-stage-overlay');overlay.hidden=false;const c=$('draft-stage-canvas');if(overlay.clientWidth>20&&overlay.clientHeight>20){c.width=Math.min(1200,overlay.clientWidth*1.5);c.height=Math.min(900,overlay.clientHeight*1.5);}canvases.push(c);}
+  for(const cv of canvases){
+   const ctx=cv.getContext('2d');if(!ctx)continue;const w=cv.width,h=cv.height,scale=.84*Math.min(w,h)/extent,points=[];
+   for(let i=0;i<vertices.length;i+=3){const x=vertices[i]-mid[0],y=vertices[i+1]-mid[1],z=vertices[i+2]-mid[2];points.push([w/2+scale*(ca*x+sa*y),h/2-scale*(z*.95+.31*(-sa*x+ca*y)),scale*(sa*x-ca*y)]);}
+   const faces=[];for(let i=0;i<triangles.length;i+=3*step){const q=[points[triangles[i]],points[triangles[i+1]],points[triangles[i+2]]];faces.push({q,z:(q[0][2]+q[1][2]+q[2][2])/3});}
+   faces.sort((a,b)=>a.z-b.z);ctx.fillStyle='#151b20';ctx.fillRect(0,0,w,h);
+   for(const {q} of faces){const [a,b,c]=q,u=b.map((v,i)=>v-a[i]),v=c.map((v,i)=>v-a[i]),nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0],l=Math.hypot(nx,ny,nz)||1,shade=.45+.55*Math.abs((-.35*nx-.43*ny+.83*nz)/l);
+    ctx.fillStyle='rgb('+[104,199,186].map(x=>Math.round(x*shade)).join(',')+')';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();ctx.fill();}
+   ctx.fillStyle='#dbe4e6';ctx.font=(cv.id==='draft-stage-canvas'?'16':'11')+'px system-ui';ctx.fillText('Native RAS · '+seg.structure+' · draft · '+(step>1?'sampled projection':'surface projection'),12,22);
+  }
  }
+ let orbitDrag=null;
+ $('draft-stage-canvas').addEventListener('pointerdown',e=>{if(!surfaceData)return;orbitDrag={x:e.clientX,angle:Number($('draft-orbit').value)};e.currentTarget.setPointerCapture(e.pointerId)});
+ $('draft-stage-canvas').addEventListener('pointermove',e=>{if(!orbitDrag||!surfaceData)return;const angle=orbitDrag.angle+(e.clientX-orbitDrag.x)*.7;$('draft-orbit').value=String((angle+540)%360-180);drawSurface();});
+ for(const type of ['pointerup','lostpointercapture','pointercancel'])$('draft-stage-canvas').addEventListener(type,()=>{orbitDrag=null;});
  $('draft-orbit').oninput=drawSurface;
  $('draft-hide-surface').onclick=()=>{clearSurface();sync();advancedStatus().textContent='Draft preview cleared.';};
  $('draft-surface').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job)return;try{
@@ -1522,7 +1529,7 @@ if(new URLSearchParams(location.search).get('seg-phantom')==='1'){
    const a=Math.hypot(x-20,y-20,(z-14)*2),b=Math.hypot(x-30,y-27,(z-14)*2),hu=a<=8||b<=3?-850:50;i(352+2*(x+dims[0]*(y+dims[1]*z)),hu);
   }
   $('welcome-manual').click();await processFile(new File([buf],'SYNTHETIC_SEGMENTATION_TEST.nii',{type:'application/octet-stream'}));
-  if(state.volume&&$('ct-file-name').textContent==='SYNTHETIC_SEGMENTATION_TEST.nii'){$('nav-segmentation').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
+  if(state.volume&&$('ct-file-name').textContent==='SYNTHETIC_SEGMENTATION_TEST.nii'){$('nav-segmentation').click();if($('ui-layer-scale').checked)$('ui-layer-scale').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
  };
 }
 applyQa();renderReviewStatus();try{start3d();}catch(e){setMessage('WebGL unavailable; CT and native RAS draft previews remain available.','note');}receiveReference();
