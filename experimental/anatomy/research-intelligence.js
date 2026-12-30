@@ -34,7 +34,7 @@ function rank(rows){
  return {status,candidates:r.slice(0,8),score_gap:gap,compared_candidates:r.length,localization_verified:false};
 }
 function assess({study,seg,route,shaft=null,optics=null,localization=null,routeSha}){
- check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&seg.patch().edits.length===0&&route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study.source.sha256&&route.mask_sha256===seg.digest&&hash(routeSha),'Exact unchanged study, mask and route required');
+ check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0)&&route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study.source.sha256&&route.mask_sha256===seg.digest&&hash(routeSha),'Exact unchanged study, mask and route required');
  const p=route.points_ras_mm;check(Array.isArray(p)&&p.length>=2&&p.length<=12000,'Invalid route');
  let length=0,maxAngle=0;const vectors=[];
  for(let i=1;i<p.length;i++){const v=p[i].map((x,j)=>x-p[i-1][j]),l=Math.hypot(...v);check(finite(l)&&l>0,'Invalid route segment');length+=l;vectors.push(v.map(x=>x/l));}
