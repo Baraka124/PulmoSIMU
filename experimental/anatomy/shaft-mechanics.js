@@ -12,8 +12,8 @@ function resample(points,count){
  return {points:out,length,spacing:length/(n-1)};
 }
 function maskContact(study,seg,limit){
- check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&seg.patch().edits.length===0,'Exact unchanged lumen required');
- check(seg.patch().ct_sha256===study.source.sha256,'Lumen belongs to another CT');
+ check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Exact unchanged lumen required');
+ check((seg.ctSha??seg.patch().ct_sha256)===study.source.sha256,'Lumen belongs to another CT');
  const a=study.spatial.voxel_to_ras_mm,inv=study.spatial.ras_mm_to_voxel,d=study.source.dimensions,sp=study.spatial.spacing_mm;
  const axes=[0,1,2].map(j=>a.slice(0,3).map(r=>r[j]/sp[j]));
  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)check(Math.abs(dot(axes[i],axes[j]))<1e-5,'Sheared voxel frame unsupported');
@@ -32,7 +32,7 @@ function maskContact(study,seg,limit){
  };
 }
 function solve({route,study,seg,motion=null,movingStudy=null,movingSeg=null,phase=0,EI=5,stretch=2,wall=.5,anchor=.05,friction=.2,iterations=30}){
- check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&seg.patch().edits.length===0,'Unchanged source-linked J route required');
+ check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Unchanged source-linked J route required');
  check([EI,stretch,wall,anchor,friction].every(Number.isFinite)&&EI>=0&&EI<=500&&stretch>0&&stretch<=100&&wall>0&&wall<=100&&anchor>=0&&anchor<=10&&friction>=0&&friction<=1,'Invalid assumed material parameters');
  check(Number.isInteger(iterations)&&iterations>=0&&iterations<=50&&[0,1].includes(phase),'Only source endpoints supported; invalid iteration budget');
  const base=resample(route.points_ras_mm),rest=base.spacing;
