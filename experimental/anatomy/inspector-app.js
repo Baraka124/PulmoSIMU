@@ -750,6 +750,16 @@ function installDraftTools(){
  <label>New label <select id="draft-new-label"><option>airway_lumen</option><option>RUL</option><option>RML</option><option>RLL</option><option>LUL</option><option>LLL</option><option>pulmonary_artery</option><option>pulmonary_vein</option><option>lung</option></select></label><button id="draft-create-label">Create empty label</button>
  <label><input id="draft-lock" type="checkbox"> Lock active label</label>
  <button id="draft-nifti">Export draft NIfTI</button><button id="draft-obj">Export voxel surface OBJ</button>
+ <details id="draft-revisions" style="width:100%;border-top:1px solid #444;padding:8px 0"><summary><strong>Saved anatomical revisions</strong></summary>
+ <div style="display:flex;flex-direction:column;gap:7px;padding-top:8px">
+ <small>Explicit local snapshots of the active label. Reopen the exact CT and same base mask (or recreate the same empty label). No CT or mesh is saved here. Use approved research data only; browser storage is not encrypted by this app and can be cleared.</small>
+ <label>Revision name <input id="rev-name" type="text" maxlength="80" placeholder="e.g. Initial threshold"></label><button id="rev-save">Save current revision</button>
+ <label>Saved revision <select id="rev-list" aria-label="Saved revision"></select></label>
+ <button id="rev-compare">Compare with current draft</button><button id="rev-restore">Preview restore</button>
+ <button id="rev-export">Export revision JSON</button><label>Import revision JSON <input type="file" id="rev-import" accept=".json,application/json"></label>
+ <button id="rev-delete">Delete selected revision</button><button id="rev-clear">Clear all local revisions</button>
+ <div id="rev-status" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></div>
+ </div></details>
  <label>Tool <select id="draft-mode"><option value="move">Navigate</option><option value="paint">Paint</option><option value="erase">Erase</option><option value="range">Threshold brush</option><option value="grow">Seeded HU region (3D)</option><option value="polygon">Polygon add</option><option value="polygon-erase">Polygon erase</option><option value="polygon-interpolate">Interpolate contours</option></select></label>
  <label>Radius (mm) <input id="draft-radius" type="number" min=".25" max="25" step=".25" value="2" style="width:5em"></label>
  <label>Min HU <input id="draft-min" type="number" value="-1024" style="width:6em"></label>
@@ -781,19 +791,45 @@ function installDraftTools(){
  $('seg-metrics').before(panel);
  const mode=$('draft-mode'),hint=$('draft-hint'),axes={axial:[0,1],coronal:[0,2],sagittal:[1,2]};
  let bound=null,stroke=null,undo=[],redo=[],raf=0,vertices=[],polygonPlane=null,polygonCross=null,exclude=[],draftCloud=null,firstContour=null,job=null,surfaceMesh=null,surfaceData=null,pointKey=null,revisionKey='';
- const history=new WeakMap();
+ const history=new WeakMap(),revParent=new WeakMap(),revs=PulmoSegRevisions.localStore(),revAllowed=new URLSearchParams(location.search).get('referenceEmbed')!=='1';
+ let revScope=null,revRows=[],revLoaded=false,revBusy=false,revLoadSeq=0,revComparison=false,revBound=undefined,revAffine=null;
+ const revStatus=message=>{$('rev-status').textContent=message;};
+ $('draft-revisions').hidden=!revAllowed;
+ function revisionOptions(preferred){const select=$('rev-list'),id=preferred||select.value;select.replaceChildren();if(!revRows.length){const o=document.createElement('option');o.textContent='No saved revisions for this label';o.value='';select.append(o);}for(const r of revRows){const o=document.createElement('option');o.value=r.id;o.textContent=r.name+' · '+new Date(r.created_at).toLocaleString()+' · '+r.voxel_count.toLocaleString()+' vox';select.append(o);}if(revRows.some(r=>r.id===id))select.value=id;}
+ async function revisionRefresh(preferred){const seq=++revLoadSeq,scope=revScope;if(!scope)return;try{const rows=await revs.list(scope);if(seq!==revLoadSeq||scope!==revScope)return;revRows=rows;revLoaded=true;revisionOptions(preferred);if(!preferred)revStatus(rows.length?rows.length+' saved revisions for this exact source label.':'No saved revisions for this label. Save the current draft explicitly.');sync();}catch(e){if(seq===revLoadSeq){revLoaded=false;revStatus('Local storage unavailable: '+e.message);sync();}}}
+ function revisionSync(pending,locked){if(!revAllowed)return;
+  if(revBound!==seg){revBound=seg;revScope=null;revAffine=null;revRows=[];revLoaded=false;revComparison=false;revLoadSeq++;revisionOptions();if(seg){try{revAffine=currentStudy().spatial.voxel_to_ras_mm;revScope=PulmoSegRevisions.scope(seg,revAffine);revStatus('Finding saved revisions for this exact source label…');revisionRefresh();}catch(e){revStatus(e.message);}}else revStatus('Load a CT and matching base label to access revisions.');}
+  const available=!!revScope&&revLoaded&&!pending,selected=available&&revRows.some(r=>r.id===$('rev-list').value);
+  for(const id of ['rev-name','rev-save','rev-import'])$(id).disabled=!available;
+  for(const id of ['rev-list','rev-compare','rev-export','rev-delete'])$(id).disabled=!selected;
+  $('rev-restore').disabled=!selected||locked;
+  $('rev-clear').disabled=pending||revBusy;
+ }
+ function revisionContext(){if(!revAllowed||!seg||!revScope||!revLoaded||stroke||vertices.length||firstContour||job||revBusy)throw Error('Finish the current proposal first');return {seg,affine:revAffine,scope:revScope,version:seg.version(),volume:state.volume,id:$('rev-list').value};}
+ function revisionGuard(c){if(seg!==c.seg||state.volume!==c.volume||revScope!==c.scope||seg.version()!==c.version||stroke||vertices.length||firstContour||job)throw Error('Study or draft changed; operation canceled');}
+ async function revisionAction(fn){let c;try{c=revisionContext();revBusy=true;sync();await fn(c);}catch(e){revStatus('Revision operation: '+e.message);}finally{revBusy=false;sync();}}
+ function comparisonText(m){return 'Saved → current draft · '+m.saved_voxels.toLocaleString()+' → '+m.current_voxels.toLocaleString()+' voxels\n'+m.saved_ml.toFixed(3)+' → '+m.current_ml.toFixed(3)+' mL · Δ '+m.delta_ml.toFixed(3)+' mL\n+'+m.added_since_saved.toLocaleString()+' / −'+m.removed_since_saved.toLocaleString()+' voxels since saved · Dice '+(m.dice===null?'undefined':m.dice.toFixed(4))+' (agreement, not clinical accuracy).';}
+ async function selectedRevision(c){const r=await revs.get(c.id);revisionGuard(c);if(!r)throw Error('Saved revision no longer exists');const verified=await PulmoSegRevisions.verify(r,c.seg,c.affine);revisionGuard(c);return {r,...verified};}
+ $('rev-save').onclick=()=>revisionAction(async c=>{const r=await PulmoSegRevisions.capture(c.seg,c.affine,$('rev-name').value,revParent.get(c.seg)||null);revisionGuard(c);await revs.put(r);revisionGuard(c);revParent.set(c.seg,r.id);await revisionRefresh(r.id);revComparison=false;revStatus('Saved locally · '+r.name+' · '+r.voxel_count.toLocaleString()+' voxels · '+r.id.slice(0,12)+'. Export a JSON copy for portable recovery.');});
+ $('rev-compare').onclick=()=>revisionAction(async c=>{const {r,metrics}=await selectedRevision(c);revComparison=true;revStatus(r.name+'\n'+comparisonText(metrics));});
+ $('rev-restore').onclick=()=>revisionAction(async c=>{const {r,plan,metrics}=await selectedRevision(c);if(c.seg.isLocked())throw Error('Unlock label before restoring');if(!plan.size){revParent.set(c.seg,r.id);revStatus('Current draft already matches this revision.');return;}stroke={points:plan,packed:plan,revisionId:r.id,revisionName:r.name,drag:null,volume:state.volume,cross:state.cross.slice()};revComparison=false;revStatus('Restore preview · '+plan.size.toLocaleString()+' changed voxels. Apply proposal to restore; Cancel retains the current draft.\n'+comparisonText(metrics));repaint();});
+ $('rev-export').onclick=()=>revisionAction(async c=>{const {r}=await selectedRevision(c);download([JSON.stringify(r)+'\n'],'PulmoSIMU_'+c.seg.structure+'_revision_'+r.id.slice(0,16)+'.json','application/json');revStatus('Verified revision JSON exported · '+r.name+'. Exact CT and base mask still required.');});
+ $('rev-import').onchange=e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;revisionAction(async c=>{if(file.size>PulmoSegRevisions.MAX_RECORD+1)throw Error('Revision exceeds 46 MiB');const r=JSON.parse(await file.text());revisionGuard(c);await PulmoSegRevisions.verify(r,c.seg,c.affine);revisionGuard(c);const added=await revs.put(r);revisionGuard(c);await revisionRefresh(r.id);revStatus((added?'Imported verified revision · ':'Revision already stored · ')+r.name+'. Current mask unchanged.');});};
+ $('rev-delete').onclick=()=>revisionAction(async c=>{if(!confirm('Delete this saved revision from this browser? The current draft will not change.'))return;await revs.remove(c.id,c.scope);await revisionRefresh();revComparison=false;revStatus('Saved revision deleted. Current draft unchanged.');});
+ $('rev-clear').onclick=async()=>{if(!revAllowed||revBusy||stroke||job||vertices.length||firstContour||!confirm('Delete ALL PulmoSIMU saved label revisions in this browser? Export needed revisions first. The current draft will not change.'))return;revBusy=true;sync();try{await revs.clearAll();await revisionRefresh();revStatus('All locally saved revisions removed. Current draft unchanged.');}catch(e){revStatus(e.message);}finally{revBusy=false;sync();}};
+ $('rev-list').onchange=()=>{revComparison=false;revStatus('Select Compare or Preview restore. Current draft unchanged.');};
  function sync(){
   if(bound!==seg){cancelJob();clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
-  const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour||!!job;
+  const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour||!!job||revBusy;
   checkSurface();
   const list=$('draft-label');
   const labels=segLabels.list();
   const nextRevisionKey=labels.map(s=>s.ctSha+':'+s.structure+':'+s.digest+':'+s.version()).join('|');
-  if(revisionKey!==nextRevisionKey){revisionKey=nextRevisionKey;$('draft-advanced-status').textContent='Label revision changed. Run consistency checks or rebuild the preview again.';}
+  if(revisionKey!==nextRevisionKey){if(revComparison){revComparison=false;revStatus('Current draft changed. Compare again.');}revisionKey=nextRevisionKey;$('draft-advanced-status').textContent='Label revision changed. Run consistency checks or rebuild the preview again.';}
   const signature=labels.map(x=>x.structure+(x.isLocked()?' 🔒':'')).join('|');
   if(list.dataset.signature!==signature){list.replaceChildren();for(const x of labels){const o=document.createElement('option');o.value=x.structure;o.textContent=x.structure+(x.isLocked()?' (locked)':'');list.append(o);}list.dataset.signature=signature;}
   list.value=seg?.structure||'';
-  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke||locked||!!job;
+  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke||locked||!!job||revBusy;
   list.disabled=pending||!labels.length;
   $('draft-new-label').disabled=!state.volume||pending;
   $('draft-create-label').disabled=!state.volume||pending;
@@ -810,23 +846,24 @@ function installDraftTools(){
   $('draft-report').disabled=!surfaceData||!surfaceData.result.report||pending;
   $('draft-mesh-export').disabled=!surfaceData?.result.report?.refinement_gate_pass||pending;
   $('draft-orbit').disabled=!surfaceData;
-  $('draft-apply').disabled=locked||!!job||!stroke?.points.size||!!stroke.drag;
+  $('draft-apply').disabled=locked||!!job||revBusy||!stroke?.points.size||!!stroke.drag;
   $('draft-cancel').disabled=!stroke&&!vertices.length&&!firstContour;
   $('draft-undo').disabled=locked||pending||!undo.length;
   $('draft-redo').disabled=locked||pending||!redo.length;
   for(const id of ['seg-add','seg-remove','seg-clear'])$(id).disabled=!seg||pending||locked;
   $('seg-export').disabled=!seg||pending;
-  $('draft-close-polygon').disabled=!seg||locked||!!stroke||!!job||vertices.length<3;
+  $('draft-close-polygon').disabled=!seg||locked||!!stroke||!!job||revBusy||vertices.length<3;
   $('draft-exclude').disabled=!seg||locked||pending||exclude.length>=32;
   $('draft-exclude-clear').disabled=!seg||locked||pending||!exclude.length;
-  hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?(vertices.length?vertices.length+' contour vertices · close polygon to preview':mode.value==='grow'?'Click an HU seed. Radius bounds growth; '+exclude.length+' exclusion balls.':mode.value==='polygon-interpolate'?(firstContour?'First contour captured at slice '+(firstContour.fixed+1)+'. Scroll in the same plane and trace the second contour.':'Draw first contour, then close to capture it.'):mode.value.startsWith('polygon')?'Click contour vertices on one slice, then close polygon.':'Local draft · drag on a slice, then apply. Export patch before leaving.'):'Load CT and import a matching mask, or create an empty label.';
+  hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?(vertices.length?vertices.length+' contour vertices · close polygon to preview':mode.value==='grow'?'Click an HU seed. Radius bounds growth; '+exclude.length+' exclusion balls.':mode.value==='polygon-interpolate'?(firstContour?'First contour captured at slice '+(firstContour.fixed+1)+'. Scroll in the same plane and trace the second contour.':'Draw first contour, then close to capture it.'):mode.value.startsWith('polygon')?'Click contour vertices on one slice, then close polygon.':'Local draft · drag on a slice, then apply. Save a revision or export before leaving.'):'Load CT and import a matching mask, or create an empty label.';
   if(locked)hint.textContent='Label locked · export or select another label.';
   if(job)hint.textContent='Local calculation in progress · cancel is available.';
+  revisionSync(pending,locked);
  }
  function repaint(){
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
  }
- function cancel(){stroke=null;vertices=[];firstContour=null;polygonPlane=null;polygonCross=null;sync();repaint();}
+ function cancel(){if(stroke?.revisionId)revStatus('Restore canceled. Current draft unchanged.');stroke=null;vertices=[];firstContour=null;polygonPlane=null;polygonCross=null;sync();repaint();}
  function applyChanges(list,reverse){
   try{if(list.delta)seg.applyDelta(list.delta,seg.version());else seg.transact(list,reverse);return true;}catch(e){hint.textContent=e.message;return false;}
  }
@@ -837,7 +874,7 @@ function installDraftTools(){
   if(!stroke||stroke.drag||bound!==seg)return;
   const list=stroke.packed?{delta:stroke.packed.delta}: [...stroke.points.values()];
   if(stroke.packed&&stroke.packed.version!==seg.version()){cancel();hint.textContent='Draft changed; reopen patch';return;}
-  if(applyChanges(list,false)){undo.push(list);while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();redo=[];finish();}
+  if(applyChanges(list,false)){if(stroke.revisionId){revParent.set(seg,stroke.revisionId);revStatus('Restored '+stroke.revisionName+' · derived surface and route invalidated. Undo is available.');}undo.push(list);while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();redo=[];finish();}
  };
  $('draft-cancel').onclick=cancel;
  for(const [id,reverse] of [['draft-undo',true],['draft-redo',false]])$(id).onclick=()=>{
@@ -862,7 +899,7 @@ function installDraftTools(){
   }else{const points=PulmoSegmentation.polygon(state.volume.dims,vertices,a,contour.fixed);vertices=[];polygonPlane=null;proposalFor(points,mode.value==='polygon-erase'?0:1);}
  }catch(e){hint.textContent=e.message;}};
  $('draft-import').addEventListener('change',async e=>{const file=e.target.files?.[0],original=seg,prior=seg?.version();e.target.value='';if(!file||!original||job||vertices.length||firstContour)return;
-  try{if(file.size>46*1024*1024)throw Error('Patch exceeds size limit');const patch=JSON.parse(await file.text());if(seg!==original||stroke||job||seg.version()!==prior||seg.isLocked())throw Error('Mask or draft changed');const packed=seg.planRestore(patch);if(!packed.size){hint.textContent='Patch already matches current draft';return;}stroke={points:packed,packed,drag:null,volume:state.volume,cross:state.cross.slice()};sync();repaint();}catch(e){hint.textContent=e.message;}
+  try{if(file.size>46*1024*1024)throw Error('Patch exceeds size limit');const patch=JSON.parse(await file.text());if(seg!==original||stroke||job||revBusy||seg.version()!==prior||seg.isLocked())throw Error('Mask or draft changed');const packed=seg.planRestore(patch);if(!packed.size){hint.textContent='Patch already matches current draft';return;}stroke={points:packed,packed,drag:null,volume:state.volume,cross:state.cross.slice()};sync();repaint();}catch(e){hint.textContent=e.message;}
  });
  mode.onchange=()=>{vertices=[];firstContour=null;polygonPlane=null;sync();repaint();};
  function download(parts,name,type){const url=URL.createObjectURL(new Blob(parts,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -874,7 +911,7 @@ function installDraftTools(){
   const dims=study.source.dimensions,n=dims.reduce((a,b)=>a*b,1);
   if(n>250000000||n+segLabels.list().reduce((a,s)=>a+s.dims.reduce((x,y)=>x*y,1),0)>250000000)throw Error('Label memory budget reached');
   const bytes=new Uint8Array(n),digest=await sha256(bytes.buffer);
-  if(state.volume!==volume||seg!==prior||stroke||vertices.length||firstContour||job)throw Error('Study or draft changed');
+  if(state.volume!==volume||seg!==prior||stroke||vertices.length||firstContour||job||revBusy)throw Error('Study or draft changed');
   const manifest={schema:'pulmosimu.mask/1',ct_sha256:study.source.sha256,mask_sha256:digest,dimensions:dims,structure:kind,encoding:'uint8-x-fast-binary',voxel_to_ras_mm:study.spatial.voxel_to_ras_mm};
   seg=segLabels.register(PulmoSegmentation.bind(study,manifest,bytes,digest));segDigest=seg.digest;updateSegUI('Empty manual label · no source anatomy inferred');renderSlices();
  }catch(e){hint.textContent=e.message;}};
@@ -1004,12 +1041,13 @@ function installDraftTools(){
   const mask=seg.packedMask(),affine=currentStudy().spatial.voxel_to_ras_mm;
   launch('mesh',{dims:seg.dims,mask,affine,stride:Number($('draft-stride').value),algorithm:$('draft-algorithm').value,smoothIterations:Number($('draft-smooth').value),reduction:Number($('draft-reduction').value),maxDisplacement:Number($('draft-displacement').value)},[mask.buffer],result=>{
    clearSurface();result.report={...result.report,source_ct_sha256:seg.ctSha,base_mask_sha256:seg.digest,structure:seg.structure,session_revision:seg.version(),voxel_to_ras_mm:affine,dims:seg.dims,source_glb_sha256:registration()?state.meshSha:null,source_glb_registration_matched:registration(),review:'PENDING'};
+   const exactSaved=revRows.find(r=>r.packed_mask_sha256===result.report.packed_mask_sha256);if(exactSaved)result.report.exact_saved_revision_id=exactSaved.id;
    surfaceData={result,seg,version:seg.version(),volume:state.volume,model:state.model,qa:state.qa};$('draft-compare').value='final';$('draft-surface-view').hidden=false;drawSurface();
    $('draft-mesh-qa').textContent=meshSummary(result.report);
    advancedStatus().textContent=renderOverlay();sync();
   });
  }catch(e){advancedStatus().textContent=e.message;}};
- function enabled(){return seg&&!job&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
+ function enabled(){return seg&&!job&&!revBusy&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
  function index([x,y,z]){const [w,h]=state.volume.dims;return x+w*(y+h*z);}
  function sample(e,plane,cv){
   const s=stroke;if(!s||s.drag!==e.pointerId||s.plane!==plane)return;
@@ -1071,7 +1109,7 @@ function installDraftTools(){
  }
  new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancelJob();cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
  sync();
- return {sync,enabled,update3D,clear3D,roiOutline,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
+ return {sync,enabled,update3D,clear3D,roiOutline,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job||revBusy,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
 }
 const draftTools=installDraftTools();
 
