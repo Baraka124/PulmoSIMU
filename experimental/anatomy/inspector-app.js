@@ -762,10 +762,19 @@ function installDraftTools(){
  <label><input id="draft-3d" type="checkbox"> Show sampled edited voxels in registered 3D</label>
  <div style="width:100%;border-top:1px solid #444;padding-top:8px"><strong>Volumetric tools · crosshair ROI</strong></div>
  <label>ROI half-width (mm) <input id="draft-roi" type="number" min="1" max="50" value="10" style="width:5em"></label>
- <label>Operation <select id="draft-operation"><option value="dilate">Dilate</option><option value="erode">Erode</option><option value="open">Open · remove small protrusions</option><option value="close">Close · fill small gaps</option><option value="keep-component">Keep crosshair-connected component</option><option value="threshold-add">HU threshold · add</option><option value="threshold-replace">HU threshold · replace ROI</option><option value="otsu-low">Adaptive Otsu · lower-HU class</option><option value="otsu-high">Adaptive Otsu · higher-HU class</option></select></label>
+ <label>Operation <select id="draft-operation"><option value="dilate">Dilate</option><option value="erode">Erode</option><option value="open">Open · remove small protrusions</option><option value="close">Close · fill small gaps</option><option value="keep-component">Keep crosshair-connected component</option><option value="fill-cavities">Fill enclosed cavities (ROI)</option><option value="threshold-add">HU threshold · add</option><option value="threshold-replace">HU threshold · replace ROI</option><option value="otsu-low">Adaptive Otsu · lower-HU class</option><option value="otsu-high">Adaptive Otsu · higher-HU class</option></select></label>
+ <label>Cavity max (mm³) <input id="draft-cavity" type="number" min="1" max="5000" value="100" style="width:5em"></label>
  <button id="draft-process">Preview operation</button><button id="draft-audit">Check label consistency</button><button id="draft-job-cancel">Cancel calculation</button>
+ <div style="width:100%;border-top:1px solid #444;padding-top:8px"><strong>Surface reconstruction & QA</strong></div>
+ <label>Method <select id="draft-algorithm"><option value="tetra">Interpolated · marching tetrahedra</option><option value="voxel">Voxel-cell boundary</option></select></label>
  <label>Surface sampling <select id="draft-stride"><option value="1">Native voxels</option><option value="2">2× blocks</option><option value="4" selected>4× blocks</option><option value="8">8× blocks</option></select></label>
+ <label>Smoothing <select id="draft-smooth"><option value="0">Off</option><option value="2">2 iterations</option><option value="4">4 iterations</option><option value="8">8 iterations</option></select></label>
+ <label>Target reduction <select id="draft-reduction"><option value="0">Off</option><option value="25">25%</option><option value="50">50%</option></select></label>
+ <label>Max displacement <select id="draft-displacement"><option value="0.5">0.5 mm</option><option value="0.75" selected>0.75 mm</option><option value="1">1 mm</option><option value="2">2 mm</option></select></label>
  <button id="draft-surface">Rebuild draft preview</button><button id="draft-hide-surface">Clear preview</button>
+ <label>Compare <select id="draft-compare"><option value="final">Refined output</option><option value="raw">Before refinement</option></select></label>
+ <button id="draft-mesh-export">Export output OBJ</button><button id="draft-report">Export mesh QA JSON</button>
+ <div id="draft-mesh-qa" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px" role="status"></div>
  <div id="draft-surface-view" style="width:100%" hidden><canvas id="draft-surface-canvas" width="360" height="250" style="width:100%;background:#151b20;border-radius:4px" aria-label="Rotatable draft surface in native CT coordinates"></canvas><label>Orbit <input id="draft-orbit" type="range" min="-180" max="180" value="0"></label></div>
  <div id="draft-advanced-status" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere" role="status"></div>
  <small id="draft-hint" role="status"></small>`;
@@ -796,7 +805,10 @@ function installDraftTools(){
   $('draft-job-cancel').disabled=!job;
   $('draft-surface').disabled=!seg||pending;
   $('draft-hide-surface').disabled=!surfaceData;
-  $('draft-stride').disabled=!seg||pending;
+  for(const id of ['draft-stride','draft-algorithm','draft-smooth','draft-reduction','draft-displacement'])$(id).disabled=!seg||pending;
+  $('draft-compare').disabled=!surfaceData?.result.originalVertices||pending;
+  $('draft-report').disabled=!surfaceData||!surfaceData.result.report||pending;
+  $('draft-mesh-export').disabled=!surfaceData?.result.report?.refinement_gate_pass||pending;
   $('draft-orbit').disabled=!surfaceData;
   $('draft-apply').disabled=locked||!!job||!stroke?.points.size||!!stroke.drag;
   $('draft-cancel').disabled=!stroke&&!vertices.length&&!firstContour;
@@ -873,7 +885,7 @@ function installDraftTools(){
  function clearPoints(){if(draftCloud){scene?.remove(draftCloud);draftCloud.geometry.dispose();draftCloud.material.dispose();draftCloud=null;}pointKey=null;}
  function clearSurface(){
   if(surfaceMesh){scene?.remove(surfaceMesh);surfaceMesh.geometry.dispose();surfaceMesh.material.dispose();surfaceMesh=null;}
-  if(surfaceData){surfaceData=null;$('draft-surface-view').hidden=true;$('draft-stage-overlay').hidden=true;}
+  if(surfaceData){surfaceData=null;$('draft-surface-view').hidden=true;$('draft-stage-overlay').hidden=true;$('draft-mesh-qa').textContent='';}
  }
  function clear3D(){clearPoints();clearSurface();}
  function checkSurface(){if(surfaceData&&(seg!==surfaceData.seg||seg.version()!==surfaceData.version||state.volume!==surfaceData.volume||state.model!==surfaceData.model||state.qa!==surfaceData.qa))clearSurface();}
@@ -900,7 +912,7 @@ function installDraftTools(){
  function launch(kind,input,transfers,done){
   if(job)throw Error('A calculation is already running');
   const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
-  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG05'),finishJob=(message,result)=>{
+  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG05C'),finishJob=(message,result)=>{
    if(job?.worker!==w)return;cancelJob();sync();
    if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
    if(message){advancedStatus().textContent=message;return;}try{done(result);}catch(e){advancedStatus().textContent=e.message;}
@@ -924,7 +936,7 @@ function installDraftTools(){
    for(let z=r.lo[2];z<=r.hi[2];z++)for(let y=r.lo[1];y<=r.hi[1];y++)for(let x=r.lo[0];x<=r.hi[0];x++)hu[k++]=state.volume.voxel(x,y,z);
    transfer.push(hu.buffer);
   }
-  launch('operate',{dims,spacing,center,half,operation,affine,radius:$('draft-radius').valueAsNumber,mask,hu,min:$('draft-min').valueAsNumber,max:$('draft-max').valueAsNumber},transfer,result=>{
+  launch('operate',{dims,spacing,center,half,operation,affine,radius:$('draft-radius').valueAsNumber,cavityLimit:$('draft-cavity').valueAsNumber,mask,hu,min:$('draft-min').valueAsNumber,max:$('draft-max').valueAsNumber},transfer,result=>{
    const [w,h]=dims,rows=Array.from(result.indices,(i,j)=>[[i%w,Math.floor(i/w)%h,Math.floor(i/(w*h))],seg.atIndex(i),result.values[j]]);
    propose(rows);advancedStatus().textContent=result.detail+' · '+rows.length.toLocaleString()+' proposed changes · Apply proposal to commit.';
   });
@@ -936,7 +948,7 @@ function installDraftTools(){
   });
  }catch(e){advancedStatus().textContent=e.message;}};
  function drawSurface(){
-  if(!surfaceData)return;const {vertices,triangles}=surfaceData.result,angle=Number($('draft-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  if(!surfaceData)return;const {vertices,triangles,view}=selectedMesh(),angle=Number($('draft-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<vertices.length;i++) {const a=i%3;lo[a]=Math.min(lo[a],vertices[i]);hi[a]=Math.max(hi[a],vertices[i]);}
   const mid=lo.map((x,i)=>(x+hi[i])/2),extent=Math.max(1,Math.hypot(...hi.map((x,i)=>x-lo[i]))),step=Math.max(1,Math.ceil(triangles.length/3/18000));
   const canvases=[$('draft-surface-canvas')];if(!state.model){const overlay=$('draft-stage-overlay');overlay.hidden=false;const c=$('draft-stage-canvas');if(overlay.clientWidth>20&&overlay.clientHeight>20){c.width=Math.min(1200,overlay.clientWidth*1.5);c.height=Math.min(900,overlay.clientHeight*1.5);}canvases.push(c);}
@@ -947,7 +959,7 @@ function installDraftTools(){
    faces.sort((a,b)=>a.z-b.z);ctx.fillStyle='#151b20';ctx.fillRect(0,0,w,h);
    for(const {q} of faces){const [a,b,c]=q,u=b.map((v,i)=>v-a[i]),v=c.map((v,i)=>v-a[i]),nx=u[1]*v[2]-u[2]*v[1],ny=u[2]*v[0]-u[0]*v[2],nz=u[0]*v[1]-u[1]*v[0],l=Math.hypot(nx,ny,nz)||1,shade=.45+.55*Math.abs((-.35*nx-.43*ny+.83*nz)/l);
     ctx.fillStyle='rgb('+[104,199,186].map(x=>Math.round(x*shade)).join(',')+')';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();ctx.fill();}
-   ctx.fillStyle='#dbe4e6';ctx.font=(cv.id==='draft-stage-canvas'?'16':'11')+'px system-ui';ctx.fillText('Native RAS · '+seg.structure+' · draft · '+(step>1?'sampled projection':'surface projection'),12,22);
+   ctx.fillStyle='#dbe4e6';ctx.font=(cv.id==='draft-stage-canvas'?'16':'11')+'px system-ui';ctx.fillText('Native RAS · '+seg.structure+' · '+view+' · '+(step>1?'sampled projection':'surface projection'),12,22);
   }
  }
  let orbitDrag=null;
@@ -956,17 +968,45 @@ function installDraftTools(){
  for(const type of ['pointerup','lostpointercapture','pointercancel'])$('draft-stage-canvas').addEventListener(type,()=>{orbitDrag=null;});
  $('draft-orbit').oninput=drawSurface;
  $('draft-hide-surface').onclick=()=>{clearSurface();sync();advancedStatus().textContent='Draft preview cleared.';};
+ function selectedMesh(){
+  const r=surfaceData.result,raw=$('draft-compare').value==='raw'&&r.originalVertices;
+  return raw?{vertices:r.originalVertices,triangles:r.originalTriangles,view:'before refinement'}:{vertices:r.vertices,triangles:r.triangles,view:'draft output'};
+ }
+ function renderOverlay(){
+  if(surfaceMesh){scene?.remove(surfaceMesh);surfaceMesh.geometry.dispose();surfaceMesh.material.dispose();surfaceMesh=null;}
+  if(!surfaceData||!scene||!registration())return 'Native RAS preview only · source GLB registration not verified.';
+  const {vertices,triangles}=selectedMesh(),xyz=new Float32Array(vertices.length);
+  for(let i=0;i<xyz.length;i+=3){const p=window.PulmoNiftiSource.getWorldFromRAS(Array.from(vertices.subarray(i,i+3)),state.qa);if(!p.every(Number.isFinite))throw Error('Invalid registered preview vertex');xyz.set(p,i);}
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(xyz,3));geometry.setIndex(new THREE.BufferAttribute(triangles,1));geometry.computeVertexNormals();
+  surfaceMesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x42c8b3,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false}));surfaceMesh.renderOrder=11;scene.add(surfaceMesh);return 'Separate registered draft overlay · exact source transform matched.';
+ }
+ function meshSummary(report){
+  const n=x=>Number(x).toLocaleString(undefined,{maximumFractionDigits:0}),p=x=>x===null?'undefined':Number(x).toFixed(2),r=report,raw=r.raw,f=r.final;
+  return (r.refinement_gate_pass?'Local mesh QA passed':'Local mesh QA flagged · export withheld')+' · '+(r.algorithm.startsWith('marching')?'interpolated isosurface':'voxel-cell boundary')+' · '+(r.stride===1?'native lattice':r.stride+'× approximate occupancy blocks')+
+  '\nTriangles: '+n(raw.triangles)+' → '+n(f.triangles)+' ('+p(r.reduction_achieved_pct)+'% reduction)' +
+  '\nMask volume: '+p(r.mask_volume_mm3/1000)+' mL · surface '+p(raw.signed_volume_mm3/1000)+' → '+p(f.signed_volume_mm3/1000)+' mL' +
+  '\nRefinement volume change: '+p(r.refinement_volume_change_pct)+'% · output vs mask: '+p(r.final_vs_mask_volume_pct)+'%' +
+  '\nArea: '+p(raw.area_mm2/100)+' → '+p(f.area_mm2/100)+' cm² · components '+raw.connected_components+' → '+f.connected_components+' · Euler '+raw.euler+' → '+f.euler+
+  '\nBoundary edges '+f.boundary_edges+' · loops '+f.boundary_loops+' · non-manifold edges/vertices '+f.nonmanifold_edges+'/'+f.nonmanifold_vertices+' · orientation conflicts '+f.orientation_conflicts+
+  '\nSmoothing '+r.smoothing_accepted+'/'+r.smoothing_requested+' · displacement ≤ '+p(r.conservative_vertex_displacement_mm)+' mm (limit '+r.displacement_bound_mm+' mm)'+
+  '\nReduction: '+r.decimation_status+' · '+r.smoothing_status+
+  '\nNative affine round-trip '+r.affine_roundtrip_max_mm.toExponential(2)+' mm. No global self-intersection, spatial-overlap or clinical validation.';
+ }
+ $('draft-compare').onchange=()=>{try{drawSurface();advancedStatus().textContent=renderOverlay();}catch(e){advancedStatus().textContent=e.message;}};
+ $('draft-report').onclick=()=>{checkSurface();if(!surfaceData?.result.report)return;const r=surfaceData.result.report;download([JSON.stringify(r,null,2)+'\n'],'PulmoSIMU_'+seg.structure+'_DRAFT_mesh_QA_'+seg.ctSha.slice(0,12)+'.json','application/json');};
+ $('draft-mesh-export').onclick=()=>{checkSurface();if(!surfaceData?.result.report?.refinement_gate_pass)return;try{
+  const {vertices,triangles,report:r}=surfaceData.result,parts=['# PulmoSIMU unreviewed output in native RAS mm\n# CT '+seg.ctSha+' base '+seg.digest+' packed mask '+r.packed_mask_sha256+'\n# '+r.algorithm+' stride '+r.stride+'; no clinical or simulation admission\no '+seg.structure+'_DRAFT\n'];
+  let chunk='';for(let i=0;i<vertices.length;i+=3){chunk+='v '+vertices[i]+' '+vertices[i+1]+' '+vertices[i+2]+'\n';if(chunk.length>500000){parts.push(chunk);chunk='';}}
+  for(let i=0;i<triangles.length;i+=3){chunk+='f '+(triangles[i]+1)+' '+(triangles[i+1]+1)+' '+(triangles[i+2]+1)+'\n';if(chunk.length>500000){parts.push(chunk);chunk='';}}parts.push(chunk);
+  download(parts,'PulmoSIMU_'+seg.structure+'_DRAFT_mesh_'+seg.ctSha.slice(0,12)+'.obj','text/plain');advancedStatus().textContent='Exported the output mesh in RAS mm; export its QA report separately. Mask and source GLB unchanged.';
+ }catch(e){advancedStatus().textContent=e.message;}};
  $('draft-surface').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job)return;try{
   const mask=seg.packedMask(),affine=currentStudy().spatial.voxel_to_ras_mm;
-  launch('surface',{dims:seg.dims,mask,affine,stride:Number($('draft-stride').value)},[mask.buffer],result=>{
-   clearSurface();surfaceData={result,seg,version:seg.version(),volume:state.volume,model:state.model,qa:state.qa};$('draft-surface-view').hidden=false;drawSurface();
-   let description='Native RAS preview only; source GLB registration not verified.';
-   if(scene&&registration()){
-    const xyz=new Float32Array(result.vertices.length);for(let i=0;i<xyz.length;i+=3){const p=window.PulmoNiftiSource.getWorldFromRAS(Array.from(result.vertices.subarray(i,i+3)),state.qa);if(!p.every(Number.isFinite))throw Error('Invalid registered preview vertex');xyz.set(p,i);}
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(xyz,3));geometry.setIndex(new THREE.BufferAttribute(result.triangles,1));geometry.computeVertexNormals();
-    surfaceMesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x42c8b3,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false}));surfaceMesh.renderOrder=11;scene.add(surfaceMesh);description='Registered separate draft overlay on matched source GLB.';
-   }
-   advancedStatus().textContent=description+' '+result.quads.toLocaleString()+' boundary quads · '+(result.stride===1?'native voxel boundary':'approximate '+result.stride+'× occupancy blocks')+' · no surface smoothing or clinical promotion.';sync();
+  launch('mesh',{dims:seg.dims,mask,affine,stride:Number($('draft-stride').value),algorithm:$('draft-algorithm').value,smoothIterations:Number($('draft-smooth').value),reduction:Number($('draft-reduction').value),maxDisplacement:Number($('draft-displacement').value)},[mask.buffer],result=>{
+   clearSurface();result.report={...result.report,source_ct_sha256:seg.ctSha,base_mask_sha256:seg.digest,structure:seg.structure,session_revision:seg.version(),voxel_to_ras_mm:affine,dims:seg.dims,source_glb_sha256:registration()?state.meshSha:null,source_glb_registration_matched:registration(),review:'PENDING'};
+   surfaceData={result,seg,version:seg.version(),volume:state.volume,model:state.model,qa:state.qa};$('draft-compare').value='final';$('draft-surface-view').hidden=false;drawSurface();
+   $('draft-mesh-qa').textContent=meshSummary(result.report);
+   advancedStatus().textContent=renderOverlay();sync();
   });
  }catch(e){advancedStatus().textContent=e.message;}};
  function enabled(){return seg&&!job&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
