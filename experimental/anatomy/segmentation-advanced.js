@@ -21,7 +21,7 @@ function otsu(hu){
  let w=0,t=0,best=-1,threshold=min;for(let i=min;i<max;i++){w+=bins[i];t+=i*bins[i];if(!w||w===n)continue;const q=w*(n-w)*(t/w-(s-t)/(n-w))**2;if(q>best){best=q;threshold=i;}}
  return threshold-1100;
 }
-function operate({dims:d,spacing:sp,affine,center,half,radius,mask,operation,hu,min,max}){
+function operate({dims:d,spacing:sp,affine,center,half,radius,mask,operation,hu,min,max,cavityLimit}){
  geom(d);checkPacked(mask,d);const r=roi(d,sp,center,half),{lo,hi,shape}=r,n=product(shape),base=p=>inside(p,d)?bit(mask,idx(p,d)):0;
  const native=i=>[lo[0]+i%shape[0],lo[1]+Math.floor(i/shape[0])%shape[1],lo[2]+Math.floor(i/(shape[0]*shape[1]))];
  let calculate,detail='';
@@ -38,6 +38,20 @@ function operate({dims:d,spacing:sp,affine,center,half,radius,mask,operation,hu,
   const seen=new Uint8Array(n),q=new Int32Array(n),local=p=>idx(p.map((v,i)=>v-lo[i]),shape);let tail=1;q[0]=local(center);seen[q[0]]=1;
   for(let head=0;head<tail;head++){const p=native(q[head]);for(let a=0;a<3;a++)for(const step of [-1,1]){const v=p.slice();v[a]+=step;if(v[a]<lo[a]||v[a]>hi[a]||!base(v))continue;const k=local(v);if(!seen[k]){seen[k]=1;q[tail++]=k;}}}
   calculate=(_,i)=>seen[i];detail='Keep crosshair-connected component (6-neighbour) inside ROI; outside unchanged · '+tail+' occupied voxels retained';
+ }else if(operation==='fill-cavities'){
+  // Only fully enclosed six-neighbour background components in this ROI.
+  // Never fill a component that reaches its ROI boundary, regardless of size.
+  const a=affine,det=Math.abs(a[0][0]*(a[1][1]*a[2][2]-a[1][2]*a[2][1])-a[0][1]*(a[1][0]*a[2][2]-a[1][2]*a[2][0])+a[0][2]*(a[1][0]*a[2][1]-a[1][1]*a[2][0]));
+  need(Number.isFinite(det)&&det>0&&Number.isFinite(cavityLimit)&&cavityLimit>=1&&cavityLimit<=5000,'Cavity limit must be 1–5000 mm³');
+  const seen=new Uint8Array(n),fill=new Uint8Array(n),q=new Int32Array(n),local=p=>idx(p.map((v,i)=>v-lo[i]),shape);let filled=0,large=0,total=0;
+  for(let i=0;i<n;i++){if(seen[i])continue;seen[i]=1;const first=native(i);if(base(first))continue;
+   let tail=1,touches=false;q[0]=i;
+   for(let head=0;head<tail;head++){const p=native(q[head]);if(p.some((v,j)=>v===lo[j]||v===hi[j]))touches=true;
+    for(let a=0;a<3;a++)for(const step of [-1,1]){const v=p.slice();v[a]+=step;if(v[a]<lo[a]||v[a]>hi[a])continue;const k=local(v);if(seen[k])continue;seen[k]=1;if(!base(v))q[tail++]=k;}
+   }
+   if(touches)continue;if(tail*det>cavityLimit+1e-9){large++;continue;}total+=tail;need(total<=MAX,'Cavity proposal exceeds 200,000 voxels; reduce ROI or limit');filled++;for(let j=0;j<tail;j++)fill[q[j]]=1;
+  }
+  calculate=(p,i)=>Number(base(p)||fill[i]);detail='Enclosed background (6-neighbour): '+filled+' cavities proposed, '+large+' above '+cavityLimit+' mm³ retained; ROI-boundary-connected background never filled. Explicit review required.';
  }else if(['threshold-add','threshold-replace','otsu-low','otsu-high'].includes(operation)){
   need(hu instanceof Float32Array&&hu.length===n,'HU ROI missing');
   let low=min,high=max;
