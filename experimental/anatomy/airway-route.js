@@ -4,7 +4,7 @@ const check=(v,m)=>{if(!v)throw Error(m)};
 const dist=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 function open(study,seg,source){
- check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&seg.patch().edits.length===0,'Load unchanged airway mask');
+ check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Load unchanged airway mask');
  check(source?.schema==='pulmosimu.airway-skeleton/1'&&source.ct_sha256===study.source.sha256&&hash(seg.digest)&&source.mask_sha256===seg.digest&&source.structure==='airway_lumen'&&source.navigation_allowed===false,'Skeleton identity or status mismatch');
  const a=study.spatial.voxel_to_ras_mm,inv=study.spatial.ras_mm_to_voxel,d=study.source.dimensions,sp=study.spatial.spacing_mm;
  const col=j=>a.slice(0,3).map(r=>r[j]);
@@ -53,7 +53,7 @@ function open(study,seg,source){
  function plan(start,end,diameter,margin=.5,{maxClearanceSamples=5000000}={}){
   check(Number.isInteger(maxClearanceSamples)&&maxClearanceSamples>=1&&maxClearanceSamples<=5000000,'Invalid total clearance budget');
   const work={cache:new Map(),remaining:maxClearanceSamples};
-  check(seg.patch().edits.length===0,'Mask edited; rebuild skeleton');
+  check((typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Mask edited; rebuild skeleton');
   check([start,end].every(i=>Number.isInteger(i)&&i>=0&&i<raw.length)&&start!==end,'Choose distinct graph endpoints');
   check(Number.isFinite(diameter)&&diameter>=1&&diameter<=12&&Number.isFinite(margin)&&margin>=0&&margin<=2,'Invalid instrument dimensions');
   const needed=diameter/2+margin,limit=needed+Math.hypot(...sp)/2+.001;
