@@ -2,7 +2,7 @@
 'use strict';
 const check=(x,m)=>{if(!x)throw Error(m)},finite=Number.isFinite,hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),num=(x,min=0,max=1e12)=>finite(x)&&x>=min&&x<=max,int=(x,min=0,max=1e12)=>Number.isSafeInteger(x)&&num(x,min,max);
 function inspect(doc,study,seg){
- check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&seg.patch().edits.length===0,'Load exact unchanged airway mask');
+ check(study?.schema==='pulmosimu.study/1'&&seg?.structure==='airway_lumen'&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0),'Load exact unchanged airway mask');
  check(doc?.schema==='pulmosimu.anatomy-fidelity/1'&&doc.review==='PENDING'&&doc.clinical_navigation_allowed===false&&doc.structure==='airway_lumen'&&doc.ct_sha256===study.source.sha256&&doc.mask_sha256===seg.digest&&hash(doc.mesh_sha256),'Report identity or review status mismatch');
  const s=doc.surface,u=doc.upper_airway,sections=doc.sections;
  check(int(doc.foreground_voxels,1,5000000)&&int(doc.component_count,1,doc.foreground_voxels)&&num(doc.largest_component_fraction,0,1)&&num(doc.voxel_volume_ml)&&doc.foreground_voxels===seg.metrics().edited_voxels,'Invalid mask statistics');
