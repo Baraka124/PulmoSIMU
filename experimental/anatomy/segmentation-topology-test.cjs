@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict');
+require('./segmentation-graph.js');require('./segmentation-topology.js');
+const T=PulmoSegTopology,G=PulmoSegGraph,dims=[40,40,28],affine=[[1,0,0,-20],[0,1,0,-20],[0,0,2,-28],[0,0,0,1]],mask=new Uint8Array(5600),ctSha='a'.repeat(64),baseSha='b'.repeat(64);
+const index=(x,y,z)=>x+40*(y+40*z),set=(m,x,y,z)=>{let i=index(x,y,z);m[i>>3]|=1<<(i&7);};
+for(let z=0;z<28;z++)for(let y=0;y<40;y++)for(let x=0;x<40;x++)if(T.phantomHU(x,y,z)<=-800)set(mask,x,y,z);
+const input={dims,mask,affine,structure:'pulmonary_artery',rootVoxel:[20,20,14],ctSha,baseSha},a=[20,20,10],b=[20,20,7],maxLength=10,roi=T.repairROI(dims,affine,a,b,maxLength),hu=[];
+for(let z=roi.lo[2];z<=roi.hi[2];z++)for(let y=roi.lo[1];y<=roi.hi[1];y++)for(let x=roi.lo[0];x<=roi.hi[0];x++)hu.push(T.phantomHU(x,y,z));
+const repair={...input,a,b,maxLength,minHU:-1000,maxHU:-500,hu:Float32Array.from(hu)};
+(async()=>{
+const g=await T.bindGraph(input),r=g.report;assert(r.topology_candidate_pass);assert(r.graph_integrity_pass);assert.equal(r.mask_components_6,2);assert.equal(r.mask_voxels,511);assert.equal(r.root_component_voxels,471);assert.equal(r.skeleton_voxels,64);assert.equal(r.graph_cycle_rank,1);assert.equal(r.cubical_loop_count,1);assert.equal(r.simulation_admission,'WITHHELD');assert.equal(g.graph_sha256,(await T.bindGraph(input)).graph_sha256);
+assert.throws(()=>T.build({...input,terminalVoxels:[b]}),/terminal|component/i);
+const proposal=await T.bindRepair(repair),pr=proposal.report;assert.equal(pr.before.components_6,2);assert.equal(pr.after.components_6,1);assert.equal(pr.path_length_mm,6);assert.equal(pr.added_voxels,2);assert.equal(pr.added_hu_min,-600);assert.equal(pr.added_hu_max,-600);assert.equal(pr.after.euler,pr.before.euler-1);assert.equal(pr.before.cavities,pr.after.cavities);assert.deepEqual(Array.from(proposal.indices),[index(20,20,9),index(20,20,8)]);
+assert.throws(()=>T.repair({...repair,maxHU:-800}),/No HU-constrained/);assert.throws(()=>T.repair({...repair,b:[20,20,14],hu:new Float32Array(693)}),/same connected|HU buffer/);
+const revised=mask.slice();for(const i of proposal.indices)revised[i>>3]|=1<<(i&7);const after=await T.bindGraph({...input,mask:revised,terminalVoxels:[b]});assert(after.report.topology_candidate_pass);assert.equal(after.report.mask_components_6,1);assert.equal(after.report.graph_cycle_rank,1);assert.notEqual(after.graph_sha256,g.graph_sha256);
+const ring=new Uint8Array(mask.length);for(let y=10;y<=20;y++)for(let x=10;x<=20;x++)if(x===10||x===20||y===10||y===20)set(ring,x,y,10);
+const loop=T.build({...input,mask:ring,rootVoxel:[10,10,10]});assert(loop.report.topology_candidate_pass);assert.equal(loop.report.graph_cycle_rank,1);assert.equal(loop.edges.length,1);assert.equal(loop.edges[0].from,loop.edges[0].to);
+const shell=new Uint8Array(mask.length);for(let z=10;z<=14;z++)for(let y=10;y<=14;y++)for(let x=10;x<=14;x++)if([x,y,z].some(v=>v===10||v===14))set(shell,x,y,z);
+const hollow=T.build({...input,mask:shell,rootVoxel:[10,10,10]});assert.equal(hollow.report.root_cubical_topology.cavities,1);assert.equal(hollow.report.topology_candidate_pass,false);
+const labels=[{structure:input.structure,baseSha,version:0,mask,graph:{...r,graph_sha256:g.graph_sha256}}];const receipt=await G.caseReceipt({ctSha,dims,affine,labels});assert.equal(receipt.entries[0].graph_candidate.topology_candidate_pass,true);
+const stale=await G.caseReceipt({ctSha,dims,affine,labels:[{...labels[0],mask:revised,version:1}]});assert.equal(stale.entries[0].graph_candidate,null);
+console.log(JSON.stringify({before:{voxels:r.mask_voxels,root:r.root_component_voxels,skeleton:r.skeleton_voxels,rank:r.graph_cycle_rank,components:r.mask_components_6},repair:{added:pr.added_voxels,mm:pr.path_length_mm,hu:pr.added_hu_min,components:pr.after.components_6},after:{root:after.report.root_component_voxels,skeleton:after.report.skeleton_voxels,rank:after.report.graph_cycle_rank,gate:after.report.topology_candidate_pass},ring:{closed:loop.edges[0].from===loop.edges[0].to},cavity:{gate:hollow.report.topology_candidate_pass}}));console.log('PASS: topology, repair, HU rejection, loop representation, cavity exclusion, deterministic hash and stale receipt');
+})().catch(e=>{console.error(e);process.exitCode=1;});
