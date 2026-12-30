@@ -2,7 +2,7 @@
 'use strict';
 const check=(v,m)=>{if(!v)throw Error(m)},finite=Number.isFinite,sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),norm=a=>Math.hypot(...a),mul=(a,s)=>a.map(x=>x*s),add=(a,b)=>a.map((x,i)=>x+b[i]),clip=(v,a,b)=>Math.max(a,Math.min(b,v)),range=(v,a,b)=>finite(v)&&v>=a&&v<=b;
 function solve({route,study,seg,EI=5,GJ=3,EA=30,wall=.5,mu=.2,anchor=.02,advanceMm=0,rollDeg=0,iterations=12}){
- check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&seg?.structure==='airway_lumen'&&seg.patch().edits.length===0&&route.clinical_navigation_allowed!==true,'Exact unchanged J airway route required');
+ check(route?.schema==='pulmosimu.airway-route/1'&&route.ct_sha256===study?.source?.sha256&&route.mask_sha256===seg?.digest&&seg?.structure==='airway_lumen'&&(typeof seg.hasEdits==='function'?!seg.hasEdits():seg.patch().edits?.length===0)&&route.clinical_navigation_allowed!==true,'Exact unchanged J airway route required');
  check(range(EI,0,500)&&range(GJ,.01,500)&&range(EA,.01,500)&&range(wall,.01,50)&&range(mu,0,1)&&range(anchor,0,1)&&range(advanceMm,-2,2)&&range(rollDeg,-45,45)&&Number.isInteger(iterations)&&iterations>=1&&iterations<=16,'Invalid assumed mechanics or command parameters');
  const L=root.PulmoShaftMechanics,base=L.resample(route.points_ras_mm),radius=route.diameter_mm/2;
  check(range(radius,.5,6)&&base.length>=4,'Route too short or invalid instrument');
