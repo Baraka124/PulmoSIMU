@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict');
+require('./segmentation-review.js');require('./segmentation-advanced.js');require('./segmentation-mesh.js');
+const M=PulmoSegMesh,A=PulmoSegAdvanced,d=[40,40,28],affine=[[1,0,0,-20],[0,1,0,-20],[0,0,2,-28],[0,0,0,1]],prod=d=>d.reduce((a,b)=>a*b,1),idx=(x,y,z,d)=>x+d[0]*(y+d[1]*z);
+const mask=new Uint8Array(Math.ceil(prod(d)/8));
+let occupied=0;for(let z=9;z<=19;z++)for(let y=10;y<=30;y++)for(let x=10;x<=30;x++)if(Math.hypot(x-20,y-20,(z-14)*2)<=8||Math.hypot(x-30,y-27,(z-14)*2)<=3){let i=idx(x,y,z,d);mask[i>>3]|=1<<(i&7);occupied++;}
+assert.equal(occupied,1081);const before=mask.slice();
+const args={dims:d,mask,affine,stride:1,algorithm:'tetra',smoothIterations:4,reduction:25,maxDisplacement:1};
+const r=M.build(args),q=r.report;assert.deepEqual(mask,before);assert.equal(q.occupied_voxels,1081);assert.equal(q.mask_volume_mm3,2162);
+assert.equal(q.raw.connected_components,2);assert.equal(q.final.connected_components,2);assert.equal(q.raw.euler,4);assert.equal(q.final.euler,4);assert(q.raw.closed_oriented_local_manifold&&q.final.closed_oriented_local_manifold&&q.refinement_gate_pass);
+assert.equal(q.smoothing_accepted,4);assert(q.reduction_achieved_pct>0&&q.reduction_achieved_pct<=25.1);assert(q.conservative_vertex_displacement_mm<=1);assert(Math.abs(q.refinement_volume_change_pct)<=1);assert(q.native_bounds_within_displacement);assert(q.affine_roundtrip_max_mm<1e-5);assert(r.originalVertices&&r.originalTriangles);
+assert.deepEqual(M.build(args).triangles,r.triangles);
+const basic=M.build({...args,smoothIterations:0,reduction:0,algorithm:'voxel'}).report;assert(Math.abs(basic.final.signed_volume_mm3-basic.mask_volume_mm3)<1e-6);
+const mirrored=[[-1,.1,0,500],[0,1,0,-300],[0,0,2,70],[0,0,0,1]];
+const reflect=M.build({...args,affine:mirrored,smoothIterations:0,reduction:0}).report;assert(reflect.final.closed_oriented_local_manifold);assert(Math.abs(reflect.raw.signed_volume_mm3-q.raw.signed_volume_mm3)<1e-6);assert(reflect.affine_roundtrip_max_mm<1e-5);assert(reflect.native_bounds_within_displacement);
+const coarse=M.build({...args,stride:4,smoothIterations:0,reduction:0}).report;assert(coarse.final.closed_oriented_local_manifold&&coarse.native_bounds_within_displacement);
+const open=M.analyze(r.vertices,r.triangles.slice(3));assert(open.boundary_edges===3&&open.boundary_loops===1&&!open.closed_oriented_local_manifold);
+const touching=M.analyze(Float64Array.from([0,0,0,1,0,0,0,1,0,0,0,1,-1,0,0,0,-1,0,0,0,-1]),Uint32Array.from([0,2,1,0,1,3,0,3,2,1,2,3,0,4,5,0,6,4,0,5,6,4,6,5]));assert(touching.nonmanifold_vertices>=1&&!touching.closed_oriented_local_manifold);
+const small=[9,9,9],bits=new Uint8Array(Math.ceil(prod(small)/8)),set=(x,y,z)=>{let i=idx(x,y,z,small);bits[i>>3]|=1<<(i&7);};
+for(let z=2;z<=6;z++)for(let y=2;y<=6;y++)for(let x=2;x<=6;x++)if(x!==4||y!==4||z!==4)set(x,y,z);
+const p=A.operate({dims:small,spacing:[1,1,1],affine:[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],center:[4,4,4],half:4,mask:bits,operation:'fill-cavities',cavityLimit:1});assert.deepEqual([...p.indices],[idx(4,4,4,small)]);assert.deepEqual([...p.values],[1]);
+const cut=A.operate({dims:small,spacing:[1,1,1],affine:[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]],center:[4,4,3],half:1,mask:bits,operation:'fill-cavities',cavityLimit:1});assert.equal(cut.indices.length,0);
+console.log('PASS deterministic interpolated mesh, mirrored/sheared affine roundtrip, guarded smoothing/decimation, topology preservation, explicit boundary-loop and vertex-link detection, native voxel volume, coarse preview and controlled cavity proposals');
+console.log(JSON.stringify({mask_mm3:q.mask_volume_mm3,raw_triangles:q.raw.triangles,output_triangles:q.final.triangles,raw_volume_mm3:q.raw.signed_volume_mm3,output_volume_mm3:q.final.signed_volume_mm3,refinement_drift_pct:q.refinement_volume_change_pct,displacement_mm:q.conservative_vertex_displacement_mm,accepted_smoothing:q.smoothing_accepted,achieved_reduction_pct:q.reduction_achieved_pct,component_count:q.final.connected_components,euler:q.final.euler,qa_pass:q.refinement_gate_pass},null,2));
