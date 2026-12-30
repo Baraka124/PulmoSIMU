@@ -289,6 +289,7 @@ async function loadNifti(file){
   const nextVolume=window.PulmoNiftiSource.readNifti(bytes),nextCtSha=await sha256(bytes);
   resetReview();resetSegmentation();resetMotion();state.ctSha=nextCtSha;state.volume=nextVolume;
   state.cross=state.volume.dims.map(n=>Math.floor(n/2));
+  draftTools.sync();
   $('ct-state').textContent='Loaded locally · '+(file.size/1024/1024).toFixed(1)+' MiB';
   $('source-shape').textContent=state.volume.dims.join(' × ');
   $('source-spacing').textContent=state.volume.spacing.map(x=>x.toFixed(3)).join(' / ')+' mm';
@@ -480,6 +481,8 @@ function renderSlice(plane){
   ctx.lineWidth=Math.max(.7,w/512);ctx.strokeStyle='rgba(222,183,131,.85)';
   ctx.beginPath();ctx.moveTo(cross[0]+.5,0);ctx.lineTo(cross[0]+.5,h);
   ctx.moveTo(0,cross[1]+.5);ctx.lineTo(w,cross[1]+.5);ctx.stroke();
+  const roi=draftTools.roiOutline(plane);
+  if(roi){ctx.save();ctx.strokeStyle='#e3bd78';ctx.lineWidth=1;ctx.setLineDash([4,3]);ctx.strokeRect(roi[0],roi[1],roi[2],roi[3]);ctx.restore();}
   drawReviewPoints(plane,ctx,w,h);
   const [i,j,k]=state.cross;
   $('plane-'+plane).textContent=plane==='axial'?`k ${k} / ${state.volume.dims[2]-1}`:
@@ -751,58 +754,78 @@ function installDraftTools(){
  <label>Radius (mm) <input id="draft-radius" type="number" min=".25" max="25" step=".25" value="2" style="width:5em"></label>
  <label>Min HU <input id="draft-min" type="number" value="-1024" style="width:6em"></label>
  <label>Max HU <input id="draft-max" type="number" value="-500" style="width:6em"></label>
- <button id="draft-apply">Apply stroke</button><button id="draft-cancel">Cancel</button>
+ <button id="draft-apply">Apply proposal</button><button id="draft-cancel">Cancel</button>
  <button id="draft-undo">Undo</button><button id="draft-redo">Redo</button>
  <button id="draft-exclude">Exclude at crosshair</button><button id="draft-exclude-clear">Clear exclusions</button>
  <button id="draft-close-polygon">Close polygon</button>
  <label>Reopen saved patch <input type="file" id="draft-import" accept=".json,application/json"></label>
- <label><input id="draft-3d" type="checkbox"> Show edited voxels in registered 3D (teal add, red remove)</label>
+ <label><input id="draft-3d" type="checkbox"> Show sampled edited voxels in registered 3D</label>
+ <div style="width:100%;border-top:1px solid #444;padding-top:8px"><strong>Volumetric tools · crosshair ROI</strong></div>
+ <label>ROI half-width (mm) <input id="draft-roi" type="number" min="1" max="50" value="10" style="width:5em"></label>
+ <label>Operation <select id="draft-operation"><option value="dilate">Dilate</option><option value="erode">Erode</option><option value="open">Open · remove small protrusions</option><option value="close">Close · fill small gaps</option><option value="keep-component">Keep crosshair-connected component</option><option value="threshold-add">HU threshold · add</option><option value="threshold-replace">HU threshold · replace ROI</option><option value="otsu-low">Adaptive Otsu · lower-HU class</option><option value="otsu-high">Adaptive Otsu · higher-HU class</option></select></label>
+ <button id="draft-process">Preview operation</button><button id="draft-audit">Check label consistency</button><button id="draft-job-cancel">Cancel calculation</button>
+ <label>Surface sampling <select id="draft-stride"><option value="1">Native voxels</option><option value="2">2× blocks</option><option value="4" selected>4× blocks</option><option value="8">8× blocks</option></select></label>
+ <button id="draft-surface">Rebuild draft preview</button><button id="draft-hide-surface">Clear preview</button>
+ <div id="draft-surface-view" style="width:100%" hidden><canvas id="draft-surface-canvas" width="360" height="250" style="width:100%;background:#151b20;border-radius:4px" aria-label="Rotatable draft surface in native CT coordinates"></canvas><label>Orbit <input id="draft-orbit" type="range" min="-180" max="180" value="0"></label></div>
+ <div id="draft-advanced-status" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere" role="status"></div>
  <small id="draft-hint" role="status"></small>`;
  $('seg-metrics').before(panel);
  const mode=$('draft-mode'),hint=$('draft-hint'),axes={axial:[0,1],coronal:[0,2],sagittal:[1,2]};
- let bound=null,stroke=null,undo=[],redo=[],raf=0,vertices=[],polygonPlane=null,polygonCross=null,exclude=[],draftCloud=null,firstContour=null;
+ let bound=null,stroke=null,undo=[],redo=[],raf=0,vertices=[],polygonPlane=null,polygonCross=null,exclude=[],draftCloud=null,firstContour=null,job=null,surfaceMesh=null,surfaceData=null,pointKey=null,revisionKey='';
  const history=new WeakMap();
  function sync(){
-  if(bound!==seg){clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
-  const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour;
+  if(bound!==seg){cancelJob();clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
+  const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour||!!job;
+  checkSurface();
   const list=$('draft-label');
   const labels=segLabels.list();
+  const nextRevisionKey=labels.map(s=>s.ctSha+':'+s.structure+':'+s.digest+':'+s.version()).join('|');
+  if(revisionKey!==nextRevisionKey){revisionKey=nextRevisionKey;$('draft-advanced-status').textContent='Label revision changed. Run consistency checks or rebuild the preview again.';}
   const signature=labels.map(x=>x.structure+(x.isLocked()?' 🔒':'')).join('|');
   if(list.dataset.signature!==signature){list.replaceChildren();for(const x of labels){const o=document.createElement('option');o.value=x.structure;o.textContent=x.structure+(x.isLocked()?' (locked)':'');list.append(o);}list.dataset.signature=signature;}
   list.value=seg?.structure||'';
-  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke||locked;
+  for(const control of panel.querySelectorAll('input,select'))control.disabled=!seg||!!stroke||locked||!!job;
   list.disabled=pending||!labels.length;
   $('draft-new-label').disabled=!state.volume||pending;
   $('draft-create-label').disabled=!state.volume||pending;
   $('draft-lock').checked=locked;$('draft-lock').disabled=!seg||pending;
   $('draft-nifti').disabled=!seg||pending;$('draft-obj').disabled=!seg||pending;
   $('draft-3d').disabled=!seg;
-  $('draft-apply').disabled=locked||!stroke?.points.size||!!stroke.drag;
+  $('draft-process').disabled=!seg||locked||pending;
+  $('draft-audit').disabled=labels.length<2||pending;
+  $('draft-job-cancel').disabled=!job;
+  $('draft-surface').disabled=!seg||pending;
+  $('draft-hide-surface').disabled=!surfaceData;
+  $('draft-stride').disabled=!seg||pending;
+  $('draft-orbit').disabled=!surfaceData;
+  $('draft-apply').disabled=locked||!!job||!stroke?.points.size||!!stroke.drag;
   $('draft-cancel').disabled=!stroke&&!vertices.length&&!firstContour;
   $('draft-undo').disabled=locked||pending||!undo.length;
   $('draft-redo').disabled=locked||pending||!redo.length;
   for(const id of ['seg-add','seg-remove','seg-clear'])$(id).disabled=!seg||pending||locked;
   $('seg-export').disabled=!seg||pending;
-  $('draft-close-polygon').disabled=!seg||locked||!!stroke||vertices.length<3;
+  $('draft-close-polygon').disabled=!seg||locked||!!stroke||!!job||vertices.length<3;
   $('draft-exclude').disabled=!seg||locked||pending||exclude.length>=32;
   $('draft-exclude-clear').disabled=!seg||locked||pending||!exclude.length;
   hint.textContent=stroke?stroke.points.size+' proposed voxels · review before applying':seg?(vertices.length?vertices.length+' contour vertices · close polygon to preview':mode.value==='grow'?'Click an HU seed. Radius bounds growth; '+exclude.length+' exclusion balls.':mode.value==='polygon-interpolate'?(firstContour?'First contour captured at slice '+(firstContour.fixed+1)+'. Scroll in the same plane and trace the second contour.':'Draw first contour, then close to capture it.'):mode.value.startsWith('polygon')?'Click contour vertices on one slice, then close polygon.':'Local draft · drag on a slice, then apply. Export patch before leaving.'):'Load CT and import a matching mask, or create an empty label.';
   if(locked)hint.textContent='Label locked · export or select another label.';
+  if(job)hint.textContent='Local calculation in progress · cancel is available.';
  }
  function repaint(){
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
  }
  function cancel(){stroke=null;vertices=[];firstContour=null;polygonPlane=null;polygonCross=null;sync();repaint();}
  function applyChanges(list,reverse){
-  try{seg.transact(list,reverse);return true;}catch(e){hint.textContent=e.message;return false;}
+  try{if(list.delta)seg.applyDelta(list.delta,seg.version());else seg.transact(list,reverse);return true;}catch(e){hint.textContent=e.message;return false;}
  }
  function finish(){
-  stroke=null;updateSegUI('Local correction proposal · unreviewed');sync();renderSlices();
+  clearSurface();stroke=null;updateSegUI('Local correction proposal · unreviewed');sync();renderSlices();
  }
  $('draft-apply').onclick=()=>{
   if(!stroke||stroke.drag||bound!==seg)return;
-  const list=[...stroke.points.values()];
-  if(applyChanges(list,false)){undo.push(list);if(undo.length>24)undo.shift();redo=[];finish();}
+  const list=stroke.packed?{delta:stroke.packed.delta}: [...stroke.points.values()];
+  if(stroke.packed&&stroke.packed.version!==seg.version()){cancel();hint.textContent='Draft changed; reopen patch';return;}
+  if(applyChanges(list,false)){undo.push(list);while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();redo=[];finish();}
  };
  $('draft-cancel').onclick=cancel;
  for(const [id,reverse] of [['draft-undo',true],['draft-redo',false]])$(id).onclick=()=>{
@@ -826,32 +849,43 @@ function installDraftTools(){
    const points=PulmoSegmentation.interpolate(state.volume.dims,state.volume.spacing,a,firstContour,contour);firstContour=null;vertices=[];polygonPlane=null;proposalFor(points);
   }else{const points=PulmoSegmentation.polygon(state.volume.dims,vertices,a,contour.fixed);vertices=[];polygonPlane=null;proposalFor(points,mode.value==='polygon-erase'?0:1);}
  }catch(e){hint.textContent=e.message;}};
- $('draft-import').addEventListener('change',async e=>{const file=e.target.files?.[0],original=seg,prior=seg&&JSON.stringify(seg.patch());e.target.value='';if(!file||!original)return;
-  try{if(file.size>1000000)throw Error('Patch exceeds size limit');const patch=JSON.parse(await file.text());if(seg!==original||stroke||JSON.stringify(seg.patch())!==prior)throw Error('Mask or draft changed');propose(seg.planPatch(patch));}catch(e){hint.textContent=e.message;}
+ $('draft-import').addEventListener('change',async e=>{const file=e.target.files?.[0],original=seg,prior=seg?.version();e.target.value='';if(!file||!original||job||vertices.length||firstContour)return;
+  try{if(file.size>46*1024*1024)throw Error('Patch exceeds size limit');const patch=JSON.parse(await file.text());if(seg!==original||stroke||job||seg.version()!==prior||seg.isLocked())throw Error('Mask or draft changed');const packed=seg.planRestore(patch);if(!packed.size){hint.textContent='Patch already matches current draft';return;}stroke={points:packed,packed,drag:null,volume:state.volume,cross:state.cross.slice()};sync();repaint();}catch(e){hint.textContent=e.message;}
  });
  mode.onchange=()=>{vertices=[];firstContour=null;polygonPlane=null;sync();repaint();};
  function download(parts,name,type){const url=URL.createObjectURL(new Blob(parts,{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- $('draft-label').onchange=()=>{if(stroke||vertices.length||firstContour)return;const next=segLabels.get($('draft-label').value);if(next){seg=next;segDigest=next.digest;updateSegUI('Active source-linked label · review pending');renderSlices();}};
+ $('draft-label').onchange=()=>{if(stroke||vertices.length||firstContour||job)return;const next=segLabels.get($('draft-label').value);if(next){seg=next;segDigest=next.digest;updateSegUI('Active source-linked label · review pending');renderSlices();}};
  $('draft-lock').onchange=()=>{if(seg&&!stroke&&!vertices.length&&!firstContour){seg.setLocked($('draft-lock').checked);sync();}};
- $('draft-create-label').onclick=async()=>{if(stroke||vertices.length||firstContour)return;try{
+ $('draft-create-label').onclick=async()=>{if(stroke||vertices.length||firstContour||job)return;try{
   const study=currentStudy(),kind=$('draft-new-label').value,prior=seg,volume=state.volume;
   if(segLabels.get(kind))throw Error('Label already exists; select it instead');
   const dims=study.source.dimensions,n=dims.reduce((a,b)=>a*b,1);
   if(n>250000000||n+segLabels.list().reduce((a,s)=>a+s.dims.reduce((x,y)=>x*y,1),0)>250000000)throw Error('Label memory budget reached');
   const bytes=new Uint8Array(n),digest=await sha256(bytes.buffer);
-  if(state.volume!==volume||seg!==prior||stroke||vertices.length||firstContour)throw Error('Study or draft changed');
+  if(state.volume!==volume||seg!==prior||stroke||vertices.length||firstContour||job)throw Error('Study or draft changed');
   const manifest={schema:'pulmosimu.mask/1',ct_sha256:study.source.sha256,mask_sha256:digest,dimensions:dims,structure:kind,encoding:'uint8-x-fast-binary',voxel_to_ras_mm:study.spatial.voxel_to_ras_mm};
   seg=segLabels.register(PulmoSegmentation.bind(study,manifest,bytes,digest));segDigest=seg.digest;updateSegUI('Empty manual label · no source anatomy inferred');renderSlices();
  }catch(e){hint.textContent=e.message;}};
- $('draft-nifti').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour)return;download(PulmoSegmentation.niftiMask(seg,currentStudy().spatial.voxel_to_ras_mm),'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.nii','application/octet-stream');hint.textContent='Unreviewed revised binary mask exported in native RAS geometry.';}catch(e){hint.textContent=e.message;}};
- $('draft-obj').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour)return;download([PulmoSegmentation.surfaceOBJ(seg,currentStudy().spatial.voxel_to_ras_mm)],'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.obj','text/plain');hint.textContent='Unreviewed exact voxel-cell boundary exported in RAS mm; not smoothed or registered to the display.';}catch(e){hint.textContent=e.message;}};
+ $('draft-nifti').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour||job)return;download(PulmoSegmentation.niftiMask(seg,currentStudy().spatial.voxel_to_ras_mm),'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.nii','application/octet-stream');hint.textContent='Unreviewed revised binary mask exported in native RAS geometry.';}catch(e){hint.textContent=e.message;}};
+ $('draft-obj').onclick=()=>{try{if(!seg||stroke||vertices.length||firstContour||job)return;download([PulmoSegmentation.surfaceOBJ(seg,currentStudy().spatial.voxel_to_ras_mm)],'PulmoSIMU_'+seg.structure+'_DRAFT_'+seg.ctSha.slice(0,12)+'.obj','text/plain');hint.textContent='Unreviewed exact voxel-cell boundary exported in RAS mm; not smoothed or registered to the display.';}catch(e){hint.textContent=e.message;}};
 
- function clear3D(){if(draftCloud){scene?.remove(draftCloud);draftCloud.geometry.dispose();draftCloud.material.dispose();draftCloud=null;}}
+ const advancedStatus=()=>$('draft-advanced-status');
+ function clearPoints(){if(draftCloud){scene?.remove(draftCloud);draftCloud.geometry.dispose();draftCloud.material.dispose();draftCloud=null;}pointKey=null;}
+ function clearSurface(){
+  if(surfaceMesh){scene?.remove(surfaceMesh);surfaceMesh.geometry.dispose();surfaceMesh.material.dispose();surfaceMesh=null;}
+  if(surfaceData){surfaceData=null;$('draft-surface-view').hidden=true;}
+ }
+ function clear3D(){clearPoints();clearSurface();}
+ function checkSurface(){if(surfaceData&&(seg!==surfaceData.seg||seg.version()!==surfaceData.version||state.volume!==surfaceData.volume||state.model!==surfaceData.model||state.qa!==surfaceData.qa))clearSurface();}
+ function registration(){return !!(state.volume&&state.model&&state.qa&&state.meshSha===state.qa.mesh_sha256&&state.ctSha===state.qa.source_sha256&&state.qa.model_from_ras_mm&&window.PulmoNiftiSource.matchQA(state.volume,state.qa).valid);}
  function update3D(){
-  clear3D();
-  if(!$('draft-3d').checked||!seg||!scene||!state.volume||!state.model||!state.qa||!$('draft-3d').checked||state.meshSha!==state.qa.mesh_sha256||state.ctSha!==state.qa.source_sha256||!state.qa.model_from_ras_mm||!window.PulmoNiftiSource.matchQA(state.volume,state.qa).valid)return;
-  const xyz=[],rgb=[],[w,h]=state.volume.dims;
-  for(const {index:i,value:v} of seg.patch().edits){
+  checkSurface();
+  if(!$('draft-3d').checked||!seg||!scene||!registration()){clearPoints();return;}
+  const key=[seg,seg.version(),state.qa,state.model];if(pointKey&&key.every((x,i)=>x===pointKey[i]))return;
+  clearPoints();pointKey=key;
+  const xyz=[],rgb=[],[w,h]=state.volume.dims,metric=seg.metrics(),stride=Math.max(1,Math.ceil((metric.added+metric.removed)/30000));let j=0;
+  for(const {index:i,value:v} of seg.changes()){
+   if(j++%stride)continue;
    const p=[i%w,Math.floor(i/w)%h,Math.floor(i/(w*h))],q=window.PulmoNiftiSource.getWorldFromRAS(state.volume.ras(...p),state.qa);
    if(q.every(Number.isFinite)){xyz.push(...q);rgb.push(...(v?[.10,.88,.71]:[1,.26,.40]));}
   }
@@ -860,7 +894,75 @@ function installDraftTools(){
   draftCloud=new THREE.Points(geometry,new THREE.PointsMaterial({vertexColors:true,size:4,sizeAttenuation:false,depthTest:false}));draftCloud.renderOrder=12;scene.add(draftCloud);
  }
  $('draft-3d').onchange=update3D;
- function enabled(){return seg&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
+ function cancelJob(){
+  if(!job)return;clearTimeout(job.timer);job.worker.terminate();job=null;
+ }
+ function launch(kind,input,transfers,done){
+  if(job)throw Error('A calculation is already running');
+  const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
+  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG05'),finishJob=(message,result)=>{
+   if(job?.worker!==w)return;cancelJob();sync();
+   if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
+   if(message){advancedStatus().textContent=message;return;}try{done(result);}catch(e){advancedStatus().textContent=e.message;}
+  };
+  job={worker:w,timer:setTimeout(()=>finishJob('Calculation exceeded 45 seconds. Select a smaller ROI or coarser preview.'),45000)};w.onmessage=e=>finishJob(e.data.error,e.data.result);w.onerror=()=>finishJob('Local segmentation worker unavailable');sync();advancedStatus().textContent='Calculating locally…';try{w.postMessage({kind,input},transfers);}catch(e){finishJob(e.message);}
+ }
+ $('draft-roi').oninput=repaint;
+ function roiOutline(plane){
+  if(!seg||!state.volume||$('task-segmentation').hidden)return null;
+  try{const r=PulmoSegAdvanced.roi(state.volume.dims,state.volume.spacing,state.cross,$('draft-roi').valueAsNumber),[a,b]=axes[plane],{h}=imageBuffer(plane);
+   const x=r.lo[a],width=r.hi[a]-x+1;if(plane==='axial')return [x,r.lo[b],width,r.hi[b]-r.lo[b]+1];
+   const map=z=>(1-z/(state.volume.dims[2]-1))*(h-1),top=Math.max(0,map(r.hi[b])-.5),bottom=Math.min(h,map(r.lo[b])+.5);return [x,top,width,bottom-top];
+  }catch{return null;}
+ }
+ $('draft-job-cancel').onclick=()=>{cancelJob();sync();advancedStatus().textContent='Calculation canceled. Mask unchanged.';};
+ $('draft-process').onclick=()=>{if(!seg||seg.isLocked()||stroke||vertices.length||firstContour||job)return;try{
+  const {dims,spacing}=state.volume,center=state.cross.slice(),half=$('draft-roi').valueAsNumber,operation=$('draft-operation').value,affine=currentStudy().spatial.voxel_to_ras_mm,r=PulmoSegAdvanced.roi(dims,spacing,center,half);
+  const mask=seg.packedMask(),transfer=[mask.buffer];let hu=null;
+  if(operation.startsWith('threshold-')||operation.startsWith('otsu-')){
+   hu=new Float32Array(r.shape.reduce((a,b)=>a*b,1));let k=0;
+   for(let z=r.lo[2];z<=r.hi[2];z++)for(let y=r.lo[1];y<=r.hi[1];y++)for(let x=r.lo[0];x<=r.hi[0];x++)hu[k++]=state.volume.voxel(x,y,z);
+   transfer.push(hu.buffer);
+  }
+  launch('operate',{dims,spacing,center,half,operation,affine,radius:$('draft-radius').valueAsNumber,mask,hu,min:$('draft-min').valueAsNumber,max:$('draft-max').valueAsNumber},transfer,result=>{
+   const [w,h]=dims,rows=Array.from(result.indices,(i,j)=>[[i%w,Math.floor(i/w)%h,Math.floor(i/(w*h))],seg.atIndex(i),result.values[j]]);
+   propose(rows);advancedStatus().textContent=result.detail+' · '+rows.length.toLocaleString()+' proposed changes · Apply proposal to commit.';
+  });
+ }catch(e){advancedStatus().textContent=e.message;}};
+ $('draft-audit').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job)return;try{
+  const labels=segLabels.list().map(s=>({structure:s.structure,mask:s.packedMask()}));
+  launch('audit',{dims:seg.dims,labels},labels.map(x=>x.mask.buffer),result=>{
+   advancedStatus().textContent=result.compared?(result.conflicts+' of '+result.compared+' available rules have candidate conflicts. No masks changed.\n'+result.results.map(x=>x.a+' / '+x.b+' · '+x.rule+': '+x.voxels.toLocaleString()+' voxels').join('\n')):'No applicable label pairs loaded. Add lobes + lung, or artery + vein. No completeness or clinical assessment.';
+  });
+ }catch(e){advancedStatus().textContent=e.message;}};
+ function drawSurface(){
+  if(!surfaceData)return;const {vertices,triangles}=surfaceData.result,cv=$('draft-surface-canvas'),ctx=cv.getContext('2d');if(!ctx)return;
+  const w=cv.width,h=cv.height,angle=Number($('draft-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<vertices.length;i++) {const a=i%3;lo[a]=Math.min(lo[a],vertices[i]);hi[a]=Math.max(hi[a],vertices[i]);}
+  const mid=lo.map((x,i)=>(x+hi[i])/2),scale=.76*Math.min(w,h)/Math.max(1,Math.hypot(...hi.map((x,i)=>x-lo[i]))),points=[];
+  for(let i=0;i<vertices.length;i+=3){const x=vertices[i]-mid[0],y=vertices[i+1]-mid[1],z=vertices[i+2]-mid[2];points.push([w/2+scale*(ca*x+sa*y),h/2-scale*(z*.95+.31*(-sa*x+ca*y)),sa*x-ca*y]);}
+  const faces=[],step=Math.max(1,Math.ceil(triangles.length/3/18000));
+  for(let i=0;i<triangles.length;i+=3*step){const q=[points[triangles[i]],points[triangles[i+1]],points[triangles[i+2]]];faces.push({q,z:(q[0][2]+q[1][2]+q[2][2])/3});}
+  faces.sort((a,b)=>a.z-b.z);ctx.fillStyle='#151b20';ctx.fillRect(0,0,w,h);
+  for(const {q} of faces){const cross=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]);ctx.fillStyle=cross>0?'#64bcb0':'#367c79';ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);ctx.lineTo(q[1][0],q[1][1]);ctx.lineTo(q[2][0],q[2][1]);ctx.closePath();ctx.fill();}
+  ctx.fillStyle='#dbe4e6';ctx.font='11px system-ui';ctx.fillText('Native RAS · draft · '+(step>1?'sampled projection':'surface projection'),9,15);
+ }
+ $('draft-orbit').oninput=drawSurface;
+ $('draft-hide-surface').onclick=()=>{clearSurface();sync();advancedStatus().textContent='Draft preview cleared.';};
+ $('draft-surface').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job)return;try{
+  const mask=seg.packedMask(),affine=currentStudy().spatial.voxel_to_ras_mm;
+  launch('surface',{dims:seg.dims,mask,affine,stride:Number($('draft-stride').value)},[mask.buffer],result=>{
+   clearSurface();surfaceData={result,seg,version:seg.version(),volume:state.volume,model:state.model,qa:state.qa};$('draft-surface-view').hidden=false;drawSurface();
+   let description='Native RAS preview only; source GLB registration not verified.';
+   if(scene&&registration()){
+    const xyz=new Float32Array(result.vertices.length);for(let i=0;i<xyz.length;i+=3){const p=window.PulmoNiftiSource.getWorldFromRAS(Array.from(result.vertices.subarray(i,i+3)),state.qa);if(!p.every(Number.isFinite))throw Error('Invalid registered preview vertex');xyz.set(p,i);}
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(xyz,3));geometry.setIndex(new THREE.BufferAttribute(result.triangles,1));geometry.computeVertexNormals();
+    surfaceMesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x42c8b3,transparent:true,opacity:.68,side:THREE.DoubleSide,depthWrite:false}));surfaceMesh.renderOrder=11;scene.add(surfaceMesh);description='Registered separate draft overlay on matched source GLB.';
+   }
+   advancedStatus().textContent=description+' '+result.quads.toLocaleString()+' boundary quads · '+(result.stride===1?'native voxel boundary':'approximate '+result.stride+'× occupancy blocks')+' · no surface smoothing or clinical promotion.';sync();
+  });
+ }catch(e){advancedStatus().textContent=e.message;}};
+ function enabled(){return seg&&!job&&!seg.isLocked()&&bound===seg&&mode.value!=='move'&&!$('task-segmentation').hidden;}
  function index([x,y,z]){const [w,h]=state.volume.dims;return x+w*(y+h*z);}
  function sample(e,plane,cv){
   const s=stroke;if(!s||s.drag!==e.pointerId||s.plane!==plane)return;
@@ -884,7 +986,7 @@ function installDraftTools(){
     if(s.range){const hu=s.volume.voxel(...p);if(!Number.isFinite(hu)||hu<s.lo||hu>s.hi)continue;}
     const old=seg.at(p);
     if(old!==s.value)s.points.set(index(p),[p,old,s.value]);
-    if(s.points.size>10000){cancel();hint.textContent='Stroke discarded · limit 10,000 voxels.';return;}
+    if(s.points.size>200000){cancel();hint.textContent='Stroke discarded · per-proposal limit 200,000 voxels.';return;}
    }
   }
   s.last=next;sync();repaint();
@@ -920,9 +1022,9 @@ function installDraftTools(){
   cv.addEventListener('lostpointercapture',e=>{if(stroke?.drag===e.pointerId)cancel();});
   cv.addEventListener('wheel',e=>{if(stroke?.drag!=null){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false});
  }
- new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
+ new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancelJob();cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
  sync();
- return {sync,enabled,update3D,clear3D,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
+ return {sync,enabled,update3D,clear3D,roiOutline,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
 }
 const draftTools=installDraftTools();
 
@@ -1092,7 +1194,7 @@ $('seg-mask').addEventListener('change',async ev=>{
 for(const [id,value] of [['seg-add',1],['seg-remove',0]])$(id).addEventListener('click',()=>{if(!seg||seg.isLocked()||draftTools.hasProposal())return;try{seg.set(state.cross.slice(),value);updateSegUI('Local correction proposal · unreviewed');renderSlices();}catch(e){updateSegUI(e.message);}});
 $('seg-overlay').addEventListener('change',renderSlices);
 $('seg-clear').addEventListener('click',()=>{if(seg&&!seg.isLocked()&&!draftTools.hasProposal()){seg.clear();updateSegUI('Original mask restored');renderSlices();}});
-$('seg-export').addEventListener('click',()=>{if(!seg)return;const url=URL.createObjectURL(new Blob([JSON.stringify(seg.patch(),null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_MaskPatch_'+seg.structure+'_'+seg.digest.slice(0,12)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);});
+$('seg-export').addEventListener('click',()=>{if(!seg)return;const url=URL.createObjectURL(new Blob([JSON.stringify(seg.patch())+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='PulmoSIMU_MaskPatch_'+seg.structure+'_'+seg.digest.slice(0,12)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);});
 
 function clearCandidate(){
  scheduleScientific();
@@ -1408,5 +1510,20 @@ function receiveReference(){
  window.addEventListener("message",receive);reply("ready");
 }
 
-applyQa();renderReviewStatus();start3d();receiveReference();
+// Explicitly opt-in, local engineering fixture. Never supplied as patient anatomy.
+if(new URLSearchParams(location.search).get('seg-phantom')==='1'){
+ const button=document.createElement('button');button.type='button';button.textContent='Load synthetic segmentation test phantom';button.id='seg-phantom-load';
+ $('welcome-manual').before(button);button.onclick=async()=>{
+  button.disabled=true;
+  const dims=[40,40,28],n=dims.reduce((a,b)=>a*b,1),buf=new ArrayBuffer(352+2*n),d=new DataView(buf),f=(o,x)=>d.setFloat32(o,x,true),i=(o,x)=>d.setInt16(o,x,true);
+  d.setInt32(0,348,true);i(40,3);dims.forEach((v,j)=>i(42+2*j,v));i(48,1);i(50,1);i(52,1);i(54,1);i(70,4);i(72,16);f(76,1);f(80,1);f(84,1);f(88,2);f(108,352);f(112,1);i(254,1);d.setUint8(123,2);
+  f(280,1);f(292,-20);f(300,1);f(308,-20);f(320,2);f(324,-28);new Uint8Array(buf,344,4).set([110,43,49,0]);
+  for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++){
+   const a=Math.hypot(x-20,y-20,(z-14)*2),b=Math.hypot(x-30,y-27,(z-14)*2),hu=a<=8||b<=3?-850:50;i(352+2*(x+dims[0]*(y+dims[1]*z)),hu);
+  }
+  $('welcome-manual').click();await processFile(new File([buf],'SYNTHETIC_SEGMENTATION_TEST.nii',{type:'application/octet-stream'}));
+  if(state.volume&&$('ct-file-name').textContent==='SYNTHETIC_SEGMENTATION_TEST.nii'){$('nav-segmentation').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
+ };
+}
+applyQa();renderReviewStatus();try{start3d();}catch(e){setMessage('WebGL unavailable; CT and native RAS draft previews remain available.','note');}receiveReference();
 })();
