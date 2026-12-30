@@ -65,7 +65,7 @@ function bind(study,manifest,bytes,digest){
  }
  function materialize(){const out=bytes.slice();for(const {index,value} of changes())out[index]=value;return out;}
  function packedMask(){const out=new Uint8Array(nb);for(let i=0;i<n;i++)if(bytes[i])out[i>>3]|=1<<(i&7);if(bits)for(let i=0;i<nb;i++)out[i]^=bits[i];return out;}
- return Object.freeze({at,atIndex,set,metrics,patch,planPatch,planRestore,applyDelta,transact,changes,version:()=>version,clear:()=>{writable();if(added+removed){bits=null;added=removed=0;version++;}},materialize,packedMask,setLocked:v=>{locked=!!v},isLocked:()=>locked,ctSha:study.source.sha256,dims:Object.freeze(d.slice()),structure:manifest.structure,digest});
+ return Object.freeze({at,atIndex,set,metrics,patch,planPatch,planRestore,applyDelta,transact,changes,hasEdits:()=>added+removed>0,version:()=>version,clear:()=>{writable();if(added+removed){bits=null;added=removed=0;version++;}},materialize,packedMask,setLocked:v=>{locked=!!v},isLocked:()=>locked,ctSha:study.source.sha256,dims:Object.freeze(d.slice()),structure:manifest.structure,digest});
 }
 function connected(volume,seed,{lo,hi,radius,exclude=[],limit=200000}){
  const {dims:d,spacing:sp}=volume;
