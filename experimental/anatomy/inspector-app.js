@@ -473,6 +473,7 @@ function renderSlice(plane){
     }
   }
   ctx.putImageData(img,0,0);
+  draftTools.drawGraphSlice(plane,ctx,h);
   const contour=draftTools.contour(plane);
   if(contour){ctx.strokeStyle='#24e1be';ctx.fillStyle='#24e1be';ctx.lineWidth=1.5;ctx.beginPath();
    for(let n=0;n<contour.length;n++){const [a,b]=contour[n],y=plane==='axial'?b:(1-b/Math.max(1,state.volume.dims[2]-1))*(h-1);if(n)ctx.lineTo(a+.5,y+.5);else ctx.moveTo(a+.5,y+.5);}
@@ -786,6 +787,21 @@ function installDraftTools(){
  <button id="draft-mesh-export">Export output OBJ</button><button id="draft-report">Export mesh QA JSON</button>
  <div id="draft-mesh-qa" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px" role="status"></div>
  <div id="draft-surface-view" style="width:100%" hidden><canvas id="draft-surface-canvas" width="360" height="250" style="width:100%;background:#151b20;border-radius:4px" aria-label="Rotatable draft surface in native CT coordinates"></canvas><label>Orbit <input id="draft-orbit" type="range" min="-180" max="180" value="0"></label></div>
+ <details id="draft-graph" style="width:100%;border-top:1px solid #444;padding:8px 0"><summary><strong>Revision-linked centerline candidates</strong></summary>
+ <div style="display:flex;flex-direction:column;gap:7px;padding-top:8px">
+ <small>Airway lumen, pulmonary artery or pulmonary vein only. Root and optional terminal landmarks are selected in the CT. No automatic bridges, vessel classification or simulation admission.</small>
+ <button id="graph-root">Set root at crosshair</button><button id="graph-terminal">Add terminal at crosshair</button><button id="graph-clear-seeds">Clear landmarks</button><div id="graph-seeds" style="font-size:12px;overflow-wrap:anywhere"></div>
+ <label>Maximum extraction paths <select id="graph-budget"><option value="16">16</option><option value="32">32</option><option value="48" selected>48</option><option value="64">64</option></select></label>
+ <button id="graph-build">Generate candidate graph</button><button id="graph-clear">Clear graph</button>
+ <div id="graph-report" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+ <label>Inspect branch <select id="graph-branch"></select></label><div id="graph-branch-info" style="font-size:12px;white-space:pre-wrap"></div>
+ <label>Position along branch <input id="graph-position" type="range" min="0" max="100" value="50"></label><button id="graph-jump">Center CT on branch point</button>
+ <label><input id="graph-overlay" type="checkbox" checked> Candidate points on CT slices</label>
+ <canvas id="graph-canvas" width="360" height="220" style="width:100%;background:#151b20;border-radius:4px" aria-label="Native RAS centerline candidate projection"></canvas><label>Orbit <input id="graph-orbit" type="range" min="-180" max="180" value="0"></label>
+ <button id="graph-export">Export candidate graph JSON</button>
+ </div></details>
+ <details id="draft-case-receipt" style="width:100%;border-top:1px solid #444;padding:8px 0"><summary><strong>Case revision receipt</strong></summary>
+ <div style="display:flex;flex-direction:column;gap:7px;padding-top:8px"><small>Exact packed-mask hashes for all currently loaded labels, with current candidate graph receipts. No CT or mask bytes are saved by this receipt; not a whole-case backup.</small><button id="case-receipt-build">Fingerprint loaded anatomy</button><button id="case-receipt-export">Export case receipt JSON</button><div id="case-receipt-status" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></div></div></details>
  <div id="draft-advanced-status" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere" role="status"></div>
  <small id="draft-hint" role="status"></small>`;
  $('seg-metrics').before(panel);
@@ -818,6 +834,38 @@ function installDraftTools(){
  $('rev-delete').onclick=()=>revisionAction(async c=>{if(!confirm('Delete this saved revision from this browser? The current draft will not change.'))return;await revs.remove(c.id,c.scope);await revisionRefresh();revComparison=false;revStatus('Saved revision deleted. Current draft unchanged.');});
  $('rev-clear').onclick=async()=>{if(!revAllowed||revBusy||stroke||job||vertices.length||firstContour||!confirm('Delete ALL PulmoSIMU saved label revisions in this browser? Export needed revisions first. The current draft will not change.'))return;revBusy=true;sync();try{await revs.clearAll();await revisionRefresh();revStatus('All locally saved revisions removed. Current draft unchanged.');}catch(e){revStatus(e.message);}finally{revBusy=false;sync();}};
  $('rev-list').onchange=()=>{revComparison=false;revStatus('Select Compare or Preview restore. Current draft unchanged.');};
+ const graphBook=new WeakMap(),landmarkBook=new WeakMap();let graphView=null,graphBound=null,caseReceipt=null;
+ const graphStatus=msg=>{$('graph-report').textContent=msg;},caseStatus=msg=>{$('case-receipt-status').textContent=msg;};
+ const tubular=()=>!!seg&&PulmoSegGraph.kinds.includes(seg.structure);
+ function landmarks(){if(!seg)return {root:null,terminals:[]};if(!landmarkBook.has(seg))landmarkBook.set(seg,{root:null,terminals:[]});return landmarkBook.get(seg);}
+ function currentGraph(label=seg){if(!label)return null;const g=graphBook.get(label);return g&&g.version===label.version()&&g.volume===state.volume?g:null;}
+ function invalidateCase(msg='Loaded anatomy or graph receipt changed. Fingerprint again.'){if(caseReceipt){caseReceipt=null;caseStatus(msg);}}
+ function invalidateGraph(){if(seg)graphBook.delete(seg);invalidateCase();graphStatus('Landmarks changed. Generate a new candidate graph.');sync();repaint();}
+ function graphBranch(){const g=currentGraph();return g?.result.edges.find(e=>String(e.id)===$('graph-branch').value)||null;}
+ function drawGraph(){const cv=$('graph-canvas'),ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);const g=currentGraph();if(!g){ctx.fillStyle='#aeb8bf';ctx.font='12px system-ui';ctx.fillText('No current graph candidate',12,22);$('graph-branch-info').textContent='';return;}
+  const {nodes,edges}=g.result,chosen=graphBranch(),angle=Number($('graph-orbit').value)*Math.PI/180,ca=Math.cos(angle),sa=Math.sin(angle),project=p=>[p[0]*ca+p[1]*sa,-p[2]];let lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];for(const e of edges)for(const p of e.ras_path_mm){const v=project(p);lo=lo.map((x,j)=>Math.min(x,v[j]));hi=hi.map((x,j)=>Math.max(x,v[j]));}if(!edges.length)return;
+  const scale=Math.min((cv.width-46)/Math.max(1,hi[0]-lo[0]),(cv.height-46)/Math.max(1,hi[1]-lo[1])),map=p=>{const v=project(p);return [cv.width/2+(v[0]-(lo[0]+hi[0])/2)*scale,cv.height/2+(v[1]-(lo[1]+hi[1])/2)*scale];};
+  for(const e of edges){ctx.strokeStyle=e===chosen?'#f0c37f':'#42c8b3';ctx.lineWidth=e===chosen?3:1.75;ctx.beginPath();e.ras_path_mm.forEach((p,i)=>{const [x,y]=map(p);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();}
+  for(const n of nodes){const [x,y]=map(n.ras_mm);ctx.fillStyle=n.role==='user-root'?'#f0c37f':n.degree>=3?'#dce4e9':'#42c8b3';ctx.beginPath();ctx.arc(x,y,n.role==='user-root'?5:3,0,2*Math.PI);ctx.fill();}
+  ctx.fillStyle='#c2ccd1';ctx.font='11px system-ui';ctx.fillText('Native RAS · candidate tree (not validated)',10,14);if(chosen){const i=Math.round((chosen.voxel_path.length-1)*Number($('graph-position').value)/100),q=map(chosen.ras_path_mm[i]);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(q[0],q[1],3.5,0,2*Math.PI);ctx.fill();$('graph-branch-info').textContent='Branch '+(chosen.id+1)+' · node '+chosen.from+' → '+chosen.to+'\nLength '+chosen.length_mm.toFixed(2)+' mm · mean background-center clearance '+chosen.clearance_center_mean_mm.toFixed(2)+' mm (not wall radius)\nPoint '+(i+1)+' / '+chosen.voxel_path.length+' · voxel '+chosen.voxel_path[i].join(', ');}}
+ function drawGraphSlice(plane,ctx,h){if(!currentGraph()||!$('graph-overlay').checked||$('task-segmentation').hidden)return;const g=currentGraph().result,chosen=graphBranch(),[a,b]=axes[plane],c=3-a-b;for(const e of g.edges){ctx.fillStyle=e===chosen?'#fff1c8':'#36e8cd';for(const p of e.voxel_path){if(p[c]!==state.cross[c])continue;const y=plane==='axial'?p[b]:(1-p[b]/(state.volume.dims[2]-1))*(h-1);ctx.fillRect(p[a]-.5,y-.5,e===chosen?2:1.2,e===chosen?2:1.2);}}}
+ function graphSummary(g){const r=g.report;return (r.graph_integrity_pass?'Candidate graph integrity passed':'Candidate graph integrity flagged')+' · simulation WITHHELD\n'+r.mask_voxels.toLocaleString()+' mask voxels · '+r.mask_components_6+' six-neighbour components\nRoot component '+r.root_component_voxels.toLocaleString()+' · excluded '+r.excluded_voxels.toLocaleString()+' voxels · cubical Euler '+r.root_cubical_topology.euler+'\n'+r.graph_nodes+' nodes · '+r.graph_edges+' branches · '+r.terminal_candidates+' terminal candidates · '+r.junction_candidates+' junction candidates\nPath length '+r.length_mm.toFixed(2)+' mm · root coverage '+(r.coverage_fraction*100).toFixed(1)+'% (heuristic)\nOutside mask '+r.outside_mask_points+' · non-face links '+r.non_face_links+' · duplicate links/parents '+r.duplicate_links_or_parents+'\n'+(r.findings.length?r.findings.join('\n')+'\n':'')+'Tree cycles are zero by construction, not an anatomical claim. No validated wall radii or physiological admission.';}
+ function graphSync(pending){const g=currentGraph(),changed=graphBound!==seg||graphView!==g;const l=landmarks(),on=tubular()&&!pending;if(changed){graphBound=seg;graphView=g;const list=$('graph-branch');list.replaceChildren();if(g){for(const e of g.result.edges){const o=document.createElement('option');o.value=String(e.id);o.textContent='Branch '+(e.id+1)+' · '+e.length_mm.toFixed(1)+' mm';list.append(o);}graphStatus(graphSummary(g.result));}else graphStatus(tubular()?'No current graph. Select root and regenerate after mask edits.':'Select an airway, artery or vein label.');drawGraph();}
+  $('graph-seeds').textContent='Root: '+(l.root?l.root.join(', '):'not set')+' · terminal landmarks '+l.terminals.length+(l.terminals.length?' · '+l.terminals.map(p=>p.join(',')).join(' / '):'');
+  $('graph-root').disabled=!on;$('graph-terminal').disabled=!on||!l.root||l.terminals.length>=16;$('graph-clear-seeds').disabled=!on||(!l.root&&!l.terminals.length);$('graph-budget').disabled=!on;$('graph-build').disabled=!on||!l.root;$('graph-clear').disabled=!g||pending;
+  for(const id of ['graph-branch','graph-position','graph-jump','graph-overlay','graph-orbit'])$(id).disabled=!g||!g.result.edges.length||pending;
+  $('graph-export').disabled=!g||pending||!g.result.report.graph_integrity_pass;$('case-receipt-build').disabled=!seg||pending;$('case-receipt-export').disabled=!caseReceipt||pending;
+ }
+ $('graph-root').onclick=()=>{if(!tubular()||!seg.at(state.cross)){graphStatus('Root must be on an occupied voxel of the active label.');return;}const l=landmarks();l.root=state.cross.slice();l.terminals=l.terminals.filter(p=>p.join(',')!==l.root.join(','));invalidateGraph();};
+ $('graph-terminal').onclick=()=>{if(!tubular()||!seg.at(state.cross)){graphStatus('Terminal must be inside the active label.');return;}const l=landmarks(),p=state.cross.slice(),key=p.join(',');if(!l.root||key===l.root.join(',')||l.terminals.some(v=>v.join(',')===key)||l.terminals.length>=16){graphStatus('Select a new terminal distinct from root and existing landmarks.');return;}l.terminals.push(p);invalidateGraph();};
+ $('graph-clear-seeds').onclick=()=>{landmarkBook.delete(seg);invalidateGraph();};$('graph-budget').onchange=invalidateGraph;
+ $('graph-clear').onclick=()=>{graphBook.delete(seg);invalidateCase();sync();repaint();};
+ $('graph-branch').onchange=()=>{drawGraph();repaint();};$('graph-position').oninput=drawGraph;$('graph-orbit').oninput=drawGraph;$('graph-overlay').onchange=repaint;
+ $('graph-jump').onclick=()=>{const e=graphBranch();if(!e)return;const i=Math.round((e.voxel_path.length-1)*Number($('graph-position').value)/100);state.cross=e.voxel_path[i].slice();renderSlices();};
+ $('graph-build').onclick=()=>{if(!tubular()||stroke||vertices.length||firstContour||job||revBusy)return;try{const mask=seg.packedMask(),affine=currentStudy().spatial.voxel_to_ras_mm,l=landmarks();if(!l.root)throw Error('Set root first');graphBook.delete(seg);invalidateCase();launch('graph',{dims:seg.dims,mask,affine,structure:seg.structure,ctSha:seg.ctSha,baseSha:seg.digest,rootVoxel:l.root.slice(),terminalVoxels:l.terminals.map(p=>p.slice()),maxPaths:Number($('graph-budget').value)},[mask.buffer],result=>{graphBook.set(seg,{result,version:seg.version(),volume:state.volume});sync();repaint();advancedStatus().textContent='Candidate graph generated. Review in the centerline panel; simulation admission remains withheld.';},message=>graphStatus(message));graphStatus('Generating candidate paths locally…');}catch(e){graphStatus(e.message);}};
+ $('graph-export').onclick=()=>{const g=currentGraph();if(!g?.result.report.graph_integrity_pass)return;const exact=revRows.find(r=>r.packed_mask_sha256===g.result.report.packed_mask_sha256);const envelope={candidate:g.result,exact_saved_revision_id:exact?.id||null,session_revision:seg.version(),simulation_admission:'WITHHELD'};download([JSON.stringify(envelope)+'\n'],'PulmoSIMU_'+seg.structure+'_candidate_'+g.result.graph_sha256.slice(0,12)+'.json','application/json');};
+ $('case-receipt-build').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job||revBusy)return;try{caseReceipt=null;const labels=segLabels.list().map(s=>{const g=currentGraph(s)?.result;return {structure:s.structure,baseSha:s.digest,version:s.version(),mask:s.packedMask(),graph:g?{graph_sha256:g.graph_sha256,packed_mask_sha256:g.report.packed_mask_sha256,source_ct_sha256:g.report.source_ct_sha256,base_mask_sha256:g.report.base_mask_sha256,structure:g.report.structure,graph_integrity_pass:g.report.graph_integrity_pass}:null};});launch('caseReceipt',{ctSha:seg.ctSha,dims:seg.dims,affine:currentStudy().spatial.voxel_to_ras_mm,labels},labels.map(l=>l.mask.buffer),result=>{caseReceipt=result;caseStatus('Case revision '+result.case_revision_sha256.slice(0,16)+' · '+result.entries.length+' loaded labels\n'+result.entries.map(e=>e.structure+' · '+e.packed_mask_sha256.slice(0,12)+' · '+(e.graph_candidate?'candidate graph linked':'no current graph')).join('\n')+'\nSimulation WITHHELD. This receipt is not a storage backup.');sync();},message=>caseStatus(message));caseStatus('Hashing loaded label masks locally…');}catch(e){caseStatus(e.message);}};
+ $('case-receipt-export').onclick=()=>{if(!caseReceipt)return;download([JSON.stringify(caseReceipt,null,2)+'\n'],'PulmoSIMU_case_revision_'+caseReceipt.case_revision_sha256.slice(0,12)+'.json','application/json');};
  function sync(){
   if(bound!==seg){cancelJob();clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
   const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour||!!job||revBusy;
@@ -825,7 +873,7 @@ function installDraftTools(){
   const list=$('draft-label');
   const labels=segLabels.list();
   const nextRevisionKey=labels.map(s=>s.ctSha+':'+s.structure+':'+s.digest+':'+s.version()).join('|');
-  if(revisionKey!==nextRevisionKey){if(revComparison){revComparison=false;revStatus('Current draft changed. Compare again.');}revisionKey=nextRevisionKey;$('draft-advanced-status').textContent='Label revision changed. Run consistency checks or rebuild the preview again.';}
+  if(revisionKey!==nextRevisionKey){invalidateCase();if(revComparison){revComparison=false;revStatus('Current draft changed. Compare again.');}revisionKey=nextRevisionKey;$('draft-advanced-status').textContent='Label revision changed. Run consistency checks or rebuild the preview again.';}
   const signature=labels.map(x=>x.structure+(x.isLocked()?' 🔒':'')).join('|');
   if(list.dataset.signature!==signature){list.replaceChildren();for(const x of labels){const o=document.createElement('option');o.value=x.structure;o.textContent=x.structure+(x.isLocked()?' (locked)':'');list.append(o);}list.dataset.signature=signature;}
   list.value=seg?.structure||'';
@@ -859,6 +907,7 @@ function installDraftTools(){
   if(locked)hint.textContent='Label locked · export or select another label.';
   if(job)hint.textContent='Local calculation in progress · cancel is available.';
   revisionSync(pending,locked);
+  graphSync(pending);
  }
  function repaint(){
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
@@ -946,15 +995,15 @@ function installDraftTools(){
  function cancelJob(){
   if(!job)return;clearTimeout(job.timer);job.worker.terminate();job=null;
  }
- function launch(kind,input,transfers,done){
+ function launch(kind,input,transfers,done,onError=message=>{advancedStatus().textContent=message;}){
   if(job)throw Error('A calculation is already running');
   const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
-  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG05C'),finishJob=(message,result)=>{
+  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG06B'),finishJob=(message,result)=>{
    if(job?.worker!==w)return;cancelJob();sync();
    if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
-   if(message){advancedStatus().textContent=message;return;}try{done(result);}catch(e){advancedStatus().textContent=e.message;}
+   if(message){onError(message);return;}try{done(result);}catch(e){onError(e.message);}
   };
-  job={worker:w,timer:setTimeout(()=>finishJob('Calculation exceeded 45 seconds. Select a smaller ROI or coarser preview.'),45000)};w.onmessage=e=>finishJob(e.data.error,e.data.result);w.onerror=()=>finishJob('Local segmentation worker unavailable');sync();advancedStatus().textContent='Calculating locally…';try{w.postMessage({kind,input},transfers);}catch(e){finishJob(e.message);}
+  job={kind,worker:w,timer:setTimeout(()=>finishJob('Calculation exceeded 45 seconds. Select a smaller ROI or coarser preview.'),45000)};w.onmessage=e=>finishJob(e.data.error,e.data.result);w.onerror=()=>finishJob('Local segmentation worker unavailable');sync();advancedStatus().textContent='Calculating locally…';try{w.postMessage({kind,input},transfers);}catch(e){finishJob(e.message);}
  }
  $('draft-roi').oninput=repaint;
  function roiOutline(plane){
@@ -964,7 +1013,7 @@ function installDraftTools(){
    const map=z=>(1-z/(state.volume.dims[2]-1))*(h-1),top=Math.max(0,map(r.hi[b])-.5),bottom=Math.min(h,map(r.lo[b])+.5);return [x,top,width,bottom-top];
   }catch{return null;}
  }
- $('draft-job-cancel').onclick=()=>{cancelJob();sync();advancedStatus().textContent='Calculation canceled. Mask unchanged.';};
+ $('draft-job-cancel').onclick=()=>{const kind=job?.kind;cancelJob();sync();if(kind==='graph')graphStatus('Graph generation canceled. Mask unchanged.');if(kind==='caseReceipt')caseStatus('Fingerprint canceled. Masks unchanged.');advancedStatus().textContent='Calculation canceled. Mask unchanged.';};
  $('draft-process').onclick=()=>{if(!seg||seg.isLocked()||stroke||vertices.length||firstContour||job)return;try{
   const {dims,spacing}=state.volume,center=state.cross.slice(),half=$('draft-roi').valueAsNumber,operation=$('draft-operation').value,affine=currentStudy().spatial.voxel_to_ras_mm,r=PulmoSegAdvanced.roi(dims,spacing,center,half);
   const mask=seg.packedMask(),transfer=[mask.buffer];let hu=null;
@@ -1109,7 +1158,7 @@ function installDraftTools(){
  }
  new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';cancelJob();cancel();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
  sync();
- return {sync,enabled,update3D,clear3D,roiOutline,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job||revBusy,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
+ return {sync,enabled,update3D,clear3D,roiOutline,drawGraphSlice,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job||revBusy,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
 }
 const draftTools=installDraftTools();
 
@@ -1596,18 +1645,19 @@ function receiveReference(){
 }
 
 // Explicitly opt-in, local engineering fixture. Never supplied as patient anatomy.
-if(new URLSearchParams(location.search).get('seg-phantom')==='1'){
- const button=document.createElement('button');button.type='button';button.textContent='Load synthetic segmentation test phantom';button.id='seg-phantom-load';
+const graphPhantom=new URLSearchParams(location.search).get('seg-graph-phantom')==='1';
+if(new URLSearchParams(location.search).get('seg-phantom')==='1'||graphPhantom){
+ const button=document.createElement('button');button.type='button';button.textContent=graphPhantom?'Load synthetic branching graph phantom':'Load synthetic segmentation test phantom';button.id='seg-phantom-load';
  $('welcome-manual').before(button);button.onclick=async()=>{
   button.disabled=true;
   const dims=[40,40,28],n=dims.reduce((a,b)=>a*b,1),buf=new ArrayBuffer(352+2*n),d=new DataView(buf),f=(o,x)=>d.setFloat32(o,x,true),i=(o,x)=>d.setInt16(o,x,true);
   d.setInt32(0,348,true);i(40,3);dims.forEach((v,j)=>i(42+2*j,v));i(48,1);i(50,1);i(52,1);i(54,1);i(70,4);i(72,16);f(76,1);f(80,1);f(84,1);f(88,2);f(108,352);f(112,1);i(254,1);d.setUint8(123,2);
   f(280,1);f(292,-20);f(300,1);f(308,-20);f(320,2);f(324,-28);new Uint8Array(buf,344,4).set([110,43,49,0]);
   for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++){
-   const a=Math.hypot(x-20,y-20,(z-14)*2),b=Math.hypot(x-30,y-27,(z-14)*2),hu=a<=8||b<=3?-850:50;i(352+2*(x+dims[0]*(y+dims[1]*z)),hu);
+   const a=Math.hypot(x-20,y-20,(z-14)*2),b=Math.hypot(x-30,y-27,(z-14)*2),hu=graphPhantom?PulmoSegGraph.phantomHU(x,y,z):(a<=8||b<=3?-850:50);i(352+2*(x+dims[0]*(y+dims[1]*z)),hu);
   }
-  $('welcome-manual').click();await processFile(new File([buf],'SYNTHETIC_SEGMENTATION_TEST.nii',{type:'application/octet-stream'}));
-  if(state.volume&&$('ct-file-name').textContent==='SYNTHETIC_SEGMENTATION_TEST.nii'){$('nav-segmentation').click();if($('ui-layer-scale').checked)$('ui-layer-scale').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
+  const filename=graphPhantom?'SYNTHETIC_GRAPH_TEST.nii':'SYNTHETIC_SEGMENTATION_TEST.nii';$('welcome-manual').click();await processFile(new File([buf],filename,{type:'application/octet-stream'}));
+  if(state.volume&&$('ct-file-name').textContent===filename){$('nav-segmentation').click();if($('ui-layer-scale').checked)$('ui-layer-scale').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
  };
 }
 applyQa();renderReviewStatus();try{start3d();}catch(e){setMessage('WebGL unavailable; CT and native RAS draft previews remain available.','note');}receiveReference();
