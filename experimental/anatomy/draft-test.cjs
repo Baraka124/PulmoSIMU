@@ -2,11 +2,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 require('./segmentation-review.js');
 require('./segmentation-revisions.js');
 require('./segmentation-graph.js');
+require('./dt08-native-view.js');
+const window={addEventListener(){}},motion=null,motionEpoch=0,twinFixtureVolume=null;
 const location={search:'?referenceEmbed=1'}; // Existing pointer fixture is memory-only.
 const src=fs.readFileSync(__dirname+'/inspector-app.js','utf8');
 const controls=new Map(),$=id=>{
  if(!controls.has(id))controls.set(id,{valueAsNumber:({'draft-radius':2,'draft-min':-1024,'draft-max':-500})[id],
- before(){},getContext(){return {clearRect(){},fillText(){}}},dataset:{},replaceChildren(){},append(){},querySelectorAll(){return []},addEventListener(k,f){this[k]=f},setPointerCapture(){},getBoundingClientRect:()=>({width:100,height:100,left:0,top:0})});
+ before(){},style:{},getContext(){return {clearRect(){},fillText(){},fillRect(){}}},dataset:{},replaceChildren(){},append(){},querySelectorAll(){return []},addEventListener(k,f){this[k]=f},setPointerCapture(){},getBoundingClientRect:()=>({width:100,height:100,left:0,top:0})});
  return controls.get(id);
 };
 const document={createElement:()=>$('panel')},MutationObserver=class{observe(){}},requestAnimationFrame=()=>1;
