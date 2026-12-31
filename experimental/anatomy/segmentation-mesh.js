@@ -10,19 +10,19 @@ const ras=(p,m)=>m.slice(0,3).map(r=>dot(p,r.slice(0,3))+r[3]);
 function maskLattice(d,mask,stride){
  need(d?.length===3&&d.every(x=>Number.isSafeInteger(x)&&x>=2)&&prod(d)<=250000000,'Invalid native dimensions');
  need(mask instanceof Uint8Array&&mask.length===Math.ceil(prod(d)/8),'Invalid packed mask');need([1,2,4,8].includes(stride),'Invalid stride');
- const gd=d.map(x=>Math.ceil(x/stride)),gn=prod(gd);need(gn<=16000000,'Lattice exceeds 16M cells; choose coarser sampling');
- const grid=new Uint8Array(gn),lo=gd.slice(),hi=[-1,-1,-1],n=prod(d);let occupied=0;
- for(let b=0;b<mask.length;b++){let v=mask[b];while(v){const l=v&-v,i=b*8+31-Math.clz32(l);if(i<n){
-  const q=[Math.floor(i%d[0]/stride),Math.floor(Math.floor(i/d[0])%d[1]/stride),Math.floor(Math.floor(i/(d[0]*d[1]))/stride)],j=idx(q,gd);
-  if(!grid[j]){grid[j]=1;for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],q[a]);hi[a]=Math.max(hi[a],q[a]);}}occupied++;
- }v^=l;}}
- need(occupied,'Empty label has no surface');return {grid,gd,lo,hi,occupied};
+ const gd=d.map(x=>Math.ceil(x/stride)),lo=gd.slice(),hi=[-1,-1,-1],n=prod(d),w=d[0],h=d[1],plane=w*h;let occupied=0;
+ need(n%8===0||!(mask.at(-1)>>(n%8)),'Nonzero packed padding');
+ function forOccupied(fn){for(let b=0;b<mask.length;b++){let v=mask[b];while(v){const l=v&-v,i=b*8+31-Math.clz32(l),x=Math.floor((i%w)/stride),y=Math.floor((Math.floor(i/w)%h)/stride),z=Math.floor(Math.floor(i/plane)/stride);fn(x,y,z);v^=l;}}}
+ forOccupied((x,y,z)=>{occupied++;if(x<lo[0])lo[0]=x;if(y<lo[1])lo[1]=y;if(z<lo[2])lo[2]=z;if(x>hi[0])hi[0]=x;if(y>hi[1])hi[1]=y;if(z>hi[2])hi[2]=z;});
+ need(occupied,'Empty label has no surface');const crop=hi.map((x,i)=>x-lo[i]+1),gn=prod(crop);need(gn<=16000000,'Occupied lattice exceeds 16M cells; choose explicit coarser review');
+ need(prod(crop.map(x=>x+1))<=8000000,'Mixed-cube scan exceeds 8M cubes; choose explicit coarser review');
+ const grid=new Uint8Array(gn);forOccupied((x,y,z)=>{grid[x-lo[0]+crop[0]*(y-lo[1]+crop[1]*(z-lo[2]))]=1;});
+ return {grid,gd,lo,hi,crop,occupied};
 }
 const corners=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]],tets=[[0,1,2,6],[0,2,3,6],[0,3,7,6],[0,7,4,6],[0,4,5,6],[0,5,1,6]];
 function interpolate(d,mask,m,stride){
- const {grid,gd,lo,hi,occupied}=maskLattice(d,mask,stride),pad=gd.map(x=>x+2);
- need(prod(hi.map((x,i)=>x-lo[i]+2))<=8000000,'Mixed-cube scan exceeds 8M cubes; choose coarser sampling');
- const inside=p=>p.every((x,j)=>x>=0&&x<gd[j])&&grid[idx(p,gd)];
+ const {grid,gd,lo,hi,crop,occupied}=maskLattice(d,mask,stride),pad=gd.map(x=>x+2);
+ const inside=p=>p.every((x,j)=>x>=lo[j]&&x<=hi[j])&&grid[(p[0]-lo[0])+crop[0]*(p[1]-lo[1]+crop[1]*(p[2]-lo[2]))];
  function center(k,a){const s=d[a],last=gd[a]-1,c=j=>(j*stride+Math.min(s,(j+1)*stride)-1)/2;return k<0?-1-c(0):k>last?2*s-1-c(last):c(k);}
  const vertices=[],triangles=[],edgeCache=new Map();
  function vert(p,q){const a=idx(p.map(x=>x+1),pad),b=idx(q.map(x=>x+1),pad),key=Math.min(a,b)+':'+Math.max(a,b);if(edgeCache.has(key))return edgeCache.get(key);
@@ -37,7 +37,7 @@ function interpolate(d,mask,m,stride){
    else{const [a,b,c,e]=pos.flatMap(i=>neg.map(j=>vert(p[i],p[j])));tri(a,b,e,dir);tri(a,e,c,dir);}
   }
  }
- return {vertices:Float64Array.from(vertices),triangles:Uint32Array.from(triangles),occupied};
+ return {vertices:Float64Array.from(vertices),triangles:Uint32Array.from(triangles),occupied,lattice:{source_grid_cells:prod(gd),allocated_cells:prod(crop),scan_cubes:prod(crop.map(x=>x+1)),occupied_block_bounds:[lo,hi],allocation:'occupied-bounding-box'}};
 }
 function analyze(vertices,triangles,internal=false){
  const n=vertices.length/3,F=triangles.length/3;need(n>0&&F>0&&Number.isInteger(n)&&Number.isInteger(F)&&n<=600000&&F<=300000,'Invalid or oversized mesh');
@@ -131,7 +131,7 @@ function build({dims,mask,affine,stride=1,algorithm='tetra',smoothIterations=0,r
  for(let i=0;i<vertices.length;i+=3){const p=get(vertices,i/3),b=p.map((x,j)=>x-m[j][3]),q=[0,1,2].map(j=>b.reduce((sum,x,k)=>sum+x*inv[k][j],0));roundtrip=Math.max(roundtrip,norm(sub(ras(q,m),p)));for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j]);vlo[j]=Math.min(vlo[j],q[j]);vhi[j]=Math.max(vhi[j],q[j]);}}
  const voxelSlack=[0,1,2].map(j=>norm(inv.map(r=>r[j]))*displacement+1e-4);
  const nativeBoundsOK=vlo.every((x,j)=>x>=-.5-voxelSlack[j]&&vhi[j]<=dims[j]-.5+voxelSlack[j]);
- const report={schema:'pulmosimu.draft-mesh-qa/1',algorithm:algorithm==='tetra'?'marching-tetrahedra-binary-0.5':'voxel-cell-boundary',stride,occupied_voxels:raw.occupied,mask_volume_mm3:maskVolume,raw:initial,final,raw_vs_mask_volume_pct:100*(initial.signed_volume_mm3/maskVolume-1),final_vs_mask_volume_pct:100*(final.signed_volume_mm3/maskVolume-1),refinement_volume_change_pct:Math.abs(initial.signed_volume_mm3)>1e-12?100*(final.signed_volume_mm3/initial.signed_volume_mm3-1):null,displacement_bound_mm:maxDisplacement,conservative_vertex_displacement_mm:displacement,smoothing_requested:smoothIterations,smoothing_accepted:reverted?0:sm.steps,smoothing_status:reverted?'Final precision gate reverted refinement':sm.reason,reduction_requested_pct:reduction,reduction_achieved_pct:100*(1-final.triangles/initial.triangles),collapse_count:reverted?0:dec.accepted,decimation_status:reverted?'Final precision gate reverted refinement':dec.reason,topology_preserved:sameTopology(initial,final),refinement_gate_pass:volumeOK(initial,final,.01)&&displacement<=maxDisplacement+1e-6&&nativeBoundsOK&&roundtrip<1e-5,ras_bounds_mm:[lo,hi],native_voxel_bounds:[vlo,vhi],native_bounds_within_displacement:nativeBoundsOK,affine_roundtrip_max_mm:roundtrip,self_intersection_tested:false,clinical_validated:false,limitations:['Topology checks are local incidence/orientation, not global self-intersection detection.','Volume and vertex-displacement checks are not spatial Dice or surface Hausdorff validation.','Coarse occupancy blocks are approximate. Binary interpolation may change volume relative to voxel count.','Masks and source geometry remain unchanged; no simulation admission.']};
+ const report={schema:'pulmosimu.draft-mesh-qa/1',algorithm:algorithm==='tetra'?'marching-tetrahedra-binary-0.5':'voxel-cell-boundary',stride,lattice:raw.lattice??null,occupied_voxels:raw.occupied,mask_volume_mm3:maskVolume,raw:initial,final,raw_vs_mask_volume_pct:100*(initial.signed_volume_mm3/maskVolume-1),final_vs_mask_volume_pct:100*(final.signed_volume_mm3/maskVolume-1),refinement_volume_change_pct:Math.abs(initial.signed_volume_mm3)>1e-12?100*(final.signed_volume_mm3/initial.signed_volume_mm3-1):null,displacement_bound_mm:maxDisplacement,conservative_vertex_displacement_mm:displacement,smoothing_requested:smoothIterations,smoothing_accepted:reverted?0:sm.steps,smoothing_status:reverted?'Final precision gate reverted refinement':sm.reason,reduction_requested_pct:reduction,reduction_achieved_pct:100*(1-final.triangles/initial.triangles),collapse_count:reverted?0:dec.accepted,decimation_status:reverted?'Final precision gate reverted refinement':dec.reason,topology_preserved:sameTopology(initial,final),refinement_gate_pass:volumeOK(initial,final,.01)&&displacement<=maxDisplacement+1e-6&&nativeBoundsOK&&roundtrip<1e-5,ras_bounds_mm:[lo,hi],native_voxel_bounds:[vlo,vhi],native_bounds_within_displacement:nativeBoundsOK,affine_roundtrip_max_mm:roundtrip,self_intersection_tested:false,clinical_validated:false,limitations:['Topology checks are local incidence/orientation, not global self-intersection detection.','Volume and vertex-displacement checks are not spatial Dice or surface Hausdorff validation.','Coarse occupancy blocks are approximate. Binary interpolation may change volume relative to voxel count.','Masks and source geometry remain unchanged; no simulation admission.']};
  return {vertices,triangles,occupied:raw.occupied,stride,report,...((sm.steps||dec.accepted)&&!reverted?{originalVertices:Float32Array.from(raw.vertices),originalTriangles:raw.triangles.slice()}: {})};
 }
 root.PulmoSegMesh=Object.freeze({build,analyze,interpolate});
