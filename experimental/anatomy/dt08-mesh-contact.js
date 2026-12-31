@@ -47,7 +47,7 @@ function prepare(o,phase){
  function tree(ids){const bb=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];for(const i of ids){const b=boxes[i];for(let k=0;k<3;k++){bb[k]=Math.min(bb[k],b[k]);bb[k+3]=Math.max(bb[k+3],b[k+3]);}}if(ids.length<=8)return {bb,ids};const ext=bb.slice(3).map((v,k)=>v-bb[k]),axis=ext.indexOf(Math.max(...ext));ids.sort((a,b)=>centers[a][axis]-centers[b][axis]||a-b);const m=ids.length>>1;return {bb,left:tree(ids.slice(0,m)),right:tree(ids.slice(m)),size:ids.length};}
  return {structure:o.structure,p,t,boxes,tree:tree(Array.from({length:n},(_,i)=>i))};
 }
-function auditGeometry(objects,phases,{maxNarrow=MAX_NARROW,maxNodes=MAX_NODES,maxWitnesses=MAX_WITNESSES,maxTriangles=MAX_TRI,trianglePairFilter=null}={}){
+function auditGeometry(objects,phases,{maxNarrow=MAX_NARROW,maxNodes=MAX_NODES,maxWitnesses=MAX_WITNESSES,maxTriangles=MAX_TRI,trianglePairFilter=null,comparisonFilter=null}={}){
  need(Array.isArray(objects)&&objects.length&&objects.length<=9&&Array.isArray(phases)&&phases.length&&phases.every(v=>Number.isFinite(v)&&v>=0&&v<=1),'Invalid phase or geometry inputs');
  const sorted=objects.slice().sort((a,b)=>a.structure.localeCompare(b.structure)),triangleCount=sorted.reduce((s,o)=>s+o.triangles.length/3,0);
  const report={status:'PENDING',algorithm:'BVH_TRIANGLE_CONTACT_TOLERANT_V2',triangle_count:triangleCount,requested_phases:phases.slice(),completed_phases:[],comparisons:[],witnesses:[],narrow_tests:0,node_pair_tests:0,expected_topological_contacts:0,findings:0,budget:{maximum_triangles_per_phase:maxTriangles,maximum_narrow_tests:maxNarrow,maximum_node_pair_tests:maxNodes,maximum_witnesses:maxWitnesses},tolerance_mm:EPS};
@@ -56,7 +56,7 @@ function auditGeometry(objects,phases,{maxNarrow=MAX_NARROW,maxNodes=MAX_NODES,m
  for(const phase of phases){
   const prepared=sorted.map(o=>prepare(o,phase));
   for(let i=0;i<prepared.length&&!stopped;i++)for(let j=i;j<prepared.length&&!stopped;j++){
-   const a=prepared[i],b=prepared[j],self=i===j,row={phase,a:a.structure,b:b.structure,kind:self?'SELF':'CROSS_LABEL',status:'PENDING',narrow_tests:0,expected_topological_contacts:0,transverse_intersections:0,coplanar_area_overlaps:0,point_or_edge_contacts:0,ambiguous_numerical:0};report.comparisons.push(row);const witnessKinds=new Set();
+   const a=prepared[i],b=prepared[j],self=i===j;if(comparisonFilter&&!comparisonFilter(a.structure,b.structure,self))continue;const row={phase,a:a.structure,b:b.structure,kind:self?'SELF':'CROSS_LABEL',status:'PENDING',narrow_tests:0,expected_topological_contacts:0,transverse_intersections:0,coplanar_area_overlaps:0,point_or_edge_contacts:0,ambiguous_numerical:0};report.comparisons.push(row);const witnessKinds=new Set();
    function pair(x,y){if(stopped||(trianglePairFilter&&!trianglePairFilter(x,y))||!overlap(a.boxes[x],b.boxes[y]))return;if(!charge('narrow_tests',maxNarrow))return;row.narrow_tests++;const ai=Array.from(a.t.subarray(x*3,x*3+3)),bi=Array.from(b.t.subarray(y*3,y*3+3)),hit=triangleContact(ai.map(k=>xyz(a.p,k)),bi.map(k=>xyz(b.p,k)));if(!hit)return;
     if(self&&expectedAdjacency(hit,ai,bi,a.p)){row.expected_topological_contacts++;report.expected_topological_contacts++;return;}
     const field={TRANSVERSE_INTERSECTION:'transverse_intersections',COPLANAR_AREA_OVERLAP:'coplanar_area_overlaps',POINT_OR_EDGE_CONTACT:'point_or_edge_contacts',AMBIGUOUS_NUMERICAL:'ambiguous_numerical'}[hit.kind];row[field]++;report.findings++;
