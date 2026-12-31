@@ -10,6 +10,7 @@ const state={volume:null,qa:null,structureQA:null,qaSha:null,gltf:null,model:nul
 let seg=null,segManifest=null,segBytes=null,segDigest=null,segEpoch=0,pendingSegDigest=null;
 const segLabels=window.PulmoSegmentation.labelBook();
 let routeGraph=null,routeStart=null,routeTarget=null,route=null,routeEpoch=0;
+let twinFixtureVolume=null,twinFixtureBytes=null;
 let movingVolume=null,movingStudy=null,motionManifest=null,motionBytes=null,motionDigest=null,motion=null,motionEpoch=0;
 let rodResult=null,rodEpoch=0;
 let shaftResult=null,shaftMovingSeg=null,shaftManifest=null,shaftBytes=null,shaftDigest=null,shaftEpoch=0;
@@ -826,6 +827,21 @@ function installDraftTools(){
  </div></details>
  <details id="draft-case-receipt" style="width:100%;border-top:1px solid #444;padding:8px 0"><summary><strong>Case revision receipt</strong></summary>
  <div style="display:flex;flex-direction:column;gap:7px;padding-top:8px"><small>Exact packed-mask hashes for all currently loaded labels, with current candidate graph receipts. No CT or mask bytes are saved by this receipt; not a whole-case backup.</small><button id="case-receipt-build">Fingerprint loaded anatomy</button><button id="case-receipt-export">Export case receipt JSON</button><div id="case-receipt-status" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></div></div></details>
+ <details id="draft-native-twin" style="width:100%;border-top:1px solid #444;padding:8px 0"><summary><strong>Living native anatomy · DT.08.6-C</strong></summary>
+ <div style="display:flex;flex-direction:column;gap:7px;padding-top:8px">
+ <small>Rebuild all loaded label revisions in native RAS. Motion requires the exact paired inspiration/expiration CTs and displacement field. Research preview only.</small>
+ <button id="twin-build">Build native anatomy</button><button id="twin-fixture" hidden>Load synthetic contraction field</button><button id="twin-audit">Audit paired respiratory motion</button><button id="twin-clear">Clear twin</button><button id="twin-export">Export native twin audit</button>
+ <label><input id="twin-stage" type="checkbox" checked> Show twin in main 3D viewport</label>
+ <canvas id="twin-canvas" width="360" height="290" style="width:100%;background:#151b20;border-radius:4px" aria-label="Native multi-label candidate anatomy"></canvas>
+ <div id="twin-labels" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+ <label><input id="twin-graphs" type="checkbox" checked> Candidate centerlines</label>
+ <label>Surface opacity <input id="twin-opacity" type="range" min="0.1" max="1" step=".05" value=".65"></label>
+ <label>Orbit <input id="twin-yaw" type="range" min="-180" max="180" value="0"></label><label>Tilt <input id="twin-pitch" type="range" min="-80" max="80" value="0"></label>
+ <label>Audited phase <input id="twin-phase" type="range" min="0" max="4" step="1" value="0"></label><button id="twin-play">Play audited phases</button>
+ <div id="twin-phase-report" role="status" style="font-size:12px;white-space:pre-wrap"></div>
+ <div id="twin-status" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">Load CT and build label drafts.</div>
+ <small>Not registered to a source GLB. No measured respiratory timing, ventilation, perfusion or tissue mechanics is assigned to this anatomy. <a href="./dt08-living-reference.html" target="_blank" rel="noopener">Independent manufactured reference physiology</a>.</small>
+ </div></details>
  <div id="draft-advanced-status" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere" role="status"></div>
  <small id="draft-hint" role="status"></small>`;
  $('seg-metrics').before(panel);
@@ -965,6 +981,48 @@ function installDraftTools(){
  $('bundle-apply').onclick=()=>{if(!bundlePlan||bundleVolume!==state.volume||revBusy||job)return;const plan=bundlePlan;try{const restored=PulmoSegCase.apply(plan,segLabels.list(),currentStudy().spatial.voxel_to_ras_mm);bundlePlan=null;for(const r of restored){const l=r.label,item={delta:r.plan.delta};if(l===seg){undo.push(item);redo=[];while(undo.length>24||undo.length>1&&undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)undo.shift();}else{const h=history.get(l)||{undo:[],redo:[]};h.undo.push(item);h.redo=[];while(h.undo.length>24||h.undo.length>1&&h.undo.reduce((sum,x)=>sum+(x.delta?.byteLength||x.length*96),0)>32*1024*1024)h.undo.shift();history.set(l,h);}revParent.set(l,r.revisionId);graphBook.delete(l);}clearSurface();invalidateCase();clearNetwork('Case restored. Rebuild derived graphs and audit again.');updateSegUI('Case revision restored · all changed labels unreviewed');renderSlices();bundleStatus('Restored '+restored.length+' changed labels · '+plan.total_changed+' voxels. Unchanged labels retained; per-label Undo available. Rebuild derived candidates.');}catch(e){bundlePlan=null;bundleStatus(e.message);updateSegUI('Case restore stopped; review current masks');}sync();};
  $('case-receipt-build').onclick=()=>{if(!seg||stroke||vertices.length||firstContour||job||revBusy)return;try{caseReceipt=null;const labels=segLabels.list().map(s=>{const g=currentGraph(s)?.result;return {structure:s.structure,baseSha:s.digest,version:s.version(),mask:s.packedMask(),graph:g?{graph_sha256:g.graph_sha256,packed_mask_sha256:g.report.packed_mask_sha256,source_ct_sha256:g.report.source_ct_sha256,base_mask_sha256:g.report.base_mask_sha256,structure:g.report.structure,graph_integrity_pass:g.report.graph_integrity_pass,topology_candidate_pass:g.report.topology_candidate_pass??null}:null};});launch('caseReceipt',{ctSha:seg.ctSha,dims:seg.dims,affine:currentStudy().spatial.voxel_to_ras_mm,labels},labels.map(l=>l.mask.buffer),result=>{caseReceipt=result;caseStatus('Case revision '+result.case_revision_sha256.slice(0,16)+' · '+result.entries.length+' loaded labels\n'+result.entries.map(e=>e.structure+' · '+e.packed_mask_sha256.slice(0,12)+' · '+(e.graph_candidate?'candidate graph linked':'no current graph')).join('\n')+'\nSimulation WITHHELD. This receipt is not a storage backup.');sync();},message=>caseStatus(message));caseStatus('Hashing loaded label masks locally…');}catch(e){caseStatus(e.message);}};
  $('case-receipt-export').onclick=()=>{if(!caseReceipt)return;download([JSON.stringify(caseReceipt,null,2)+'\n'],'PulmoSIMU_case_revision_'+caseReceipt.case_revision_sha256.slice(0,12)+'.json','application/json');};
+ let nativeTwin=null,twinStamp='',twinVolume=null,twinEpoch=null,twinTimer=0,twinDirection=1;
+ const twinKey=()=>JSON.stringify(segLabels.list().map(l=>[l.structure,l.digest,l.version(),currentGraph(l)?.result.graph_sha256||null]).sort((a,b)=>a[0].localeCompare(b[0])));
+ const twinStatus=s=>$('twin-status').textContent=s;
+ function stopTwin(){clearInterval(twinTimer);twinTimer=0;$('twin-play').textContent='Play audited phases';}
+ function clearTwin(message){stopTwin();nativeTwin=null;twinStamp='';twinVolume=null;twinEpoch=null;$('twin-phase').value=0;$('twin-labels').replaceChildren();$('twin-phase-report').textContent='';$('twin-stage-overlay').hidden=true;twinStatus(message);PulmoNativeView.draw($('twin-canvas'),[]);}
+ function drawTwin(){
+  const o=nativeTwin?.objects||[],r=nativeTwin?.report,accepted=r?.motion.status==='SAMPLED_PREVIEW_ACCEPTED',i=accepted?Number($('twin-phase').value):0,phase=i/4,visible=new Set([...$('twin-labels').querySelectorAll('input:checked')].map(e=>e.value)),options={phase,yaw:Number($('twin-yaw').value)*Math.PI/180,pitch:Number($('twin-pitch').value)*Math.PI/180,opacity:Number($('twin-opacity').value),visible,graphs:$('twin-graphs').checked};
+  PulmoNativeView.draw($('twin-canvas'),o,options);
+  const overlay=$('twin-stage-overlay');overlay.hidden=!o.length||!$('twin-stage').checked||$('task-segmentation').hidden;
+  if(!overlay.hidden){const c=$('twin-stage-canvas');if(overlay.clientWidth>20&&overlay.clientHeight>20){c.width=Math.min(1200,Math.round(overlay.clientWidth*1.5));c.height=Math.min(900,Math.round(overlay.clientHeight*1.5));}PulmoNativeView.draw(c,o,options);}
+  const row=accepted?r.motion.phase_rows[i]:null;$('twin-phase-report').textContent=row?'Phase '+Math.round(phase*100)+'% (interpolation, not time)\nMinimum sampled Jacobian '+row.minimum_sampled_jacobian.toFixed(5)+' · max displacement '+row.maximum_displacement_mm.toFixed(2)+' mm\n'+row.structures.map(s=>s.structure+' · volume ratio '+s.volume_ratio.toFixed(5)).join('\n'):r?'Fixed CT geometry only':'';
+ }
+ function twinSync(pending){
+  if(nativeTwin&&(twinStamp!==twinKey()||twinVolume!==state.volume||(twinEpoch!==null&&twinEpoch!==motionEpoch)))clearTwin('Case, graph or paired field changed. Rebuild and re-audit.');
+  const accepted=nativeTwin?.report.motion.status==='SAMPLED_PREVIEW_ACCEPTED',has=!!nativeTwin?.objects.length;
+  $('twin-build').disabled=!seg||pending;$('twin-audit').disabled=!seg||pending||!motion;$('twin-clear').disabled=!nativeTwin||!!job;$('twin-export').disabled=!nativeTwin||pending;
+  for(const id of ['twin-stage','twin-graphs','twin-opacity','twin-yaw','twin-pitch'])$(id).disabled=!has;for(const c of $('twin-labels').querySelectorAll('input'))c.disabled=!has;
+  $('twin-phase').disabled=!accepted;$('twin-play').disabled=!accepted;
+  $('twin-fixture').hidden=!(twinFixtureVolume&&twinFixtureVolume===state.volume);$('twin-fixture').disabled=pending;
+  if(!accepted||$('task-segmentation').hidden)stopTwin();
+  $('twin-stage-overlay').hidden=!has||!$('twin-stage').checked||$('task-segmentation').hidden;
+ }
+ function buildTwin(withMotion){
+  if(!seg||stroke||vertices.length||firstContour||job||revBusy||bundlePlan)return;
+  try{const fixed=currentStudy(),labels=segLabels.list().map(l=>({structure:l.structure,baseSha:l.digest,version:l.version(),mask:l.packedMask(),graph:currentGraph(l)?.result||null})),stamp=twinKey(),volume=state.volume,epoch=withMotion?motionEpoch:null,paired=withMotion?{fixed,moving:movingStudy,manifest:motionManifest,bytes:motionBytes.slice(0),digest:motionDigest}:null,transfers=labels.map(l=>l.mask.buffer);if(paired)transfers.push(paired.bytes);
+  clearTwin('Rebuilding exact native surfaces'+(withMotion?' and auditing paired phase samples':'')+' locally…');
+  launch('nativeTwin',{ctSha:seg.ctSha,dims:seg.dims,affine:fixed.spatial.voxel_to_ras_mm,labels,paired},transfers,result=>{
+   if(stamp!==twinKey()||volume!==state.volume||epoch!==null&&epoch!==motionEpoch)return clearTwin('Result discarded: source or respiratory field changed.');
+   nativeTwin=result;twinStamp=stamp;twinVolume=volume;twinEpoch=epoch;const r=result.report;
+   for(const o of result.objects){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=true;c.value=o.structure;c.onchange=drawTwin;l.append(c,document.createTextNode(' '+o.structure));l.style.color='rgb('+PulmoNativeView.colors[o.structure].join(',')+')';$('twin-labels').append(l);}
+   twinStatus('Case '+r.case_revision_sha256.slice(0,16)+' · '+r.geometry_triangle_count.toLocaleString()+' audited triangles\n'+r.entries.map(e=>e.structure+' · '+(e.mesh_candidate_pass?e.triangles+' triangles · '+(e.graph_displayed?'aligned graph':'no displayed graph'):e.error)).join('\n')+'\nMotion '+r.motion.status+(r.motion.sample_count?' · '+r.motion.sample_count.toLocaleString()+' spatial samples × 5 phases':r.motion.reason?' · '+r.motion.reason:'')+'\nPhysiology WITHHELD · clinical validation not established. '+r.findings.join(' '));
+   sync();drawTwin();
+  },message=>{clearTwin(message);sync();});
+  }catch(e){clearTwin(e.message);sync();}
+ }
+ $('twin-build').onclick=()=>buildTwin(false);$('twin-audit').onclick=()=>buildTwin(true);$('twin-clear').onclick=()=>{clearTwin('Preview cleared. Masks unchanged.');sync();};
+ $('twin-export').onclick=()=>{if(nativeTwin)download([JSON.stringify(nativeTwin.report,null,2)+'\n'],'PulmoSIMU_native_twin_'+nativeTwin.report.preview_sha256.slice(0,12)+'.json','application/json');};
+ for(const id of ['twin-stage','twin-graphs','twin-opacity','twin-yaw','twin-pitch','twin-phase'])$(id).oninput=()=>{if(id==='twin-phase')stopTwin();drawTwin();};
+ $('twin-play').onclick=()=>{if(twinTimer){stopTwin();return;}if(nativeTwin?.report.motion.status!=='SAMPLED_PREVIEW_ACCEPTED')return;$('twin-play').textContent='Pause audited phases';twinTimer=setInterval(()=>{let i=Number($('twin-phase').value);if(i===4)twinDirection=-1;else if(i===0)twinDirection=1;$('twin-phase').value=i+twinDirection;drawTwin();},550);};
+ for(const id of ['twin-stage-canvas','twin-canvas']){const c=$(id);let drag=null;c.style.touchAction='none';c.addEventListener('pointerdown',e=>{if(!nativeTwin)return;drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId);});c.addEventListener('pointermove',e=>{if(!drag)return;const y=$('twin-yaw'),p=$('twin-pitch');y.value=((Number(y.value)+(e.clientX-drag[0])*.65+540)%360)-180;p.value=Math.min(80,Math.max(-80,Number(p.value)+(e.clientY-drag[1])*.5));drag=[e.clientX,e.clientY];drawTwin();});c.addEventListener('lostpointercapture',()=>drag=null);}
+ window.addEventListener('resize',()=>{if(nativeTwin&&!$('task-segmentation').hidden)drawTwin();});
+ function motionChanged(){if(job?.kind==='nativeTwin'){cancelJob();clearTwin('Paired field changed; calculation canceled.');}sync();}
  function sync(){
   if(bound!==seg){if(bundlePlan){bundlePlan=null;bundleStatus('Case restore preview canceled because active label changed.');}cancelJob();clear3D();if(bound)history.set(bound,{undo,redo});bound=seg;stroke=null;({undo,redo}=seg&&history.get(seg)||{undo:[],redo:[]});vertices=[];firstContour=null;exclude=[];mode.value='move';}
   const locked=!!seg?.isLocked(),pending=!!stroke||!!vertices.length||!!firstContour||!!job||revBusy||!!bundlePlan;
@@ -1006,7 +1064,7 @@ function installDraftTools(){
   if(locked)hint.textContent='Label locked · export or select another label.';
   if(job)hint.textContent='Local calculation in progress · cancel is available.';
   revisionSync(pending,locked);
-  graphSync(pending);repairSync(pending,locked);networkSync(pending);bundleSync(pending);
+  graphSync(pending);repairSync(pending,locked);networkSync(pending);bundleSync(pending);twinSync(pending);
  }
  function repaint(){
   if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(state.volume)for(const p of Object.keys(axes))renderSlice(p);});
@@ -1097,7 +1155,7 @@ function installDraftTools(){
  function launch(kind,input,transfers,done,onError=message=>{advancedStatus().textContent=message;}){
   if(job)throw Error('A calculation is already running');
   const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
-  const w=new Worker('./anatomy/segmentation-worker.js?v=SEG06B3'),finishJob=(message,result)=>{
+  const w=new Worker('./anatomy/segmentation-worker.js?v=DT086C'),finishJob=(message,result)=>{
    if(job?.worker!==w)return;cancelJob();sync();
    if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
    if(message){onError(message);return;}try{done(result);}catch(e){onError(e.message);}
@@ -1112,7 +1170,7 @@ function installDraftTools(){
    const map=z=>(1-z/(state.volume.dims[2]-1))*(h-1),top=Math.max(0,map(r.hi[b])-.5),bottom=Math.min(h,map(r.lo[b])+.5);return [x,top,width,bottom-top];
   }catch{return null;}
  }
- $('draft-job-cancel').onclick=()=>{const kind=job?.kind;cancelJob();sync();if(kind==='network')networkStatus('Network audit canceled. Masks unchanged.');if(kind==='repair')repairStatus('Gap search canceled. Mask unchanged.');if(kind==='topology'||kind==='graph')graphStatus('Graph generation canceled. Mask unchanged.');if(kind==='caseReceipt')caseStatus('Fingerprint canceled. Masks unchanged.');advancedStatus().textContent='Calculation canceled. Mask unchanged.';};
+ $('draft-job-cancel').onclick=()=>{const kind=job?.kind;cancelJob();sync();if(kind==='nativeTwin'){clearTwin('Native twin calculation canceled. Masks unchanged.');sync();}if(kind==='network')networkStatus('Network audit canceled. Masks unchanged.');if(kind==='repair')repairStatus('Gap search canceled. Mask unchanged.');if(kind==='topology'||kind==='graph')graphStatus('Graph generation canceled. Mask unchanged.');if(kind==='caseReceipt')caseStatus('Fingerprint canceled. Masks unchanged.');advancedStatus().textContent='Calculation canceled. Mask unchanged.';};
  $('draft-process').onclick=()=>{if(!seg||seg.isLocked()||stroke||vertices.length||firstContour||job)return;try{
   const {dims,spacing}=state.volume,center=state.cross.slice(),half=$('draft-roi').valueAsNumber,operation=$('draft-operation').value,affine=currentStudy().spatial.voxel_to_ras_mm,r=PulmoSegAdvanced.roi(dims,spacing,center,half);
   const mask=seg.packedMask(),transfer=[mask.buffer];let hu=null;
@@ -1255,9 +1313,9 @@ function installDraftTools(){
   cv.addEventListener('lostpointercapture',e=>{if(stroke?.drag===e.pointerId)cancel();});
   cv.addEventListener('wheel',e=>{if(stroke?.drag!=null){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false});
  }
- new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';const kind=job?.kind;cancelJob();cancel();if(kind==='network')networkStatus('Network audit canceled. Masks unchanged.');if(kind==='repair')repairStatus('Gap search canceled. Mask unchanged.');if(kind==='topology'||kind==='graph')graphStatus('Graph generation canceled. Mask unchanged.');if(kind==='caseReceipt')caseStatus('Fingerprint canceled. Masks unchanged.');}else syncGraphStage();}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
+ new MutationObserver(()=>{if($('task-segmentation').hidden){mode.value='move';const kind=job?.kind;cancelJob();cancel();if(kind==='nativeTwin'){clearTwin('Native twin calculation canceled. Masks unchanged.');sync();}if(kind==='network')networkStatus('Network audit canceled. Masks unchanged.');if(kind==='repair')repairStatus('Gap search canceled. Mask unchanged.');if(kind==='topology'||kind==='graph')graphStatus('Graph generation canceled. Mask unchanged.');if(kind==='caseReceipt')caseStatus('Fingerprint canceled. Masks unchanged.');}else{syncGraphStage();drawTwin();}}).observe($('task-segmentation'),{attributes:true,attributeFilter:['hidden']});
  sync();
- return {sync,enabled,update3D,clear3D,roiOutline,drawGraphSlice,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job||revBusy||!!bundlePlan,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
+ return {sync,motionChanged,enabled,update3D,clear3D,roiOutline,drawGraphSlice,hasProposal:()=>!!stroke||!!vertices.length||!!firstContour||!!job||revBusy||!!bundlePlan,preview:()=>stroke&&seg===bound?stroke.points:null,contour:plane=>vertices.length&&polygonPlane===plane&&state.cross[3-axes[plane][0]-axes[plane][1]]===polygonCross[3-axes[plane][0]-axes[plane][1]]?vertices:null};
 }
 const draftTools=installDraftTools();
 
@@ -1487,14 +1545,14 @@ function resetMotion(){
  resetShaftMoving();
  motionEpoch++;movingVolume=null;movingStudy=null;motionManifest=null;motionBytes=null;motionDigest=null;motion=null;
  $('motion-phase').disabled=true;$('motion-phase').value=0;$('motion-value').textContent='0%';$('motion-status').textContent='Awaiting paired CT';
- $('motion-detail').textContent='No mapped point. Original CT and route unchanged.';scheduleScientific();
+ $('motion-detail').textContent='No mapped point. Original CT and route unchanged.';scheduleScientific();draftTools.motionChanged();
 }
 function tryMotion(){
  motion=null;$('motion-phase').disabled=true;
  try{if(!movingStudy||!motionManifest||!motionBytes){$('motion-status').textContent='Awaiting expiration CT and field pair';return;}
  motion=window.PulmoRespiratoryField.bind(currentStudy(),movingStudy,motionManifest,motionBytes,motionDigest);
  $('motion-phase').disabled=false;$('motion-status').textContent='Exact field and CT identities · registration unreviewed';
- }catch(e){$('motion-status').textContent='Rejected: '+e.message;}finally{renderMotion();}
+ }catch(e){$('motion-status').textContent='Rejected: '+e.message;}finally{renderMotion();draftTools.motionChanged();}
 }
 function renderMotion(){
  scheduleScientific();
@@ -1510,7 +1568,7 @@ function renderMotion(){
 }
 for(const [id,kind] of [['motion-ct','ct'],['motion-manifest','manifest'],['motion-field','field']])$(id).addEventListener('change',async ev=>{
  const file=ev.target.files?.[0];ev.target.value='';if(!file)return;const epoch=++motionEpoch;
- motion=null;resetShaftMoving();$('motion-phase').disabled=true;renderMotion();
+ motion=null;draftTools.motionChanged();resetShaftMoving();$('motion-phase').disabled=true;renderMotion();
  if(kind==='ct'){movingStudy=null;movingVolume=null;}else if(kind==='manifest')motionManifest=null;else{motionBytes=null;motionDigest=null;}
  $('motion-status').textContent='Reading local '+kind;
  try{
@@ -1744,9 +1802,9 @@ function receiveReference(){
 }
 
 // Explicitly opt-in, local engineering fixture. Never supplied as patient anatomy.
-const graphPhantom=new URLSearchParams(location.search).get('seg-graph-phantom')==='1',topologyPhantom=new URLSearchParams(location.search).get('seg-topology-phantom')==='1';
+const graphPhantom=new URLSearchParams(location.search).get('seg-graph-phantom')==='1',nativeTwinPhantom=new URLSearchParams(location.search).get('seg-native-twin-phantom')==='1',topologyPhantom=nativeTwinPhantom||new URLSearchParams(location.search).get('seg-topology-phantom')==='1';
 if(new URLSearchParams(location.search).get('seg-phantom')==='1'||graphPhantom||topologyPhantom){
- const button=document.createElement('button');button.type='button';button.textContent=topologyPhantom?'Load synthetic loop and gap phantom':graphPhantom?'Load synthetic branching graph phantom':'Load synthetic segmentation test phantom';button.id='seg-phantom-load';
+ const button=document.createElement('button');button.type='button';button.textContent=nativeTwinPhantom?'Load synthetic native twin test phantom':topologyPhantom?'Load synthetic loop and gap phantom':graphPhantom?'Load synthetic branching graph phantom':'Load synthetic segmentation test phantom';button.id='seg-phantom-load';
  $('welcome-manual').before(button);button.onclick=async()=>{
   button.disabled=true;
   const dims=[40,40,28],n=dims.reduce((a,b)=>a*b,1),buf=new ArrayBuffer(352+2*n),d=new DataView(buf),f=(o,x)=>d.setFloat32(o,x,true),i=(o,x)=>d.setInt16(o,x,true);
@@ -1755,9 +1813,15 @@ if(new URLSearchParams(location.search).get('seg-phantom')==='1'||graphPhantom||
   for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++){
    const a=Math.hypot(x-20,y-20,(z-14)*2),b=Math.hypot(x-30,y-27,(z-14)*2),hu=topologyPhantom?PulmoSegTopology.phantomHU(x,y,z):graphPhantom?PulmoSegGraph.phantomHU(x,y,z):(a<=8||b<=3?-850:50);i(352+2*(x+dims[0]*(y+dims[1]*z)),hu);
   }
-  const filename=topologyPhantom?'SYNTHETIC_TOPOLOGY_TEST.nii':graphPhantom?'SYNTHETIC_GRAPH_TEST.nii':'SYNTHETIC_SEGMENTATION_TEST.nii';$('welcome-manual').click();await processFile(new File([buf],filename,{type:'application/octet-stream'}));
-  if(state.volume&&$('ct-file-name').textContent===filename){$('nav-segmentation').click();if($('ui-layer-scale').checked)$('ui-layer-scale').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
+  const filename=nativeTwinPhantom?'SYNTHETIC_TWIN_TEST.nii':topologyPhantom?'SYNTHETIC_TOPOLOGY_TEST.nii':graphPhantom?'SYNTHETIC_GRAPH_TEST.nii':'SYNTHETIC_SEGMENTATION_TEST.nii';$('welcome-manual').click();await processFile(new File([buf],filename,{type:'application/octet-stream'}));
+  if(state.volume&&$('ct-file-name').textContent===filename){if(nativeTwinPhantom){twinFixtureVolume=state.volume;twinFixtureBytes=buf;draftTools.sync();}$('nav-segmentation').click();if($('ui-layer-scale').checked)$('ui-layer-scale').click();setMessage('Synthetic engineering test phantom · NOT patient anatomy. All operations remain local.','note');}
  };
 }
+if(nativeTwinPhantom)$('twin-fixture').onclick=async()=>{if(!twinFixtureVolume||state.volume!==twinFixtureVolume)return;try{
+ resetMotion();const epoch=motionEpoch,volume=twinFixtureVolume,fixed=currentStudy(),dims=volume.dims,n=dims.reduce((a,b)=>a*b,1),buf=twinFixtureBytes.slice(0),dv=new DataView(buf),bytes=new ArrayBuffer(12*n),field=new DataView(bytes);
+ for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++){const i=x+dims[0]*(y+dims[1]*z),p=volume.ras(x,y,z),q=p.map(v=>v/.9),v=[Math.round(q[0]+20),Math.round(q[1]+20),Math.round(q[2]/2+14)],hu=v.every((a,k)=>a>=0&&a<dims[k])?volume.voxel(...v):50;dv.setInt16(352+2*i,hu,true);p.forEach((a,k)=>field.setFloat32(12*i+4*k,-.1*a,true));}
+ const mv=PulmoNiftiSource.readNifti(buf),ms=PulmoStudy.build({volume:mv,ctSha:await sha256(buf)}),digest=await sha256(bytes);if(epoch!==motionEpoch||state.volume!==volume)return;
+ movingVolume=mv;movingStudy=ms;motionBytes=bytes;motionDigest=digest;motionManifest={schema:'pulmosimu.respiratory-field/1',fixed_ct_sha256:fixed.source.sha256,moving_ct_sha256:ms.source.sha256,fixed_phase:'inspiration',moving_phase:'expiration',direction:'fixed_RAS_to_moving_RAS_mm',encoding:'float32le-xyz-interleaved-x-fast',field_sha256:digest,fixed_voxel_to_ras_mm:fixed.spatial.voxel_to_ras_mm,moving_voxel_to_ras_mm:ms.spatial.voxel_to_ras_mm,dimensions:dims,stride:1};tryMotion();$('motion-status').textContent='Synthetic contraction fixture · NOT patient registration';$('twin-status').textContent='Synthetic paired CT and contraction field prepared. Audit paired respiratory motion.';
+ }catch(e){$('twin-status').textContent='Synthetic fixture rejected: '+e.message;}};
 applyQa();renderReviewStatus();try{start3d();}catch(e){setMessage('WebGL unavailable; CT and native RAS draft previews remain available.','note');}receiveReference();
 })();
