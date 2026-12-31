@@ -19,7 +19,7 @@ function bind(fixed,moving,manifest,bytes,digest){
  const data=new DataView(bytes);
  for(let i=0;i<count*3;i++){const v=data.getFloat32(4*i,true);check(Number.isFinite(v)&&Math.abs(v)<=200,'Nonfinite or out-of-budget displacement');}
  const val=(i,j,k,c)=>data.getFloat32(4*(3*(i+d[0]*(j+d[1]*k))+c),true);
- function sample(p){
+ function sample(p,derivatives=true){
   check(Array.isArray(p)&&p.length===3&&p.every(Number.isFinite),'Invalid reference position');
   const q=apply(fixed.spatial.ras_mm_to_voxel,p).map(x=>x/s);
   check(q.every((x,i)=>x>=-1e-6&&x<=d[i]-1+1e-6),'Outside sampled field support');
@@ -27,7 +27,7 @@ function bind(fixed,moving,manifest,bytes,digest){
   const u=[0,0,0],du=Array.from({length:3},()=>[0,0,0]);
   for(let x=0;x<2;x++)for(let y=0;y<2;y++)for(let z=0;z<2;z++){
    const v=[x,y,z],weights=v.map((n,i)=>n?w[i]:1-w[i]),weight=weights[0]*weights[1]*weights[2];
-   for(let c=0;c<3;c++){const value=val(lo[0]+x,lo[1]+y,lo[2]+z,c);u[c]+=weight*value;for(let j=0;j<3;j++)du[c][j]+=value*(v[j]?1:-1)*weights[(j+1)%3]*weights[(j+2)%3];}
+   for(let c=0;c<3;c++){const value=val(lo[0]+x,lo[1]+y,lo[2]+z,c);u[c]+=weight*value;if(derivatives)for(let j=0;j<3;j++)du[c][j]+=value*(v[j]?1:-1)*weights[(j+1)%3]*weights[(j+2)%3];}
   }
   return {u,du};
  }
@@ -46,7 +46,8 @@ function bind(fixed,moving,manifest,bytes,digest){
   let length=0;for(let i=1;i<points.length;i++)length+=Math.hypot(...points[i].position_ras_mm.map((x,k)=>x-points[i-1].position_ras_mm[k]));
   return {length_mm:length,minimum_sampled_jacobian:Math.min(...points.map(p=>p.jacobian)),points,clearance_revalidated:false,clinical_navigation_allowed:false};
  }
- return Object.freeze({map,routeMap,field_sha256:digest});
+ return Object.freeze({map,routeMap,displacement:p=>sample(p,false).u,field_sha256:digest});
 }
 root.PulmoRespiratoryField=Object.freeze({bind});
 })(typeof window!=='undefined'?window:globalThis);
+
