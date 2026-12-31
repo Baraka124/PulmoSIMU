@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+'use strict';
+// Local native plans + packed masks; offline vertex links only, never contacts.
+const fs=require('node:fs/promises');
+for(const f of ['segmentation-graph','dt08-mesh-contact','dt08-native-tiled','dt08-integrated-qa'])require('./'+f+'.js');
+(async()=>{const [out,...files]=process.argv.slice(2);if(!out||files.length<2||files.length>18||files.length%2)throw Error('Usage: node dt08-integrated-qa-cli.cjs NEW-report.json plan.json mask.bin [plan2.json mask2.bin ...]');const labels=[];let source=null;
+for(let i=0;i<files.length;i+=2){if((await fs.stat(files[i])).size>16*1024*1024||(await fs.stat(files[i+1])).size>Math.ceil(250000000/8))throw Error('Input exceeds native budget');const p=JSON.parse(await fs.readFile(files[i],'utf8')),mask=new Uint8Array(await fs.readFile(files[i+1])),input={ctSha:p.source_ct_sha256,dims:p.source_dimensions,affine:p.voxel_to_ras_mm,structure:p.structure,baseSha:p.base_mask_sha256,version:p.session_revision,mask};await PulmoNativeTiled.verifyPlan(p,input);if((await PulmoNativeTiled.plan(input)).plan_sha256!==p.plan_sha256)throw Error('Plan differs from recomputed inventory');const s={ctSha:input.ctSha,dims:input.dims,affine:input.affine};if(source&&JSON.stringify(source)!==JSON.stringify(s))throw Error('All labels must share exact CT and affine');source=s;labels.push(input);}
+const r=await PulmoIntegratedQA.audit({...source,labels},{offlineVertexOnly:true});await fs.writeFile(out,JSON.stringify(r,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify({status:r.status,triangles:r.triangles,active_tiles:r.active_tiles,topology:r.topology,static_contacts:r.static_contacts.status,audit_sha256:r.audit_sha256}));if(!r.topology.every(t=>t.status==='GLOBAL_NATIVE_EDGE_AND_VERTEX_LINKS_CANDIDATE_PASS'))process.exitCode=2;
+})().catch(e=>{console.error('Withheld: '+e.message);process.exitCode=1;});
