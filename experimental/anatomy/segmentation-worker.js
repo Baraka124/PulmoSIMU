@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./segmentation-review.js?v=SEG05','./segmentation-advanced.js?v=SEG05B','./segmentation-mesh.js?v=DT087A','./segmentation-graph.js?v=SEG06B2','./segmentation-topology.js?v=SEG06B2','./segmentation-network.js?v=SEG06B3','./respiratory-field.js?v=DT087A','./dt08-verification.js?v=DT087A41','./dt08-native-twin.js?v=DT087A41','./dt08-mesh-contact.js?v=DT087A41');
+importScripts('./segmentation-review.js?v=SEG05','./segmentation-advanced.js?v=SEG05B','./segmentation-mesh.js?v=DT087A','./segmentation-graph.js?v=SEG06B2','./segmentation-topology.js?v=SEG06B2','./segmentation-network.js?v=SEG06B3','./respiratory-field.js?v=DT087A','./dt08-verification.js?v=DT087A41R2','./dt08-native-twin.js?v=DT087A41R2','./dt08-mesh-contact.js?v=DT087A41R2');
 self.onmessage=async ({data})=>{try{
  const fn={operate:PulmoSegAdvanced.operate,audit:PulmoSegAdvanced.audit,surface:PulmoSegAdvanced.surface,mesh:PulmoSegMesh.build,graph:PulmoSegGraph.bindGraph,topology:PulmoSegTopology.bindGraph,repair:PulmoSegTopology.bindRepair,network:PulmoSegNetwork.audit,caseReceipt:PulmoSegGraph.caseReceipt,nativeTwin:PulmoNativeTwin.build,meshContact:PulmoMeshContact.audit}[data.kind];
  if(!fn)throw Error('Unknown segmentation job');
