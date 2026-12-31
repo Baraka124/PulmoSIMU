@@ -1209,7 +1209,7 @@ function installDraftTools(){
  function launch(kind,input,transfers,done,onError=message=>{advancedStatus().textContent=message;}){
   if(job)throw Error('A calculation is already running');
   const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
-  const w=new Worker('./anatomy/segmentation-worker.js?v=DT087A41'),finishJob=(message,result)=>{
+  const w=new Worker('./anatomy/segmentation-worker.js?v=DT087A41R2'),finishJob=(message,result)=>{
    if(job?.worker!==w)return;cancelJob();sync();
    if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
    if(message){onError(message);return;}try{done(result);}catch(e){onError(e.message);}
