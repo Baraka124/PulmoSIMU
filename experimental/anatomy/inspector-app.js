@@ -859,7 +859,7 @@ function installDraftTools(){
  <label>Registration landmark JSON <textarea id="twin-landmark-json" rows="4" style="width:100%;font-family:monospace" placeholder="Optional source-bound point pairs"></textarea></label>
  <div id="twin-landmark-status" role="status" style="font-size:12px;white-space:pre-wrap"></div>
  </details>
- <details><summary><strong>Native tiled anatomy · A5.4</strong></summary>
+ <details><summary><strong>Native tiled anatomy · A5.4</strong></summary><div style="display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere">
  <small>Active label · fixed native resolution, 16³ owned cubes per tile, exact shared lattice edges. No artificial mesh caps or downsampling. Use small interactive batches or the local Node runner for larger masks.</small>
  <button id="tile-plan">Prepare native tile inventory</button><div id="tile-status" role="status" style="font-size:12px;white-space:pre-wrap">Prepare the active label inventory first.</div>
  <label>Tile number <input id="tile-number" type="number" min="1" value="1" step="1"></label>
@@ -867,11 +867,11 @@ function installDraftTools(){
  <button id="tile-page">Audit selected tile</button><button id="tile-prev">Previous tile</button><button id="tile-next">Next tile</button><button id="tile-batch">Audit all small inventory (≤64 tiles)</button>
  <canvas id="tile-canvas" width="430" height="270" style="width:100%;background:#151b20;border-radius:6px" aria-label="Current native tile surface"></canvas>
  <div id="tile-detail" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></div>
- <div id="tile-coverage" role="status" style="font-size:12px;white-space:pre-wrap"></div>
- <button id="tile-export-page">Export tile geometry + receipt</button><button id="tile-export-index">Export coverage bundle</button><button id="tile-prepare-verify">Prepare coverage verification</button><label>Tile coverage bundle JSON <textarea id="tile-verify-text" rows="3" placeholder="Paste exported tile coverage bundle"></textarea></label><button id="tile-verify">Verify pasted tile coverage</button><div id="tile-verify-status" role="status" style="font-size:12px"></div>
+ <div id="tile-coverage" role="status" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+ <button id="tile-export-page">Export tile geometry + receipt</button><button id="tile-export-index">Export coverage bundle</button><button id="tile-prepare-verify">Prepare coverage verification</button><label style="display:grid;gap:4px;min-width:0">Tile coverage bundle JSON <textarea id="tile-verify-text" rows="3" style="width:100%;min-width:0;box-sizing:border-box;font-family:monospace" placeholder="Paste exported tile coverage bundle"></textarea></label><button id="tile-verify">Verify pasted tile coverage</button><div id="tile-verify-status" role="status" style="font-size:12px"></div>
  <button id="tile-export-plan">Export offline plan JSON</button><button id="tile-export-mask">Export local packed mask</button>
  <small>For a larger case, keep both local exports together. Run <a href="https://github.com/Baraka124/PulmoSIMU/blob/main/docs/PULMOSIMU_NATIVE_TILE_RUNNER.md" target="_blank" rel="noopener">the offline Node runner</a> on an authorized local computer; optional contact audit. Exported masks are sensitive research data: do not upload them to unapproved services. Complete coverage does not establish anatomy accuracy or motion validity.</small>
- </details>
+ </div></details>
  <details open><summary><strong>Hydraulic geometry · B1</strong></summary>
  <small>Fixed native CT only. Tangent-normal lumen cross-sections, two sampling resolutions and area-equivalent radii. Not a flow or resistance simulation.</small>
  <button id="twin-hydraulic-run">Audit hydraulic geometry</button><button id="twin-hydraulic-export">Export hydraulic geometry</button><div style="display:flex;flex-wrap:wrap;gap:6px"><button id="twin-hydraulic-first">Audit first 8-edge page</button><button id="twin-hydraulic-prev">Previous page</button><button id="twin-hydraulic-next">Next page</button><button id="twin-hydraulic-index">Export page coverage index</button></div><div id="twin-hydraulic-coverage" role="status" style="font-size:12px;white-space:pre-wrap">Page mode reviews eligible graph edges in batches; retain individual receipts.</div>
@@ -1271,7 +1271,7 @@ function installDraftTools(){
  function launch(kind,input,transfers,done,onError=message=>{advancedStatus().textContent=message;}){
   if(job)throw Error('A calculation is already running');
   const original=seg,version=seg.version(),volume=state.volume,model=state.model,qa=state.qa,labels=segLabels.list().map(m=>[m,m.version()]);
-  const w=new Worker('./anatomy/segmentation-worker.js?v=DT087A54B3'),finishJob=(message,result)=>{
+  const w=new Worker('./anatomy/segmentation-worker.js?v=DT087A54B3R1'),finishJob=(message,result)=>{
    if(job?.worker!==w)return;cancelJob();sync();
    if(seg!==original||seg.version()!==version||state.volume!==volume||state.model!==model||state.qa!==qa||labels.length!==segLabels.list().length||labels.some(([m,v])=>segLabels.get(m.structure)!==m||m.version()!==v)){advancedStatus().textContent='Result discarded: study, label or registration changed.';return;}
    if(message){onError(message);return;}try{done(result);}catch(e){onError(e.message);}
