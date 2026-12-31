@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./segmentation-review.js?v=SEG05','./segmentation-advanced.js?v=SEG05B','./segmentation-mesh.js?v=SEG05B','./segmentation-graph.js?v=SEG06B2','./segmentation-topology.js?v=SEG06B2','./segmentation-network.js?v=SEG06B3','./respiratory-field.js?v=K03','./dt08-native-twin.js?v=DT086C');
+importScripts('./segmentation-review.js?v=SEG05','./segmentation-advanced.js?v=SEG05B','./segmentation-mesh.js?v=DT087A','./segmentation-graph.js?v=SEG06B2','./segmentation-topology.js?v=SEG06B2','./segmentation-network.js?v=SEG06B3','./respiratory-field.js?v=DT087A','./dt08-verification.js?v=DT087A','./dt08-native-twin.js?v=DT087A');
 self.onmessage=async ({data})=>{try{
  const fn={operate:PulmoSegAdvanced.operate,audit:PulmoSegAdvanced.audit,surface:PulmoSegAdvanced.surface,mesh:PulmoSegMesh.build,graph:PulmoSegGraph.bindGraph,topology:PulmoSegTopology.bindGraph,repair:PulmoSegTopology.bindRepair,network:PulmoSegNetwork.audit,caseReceipt:PulmoSegGraph.caseReceipt,nativeTwin:PulmoNativeTwin.build}[data.kind];
  if(!fn)throw Error('Unknown segmentation job');
