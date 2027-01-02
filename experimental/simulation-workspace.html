@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"><title>PulmoSIMU · Simulation workspace</title><link rel="stylesheet" href="../assets/ui-f05-harmonise.css?v=EF1-F05"></head>
+<body class="uif05-laboratory uif04-hub">
+<header class="uif05-header"><a class="uif05-brand" href="../"><img src="../assets/pulmosimu-brand.svg" alt="PulmoSIMU"></a><nav aria-label="Workspaces"><a href="./hosted-workstation.html">Cases</a><a href="./anatomy-inspector.html">Computational anatomy</a><a href="./simulation-workspace.html" aria-current="page">Simulation</a></nav></header>
+<main class="uif04-hub-main">
+  <div class="uif04-hub-intro"><div><h1>Simulation workspace</h1><p>Explore source-linked anatomy, independent numerical experiments and assumed cardiopulmonary models.</p></div><div class="uif04-scope">Research only<br><strong>Clinical use withheld</strong></div></div>
+  <div class="uif04-workspace-grid">
+    <section class="uif04-workspace-card uif04-case-card" aria-labelledby="case-heading">
+      <div class="uif04-card-top"><div><h2 id="case-heading">CT-derived case</h2><p>Use your locally loaded anatomy and mask revisions. Evidence and admission remain case-bound.</p></div><a class="uif04-primary" href="./anatomy-inspector.html">Open anatomy workstation</a></div>
+      <dl class="uif04-workflow-list">
+        <div><dt>Fixed anatomy</dt><dd>Case → Anatomy / Segmentation → 3D → Objects</dd></div>
+        <div><dt>Paired respiratory motion</dt><dd>Motion → load expiration CT and registration field; then open audited assembly motion.</dd></div>
+        <div><dt>Source-linked airflow</dt><dd>Airflow → review branches and explicitly prescribe boundaries.</dd></div>
+        <div><dt>Physiology results</dt><dd>Physiology → inspect a source-bound local execution package.</dd></div>
+        <div><dt>Instrument &amp; imaging research</dt><dd>Airways → Mechanics / Optics → Evidence.</dd></div>
+      </dl>
+      <p class="uif04-context-note">A new workstation tab does not inherit in-memory CT or mask drafts. Return to your existing tab to continue the active case.</p>
+    </section>
+    <section class="uif04-workspace-card uif04-organ-card" aria-labelledby="organ-heading"><div><h2 id="organ-heading">Cardiopulmonary models</h2><p>Independent generated geometry and reduced-order organ physiology. Not calibrated to the active case.</p></div>
+      <a class="uif04-launch" href="./digital-twin-laboratory.html"><span><strong>Cardiopulmonary laboratory</strong><small>Alveolar–capillary interface and coupled physiology</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch" href="./dt08-living-reference.html"><span><strong>Living reference physiology</strong><small>Manufactured experiments and recorded playback</small></span><span aria-hidden="true">→</span></a>
+      <div class="uif04-context-note">Model parameters and generated anatomy are assumptions, not measurements. Physiological calibration and clinical validation remain separate research gates.</div>
+    </section>
+  </div>
+  <section class="uif04-reference-section" aria-labelledby="ref-heading"><div class="uif04-section-heading"><div><h2 id="ref-heading">Manufactured reference experiments</h2><p>Run numerical verification, inspect rejected scenarios, and export or verify receipts. No patient input is used.</p></div></div>
+    <div class="uif04-reference-grid">
+      <a class="uif04-launch" href="./dt08-terminal-reference.html"><span><strong>Terminal coupling</strong><small>Conservative interface and terminal exchange</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch" href="./dt08-boundary-reference.html"><span><strong>Boundary physics</strong><small>Manufactured pressure, resistance and gates</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch" href="./dt08-transient-reference.html"><span><strong>Transient network</strong><small>Time-dependent pressure, flow and storage</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch" href="./dt08-reciprocal-reference.html"><span><strong>Reciprocal compartments</strong><small>Coupled mechanical and network response</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch" href="./dt08-regional-reference.html"><span><strong>Regional circulation</strong><small>Two-region coupling and verification</small></span><span aria-hidden="true">→</span></a>
+      <a class="uif04-launch uif04-playback-launch" href="./dt08-regional-playback.html"><span><strong>Synchronized playback</strong><small>Shared verified sample clock and recorded fields</small></span><span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+</main><footer class="uif04-hub-footer">PulmoSIMU · Research engineering workspace · No clinical admission</footer>
+</body></html>
