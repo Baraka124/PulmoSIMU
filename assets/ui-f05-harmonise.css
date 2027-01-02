@@ -10,7 +10,7 @@
 .uif05-laboratory a:hover{text-decoration:underline}
 .uif05-laboratory :is(a,button,input,select,textarea,summary,canvas):focus-visible,.uif05-case-shell :is(a,button,input,select,textarea,summary):focus-visible,.uif04-simulation-panel :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid #c9e6cd;outline-offset:3px}
 .uif05-laboratory>header{display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:13px clamp(14px,3vw,38px);background:#1b231d;border-bottom:1px solid var(--ui-border)}
-.uif05-laboratory>header img{width:172px;max-width:70vw;display:block}
+.uif05-laboratory>header img{width:172px;max-width:70vw;display:block;padding:3px 6px;background:#e8eee8;border-radius:4px}
 .uif05-laboratory>header nav{display:flex;flex-wrap:wrap;align-items:center;gap:5px 13px;font-size:12px;min-width:0}
 .uif05-laboratory>header nav a{padding:7px 8px;color:#c3d1c5;border-radius:4px}
 .uif05-laboratory>header nav a:hover,.uif05-laboratory>header nav a[aria-current=page]{background:#314437;color:#eaf4ea;text-decoration:none}
@@ -102,7 +102,13 @@ body.shell-cases.ui-workspace-v2.uif05-case-shell{--shell-bg:#111713;--shell-pan
 .uif04-simulation-panel .mpr{grid-template-columns:minmax(0,1fr)!important;min-width:0}
 .uif04-simulation-panel .mpr-pane{min-width:0}
 .uif04-simulation-panel [hidden]{display:none!important}
-#uif04-audited-motion{scroll-margin-top:100px}
+.uif04-phase-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;border-top:1px solid #405246;padding-top:8px;min-width:0}
+.uif04-phase-controls>label{grid-column:1/-1}
+.uif04-phase-controls>input[type=range]{width:100%;margin:0}
+.uif04-phase-controls>output{font-variant-numeric:tabular-nums}
+.uif04-phase-controls>button{grid-column:1/-1;justify-self:start}
+.uif04-control-group select:not([multiple]){min-width:0}
+.uif04-control-group #local-flow-root{width:100%}
 .uif01 .work-nav .uif04-nav-link{display:block;margin-top:8px;padding:8px;color:#d3e6d3;font-size:11px;border:1px solid #4f6853;border-radius:4px;text-decoration:none}
 .uif01 .work-nav .uif04-nav-link:hover{background:#344a39}
 @media(max-width:850px){.uif04-workspace-grid{grid-template-columns:1fr}.uif04-reference-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.uif05-laboratory .dt-layout,.uif05-laboratory .dt-visual{grid-template-columns:minmax(0,1fr)}}
