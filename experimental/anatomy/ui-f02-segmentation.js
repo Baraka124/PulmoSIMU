@@ -98,10 +98,11 @@ for(const o of $('draft-new-label').options){const v=o.value;o.value=v;o.textCon
 const modeNames={move:'Navigate',paint:'Paint',erase:'Erase',range:'HU brush',grow:'Seeded HU region',polygon:'Polygon add','polygon-erase':'Polygon erase','polygon-interpolate':'Interpolate contours'};
 let current='masks',inventoryKey='',rows=new Map();
 function selectTab(id,focus=false){
- if(!sections.has(id))return;current=id;
+ if(!sections.has(id))return;const changed=current!==id;current=id;
  for(const [key,b] of tabButtons){const selected=key===id;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;sections.get(key).hidden=!selected;}
  common.hidden=!['edit','refine'].includes(id);map.get('draft-mode').hidden=id!=='edit';
  imports.hidden=id!=='masks';direct.hidden=id!=='edit';patchExport.hidden=id!=='output';
+ if(changed){const scroller=task.closest('.work-task-scroll');if(scroller)scroller.scrollTop=0;}
  if(focus)tabButtons.get(id).focus();
 }
 for(const [key,b] of tabButtons){
@@ -159,9 +160,10 @@ function sync(){
  job.hidden=$('draft-job-cancel').disabled;
  const pending=!$('draft-apply').disabled,working=!$('draft-job-cancel').disabled,contourPending=!$('draft-cancel').disabled&&!pending;
  sticky.dataset.stage=working?'working':pending?'pending':contourPending?'contour':'idle';
- const info=working?'Calculating locally':pending?'Proposal ready · review before applying':contourPending?'Contour / proposal in progress':modeNames[mode.value]||'Navigate';
+ const detail=hint.textContent;
+ const info=!label.value?'Load or create a mask':$('draft-lock').checked?'Label locked':working?'Calculating locally':pending||contourPending?detail:modeNames[mode.value]||'Navigate';
  const summary=activeLabel+' · '+info;if(quickStatus.textContent!==summary)quickStatus.textContent=summary;
- const detail=hint.textContent;if(quickStatus.title!==detail)quickStatus.title=detail;
+ if(quickStatus.title!==detail)quickStatus.title=detail;
  shared.hidden=!$('draft-advanced-status').textContent.trim();
 }
 function schedule(){if(!queued){queued=true;queueMicrotask(sync);}}
