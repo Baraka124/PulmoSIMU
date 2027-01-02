@@ -1,0 +1,109 @@
+/* UI-F04 / UI-F05: PulmoSIMU's original charcoal/mineral palette.
+   Presentation only; scientific status text, gate semantics and chart series stay intact. */
+.uif05-laboratory,.uif05-case-shell{
+ --ui-bg:#111713;--ui-surface:#1c2520;--ui-raised:#26352b;--ui-border:#405246;
+ --ui-ink:#e7efe7;--ui-muted:#b1c0b4;--ui-accent:#b9d8bd;--ui-warning:#eccb8e;
+}
+.uif05-laboratory{color-scheme:dark;margin:0;min-height:100vh;background:var(--ui-bg);color:var(--ui-ink);font:14px/1.53 system-ui,-apple-system,"Segoe UI",sans-serif;accent-color:var(--ui-accent)}
+.uif05-laboratory *{box-sizing:border-box}
+.uif05-laboratory a{color:var(--ui-accent);text-decoration:none}
+.uif05-laboratory a:hover{text-decoration:underline}
+.uif05-laboratory :is(a,button,input,select,textarea,summary,canvas):focus-visible,.uif05-case-shell :is(a,button,input,select,textarea,summary):focus-visible,.uif04-simulation-panel :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid #c9e6cd;outline-offset:3px}
+.uif05-laboratory>header{display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:13px clamp(14px,3vw,38px);background:#1b231d;border-bottom:1px solid var(--ui-border)}
+.uif05-laboratory>header img{width:172px;max-width:70vw;display:block}
+.uif05-laboratory>header nav{display:flex;flex-wrap:wrap;align-items:center;gap:5px 13px;font-size:12px;min-width:0}
+.uif05-laboratory>header nav a{padding:7px 8px;color:#c3d1c5;border-radius:4px}
+.uif05-laboratory>header nav a:hover,.uif05-laboratory>header nav a[aria-current=page]{background:#314437;color:#eaf4ea;text-decoration:none}
+.uif05-laboratory>header nav .uif05-workspace-link{font-weight:650;color:#d4ead6;background:#2c3c31}
+.uif04-hub-main{max-width:1250px;margin:auto;padding:36px clamp(16px,4vw,48px) 48px;display:grid;gap:25px}
+.uif04-hub-intro,.uif04-card-top,.uif04-section-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.uif04-hub-intro h1,.uif05-laboratory .terminal-intro h1,.uif05-laboratory .dt-intro h1,.uif05-laboratory .living-main h1{font-size:clamp(25px,3vw,36px);line-height:1.15;letter-spacing:-.04em;font-weight:650;margin:0 0 8px;color:var(--ui-ink)}
+.uif04-hub-intro p,.uif04-workspace-card p,.uif04-section-heading p{margin:0;color:var(--ui-muted);max-width:74ch}
+.uif04-scope{font-size:12px;padding:8px 12px;border:1px solid #745f3b;background:#2a261c;color:var(--ui-warning);border-radius:5px;line-height:1.5}
+.uif04-workspace-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.uif04-workspace-card,.uif04-reference-section{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:7px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.uif04-workspace-card h2,.uif04-reference-section h2{font-size:19px;line-height:1.3;margin:0 0 6px;font-weight:620;letter-spacing:-.02em}
+.uif04-card-top{gap:12px;align-items:center}
+.uif04-card-top>div{flex:1 1 270px}
+.uif04-primary{background:#b9d8bd;color:#162a1b!important;font-weight:650;padding:9px 13px;border:1px solid #cbe4ce;border-radius:4px;font-size:13px}
+.uif04-primary:hover{background:#d5ead6;text-decoration:none!important}
+.uif04-workflow-list{margin:0;display:grid;gap:0}
+.uif04-workflow-list>div{padding:10px 0;display:grid;grid-template-columns:minmax(115px,.44fr) minmax(0,1fr);gap:12px;border-top:1px solid #35443a}
+.uif04-workflow-list dt{font-size:13px;font-weight:600;color:#e0e9df}
+.uif04-workflow-list dd{margin:0;font-size:12px;color:#b9c9bb;overflow-wrap:anywhere}
+.uif04-context-note{color:var(--ui-muted);border-top:1px solid var(--ui-border);padding-top:10px;font-size:12px;margin-top:auto!important}
+.uif04-launch{display:flex;gap:14px;align-items:center;justify-content:space-between;min-width:0;min-height:70px;padding:13px 15px;border-radius:5px;border:1px solid #43584a;background:#243229;color:#dbeadd!important;text-decoration:none!important}
+.uif04-launch:hover{background:#314738;border-color:#78987d}
+.uif04-launch strong,.uif04-launch small{display:block;overflow-wrap:anywhere}
+.uif04-launch strong{font-size:14px;font-weight:620;margin-bottom:4px}
+.uif04-launch small{font-size:12px;color:#b8c9bc}
+.uif04-launch>span:last-child{font-size:19px;flex-shrink:0;color:#b9d8bd}
+.uif04-reference-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.uif04-playback-launch{border-color:#688a6d}
+.uif04-hub-footer{padding:12px clamp(16px,4vw,48px);border-top:1px solid var(--ui-border);color:var(--ui-muted);font-size:11px}
+/* Laboratory and reference pages: original numerical charts/gates preserved. */
+.uif05-laboratory .terminal-main,.uif05-laboratory .living-main{max-width:1320px;padding:28px clamp(14px,3vw,36px) 48px}
+.uif05-laboratory .terminal-intro{max-width:900px;margin-bottom:20px}
+.uif05-laboratory :is(.terminal-card,.dt-panel,.pm-references,.dt08-living-playback){background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px;min-width:0;box-shadow:none}
+.uif05-laboratory .terminal-card{padding:17px;margin-bottom:14px}
+.uif05-laboratory .terminal-card h2,.uif05-laboratory .living-main h2{font-size:17px;font-weight:650;margin:0 0 12px}
+.uif05-laboratory :is(.terminal-intro p,.terminal-card p,.terminal-small,.dt-intro p,.dt-note,.pm-references,.dt-label,.dt-tool label){color:var(--ui-muted);overflow-wrap:anywhere}
+.uif05-laboratory .uif05-reference-scope{color:var(--ui-warning);font-size:12px;font-weight:600;margin:0 0 7px}
+.uif05-laboratory :is(button,select,input:not([type=range]):not([type=checkbox]),textarea){background:#25352b;border-color:#526b58;color:var(--ui-ink);border-radius:4px;max-width:100%;font-family:inherit}
+.uif05-laboratory :is(button,select){min-height:38px;white-space:normal}
+.uif05-laboratory button:hover:not(:disabled),.uif05-laboratory button[aria-pressed=true]{background:#354a39;color:#ecf6ec;border-color:#80a083}
+.uif05-laboratory :is(#run,.dt-primary):not(:disabled){background:var(--ui-accent);color:#182a1c;border-color:#d0e7d0;font-weight:650}
+.uif05-laboratory :is(button,input,select):disabled{cursor:not-allowed}
+.uif05-laboratory .terminal-controls{gap:8px 12px}
+.uif05-laboratory .terminal-controls label{min-width:0;max-width:100%;font-size:12px}
+.uif05-laboratory input[type=range]{accent-color:var(--ui-accent);max-width:100%}
+.uif05-laboratory :is(output,.dt-metric strong,.terminal-counts,.terminal-table){font-variant-numeric:tabular-nums}
+.uif05-laboratory .terminal-table th,.uif05-laboratory .dt-page th{background:#26372c;color:#d8e7d9}
+.uif05-laboratory .terminal-table :is(td,th),.uif05-laboratory .dt-panel :is(td,th){border-color:#3a4b3e}
+.uif05-laboratory .dt-tabs{border-color:var(--ui-border)}
+.uif05-laboratory #dt-status{color:var(--ui-accent)}
+.uif05-laboratory .dt-metric{background:#25352b;border-color:var(--ui-border)}
+.uif05-laboratory .dt-metric small{color:var(--ui-muted)}
+.uif05-laboratory canvas{max-width:100%;height:auto}
+.uif05-laboratory .terminal-table,.uif05-laboratory .dt-scroll{max-width:100%;overflow:auto}
+.uif05-laboratory #clock{min-width:145px;width:min(330px,100%);height:24px}
+.uif05-laboratory #time{font-size:13px;font-weight:620;overflow-wrap:anywhere;align-self:center}
+.uif05-laboratory .uif05-playback-clock{border-color:#617c63}
+.uif05-laboratory .uif05-playback-clock .terminal-controls{padding:8px;background:#151e18;border:1px solid #435548;border-radius:4px;align-items:center}
+.uif05-laboratory .uif05-playback-clock .terminal-controls label{flex:1 1 180px}
+.uif05-laboratory .uif05-playback-clock #clock{width:100%}
+.uif05-laboratory #frame{min-width:0;overflow-wrap:anywhere}
+.uif05-laboratory .terminal-card textarea{background:#131d16;color:#dce9dc}
+.uif05-laboratory .terminal-card [role=status]{overflow-wrap:anywhere}
+.uif05-laboratory .terminal-pass{color:#abe5bc}
+.uif05-laboratory .terminal-block{color:#f6cb80}
+/* Hosted case outer shell shares the palette; case content and scientific
+   visualizations are left untouched. */
+body.shell-cases.ui-workspace-v2.uif05-case-shell{--shell-bg:#111713;--shell-panel:#1c2520;--shell-header:#1b231d;--shell-line:#405246;--shell-accent:#b9d8bd;--shell-hover:#314437;--ws-surface:#1c2520;--ws-raised:#26352b;--ws-primary:#b9d8bd;--ws-line:#405246;--bg:#111713;--panel:#1c2520;--line:#405246;--accent:#b9d8bd}
+.shell-cases.ui-workspace-v2.uif05-case-shell header,.shell-cases.ui-workspace-v2.uif05-case-shell footer{background:#1b231d;border-color:#405246}
+.shell-cases.ui-workspace-v2.uif05-case-shell main,.shell-cases.ui-workspace-v2.uif05-case-shell .viewport{background:#111713}
+.shell-cases.ui-workspace-v2.uif05-case-shell .record[aria-pressed=true]{background:#314437;border-color:#638167;box-shadow:inset 3px 0 #b9d8bd}
+.uif05-case-shell header nav .uif05-workspace-link{color:#c8e4ca;font-weight:650}
+/* Case-linked simulations: compact inspector grouping, original controls. */
+.uif01 .work-right .uif04-simulation-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.uif04-control-group{display:flex;flex-direction:column;gap:8px;min-width:0;background:#1a231d;border:1px solid #405246;border-radius:5px;padding:10px}
+.uif04-group-title{margin:0;color:#e0ebe0;font-size:12px;font-weight:650;line-height:1.35}
+.uif04-task-scope{margin:0;color:#b7c9b9;font-size:10px;letter-spacing:.025em;line-height:1.4;font-weight:600}
+.uif04-note,.uif04-independent-label{margin:0;color:#aec0b0;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.uif04-independent{display:grid;gap:5px;padding:9px;border-top:1px solid #46584b;min-width:0}
+.uif04-reference-link,.uif01 .work-right .uif04-action{display:block;color:#d2e8d2;background:#293b2e;border:1px solid #536e57;border-radius:4px;padding:8px;font-size:11px;line-height:1.4;text-align:left;overflow-wrap:anywhere;text-decoration:none}
+.uif04-reference-link:hover,.uif01 .work-right .uif04-action:hover{background:#3b523f}
+.uif01 .work-right .uif04-simulation-panel .review-controls{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.uif04-simulation-panel :is(input,select,canvas,svg,video){max-width:100%;min-width:0}
+.uif04-simulation-panel input[type=file]{width:100%;font-size:10px}
+.uif04-simulation-panel input[type=range]{max-width:100%;accent-color:#b9d8bd}
+.uif04-simulation-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.uif04-simulation-panel .review-import{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.uif04-simulation-panel .mpr{grid-template-columns:minmax(0,1fr)!important;min-width:0}
+.uif04-simulation-panel .mpr-pane{min-width:0}
+.uif04-simulation-panel [hidden]{display:none!important}
+#uif04-audited-motion{scroll-margin-top:100px}
+.uif01 .work-nav .uif04-nav-link{display:block;margin-top:8px;padding:8px;color:#d3e6d3;font-size:11px;border:1px solid #4f6853;border-radius:4px;text-decoration:none}
+.uif01 .work-nav .uif04-nav-link:hover{background:#344a39}
+@media(max-width:850px){.uif04-workspace-grid{grid-template-columns:1fr}.uif04-reference-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.uif05-laboratory .dt-layout,.uif05-laboratory .dt-visual{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){.uif04-hub-main{padding:20px 12px 30px;gap:18px}.uif04-workspace-card,.uif04-reference-section,.uif05-laboratory .terminal-card{padding:13px}.uif04-reference-grid,.uif04-workflow-list>div{grid-template-columns:minmax(0,1fr)}.uif04-workflow-list>div{gap:3px}.uif05-laboratory>header{gap:8px}.uif05-laboratory>header nav{gap:3px}.uif05-laboratory .terminal-controls label{flex:1 1 100%}.uif05-laboratory .terminal-controls select{width:100%}.uif05-laboratory .dt-timeline{flex-wrap:wrap}.uif05-laboratory .dt-timeline output{width:auto}.uif05-laboratory .dt-metric strong{white-space:normal;overflow-wrap:anywhere}}
