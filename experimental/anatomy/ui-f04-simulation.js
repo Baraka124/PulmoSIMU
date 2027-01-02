@@ -28,7 +28,13 @@ context('mechanics','SOURCE-LINKED · ASSUMED MATERIAL PARAMETERS','Reciprocal c
 context('optics','SOURCE-LINKED · ASSUMED IMAGING PARAMETERS','Simulation workspace','./simulation-workspace.html');
 
 const motion=panel('respiration'),motionControls=controls('respiration')[0];
-section(motion,'Paired CT inputs',[motionControls]);
+const ctInputGroup=section(motion,'Paired CT inputs',[motionControls]);
+// Keep the three file selectors separate from the phase slider and its gate.
+const phaseNodes=[motionControls.querySelector('label[for="motion-phase"]'),$('motion-phase'),$('motion-value'),$('motion-clear')];
+if(ctInputGroup&&phaseNodes.every(n=>n&&n.parentElement===motionControls)){
+ const phaseGroup=el('div','uif04-phase-controls');
+ phaseGroup.append(...phaseNodes);ctInputGroup.append(phaseGroup);
+}
 section(motion,'Mapped-point evidence',[$('motion-detail')]);
 const assembly=el('section','uif04-control-group');
 assembly.append(el('h3','uif04-group-title','Native assembly motion'),el('p','uif04-note','Build from accepted mask revisions and use the original paired-source audit. Motion controls remain withheld until the audit admits them.'));
@@ -38,7 +44,7 @@ if(motionDetails&&$('uif02-tab-surface')&&$('uif03-tab-objects')){
  open.addEventListener('click',()=>{
    // Delegate to the existing task/tab actions. Never enable an engine control.
    $('nav-segmentation').click();$('uif02-tab-surface').click();$('uif03-tab-objects').click();
-   motionDetails.open=true;motionDetails.querySelector('summary')?.focus();motionDetails.scrollIntoView({block:'start'});
+   motionDetails.open=true;const summary=motionDetails.querySelector('summary');summary?.focus({preventScroll:true});summary?.scrollIntoView({block:'center'});
  });
  assembly.append(open);motion.insertBefore(assembly,motion.querySelector('.uif04-independent'));
  motionDetails.id='uif04-audited-motion';
