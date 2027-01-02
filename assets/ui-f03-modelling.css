@@ -47,3 +47,5 @@
 .uif03-source .uif03-group .division{padding-top:8px}
 .uif03-source .uif03-source-evidence{gap:7px}
 @media(max-width:850px){.uif03-stage-tools{right:5px;top:35px}.uif03-stage-tools button{padding:4px 6px}}
+/* Secondary modelling tabs share the existing segmentation sticky header. */
+.uif02-sticky>.uif03-tabs{margin-top:-3px}
