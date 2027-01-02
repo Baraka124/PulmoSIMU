@@ -30,7 +30,9 @@ const group=(parent,txt,cls='')=>{const e=make('section','uif03-group '+cls);if(
 const note=(txt)=>make('p','uif03-note',txt);
 const put=(parent,ids)=>{for(const id of ids)parent.append(controls.get(id));};
 const details=(parent,txt)=>{const e=make('details','uif03-details');e.append(make('summary','',txt));parent.append(e);return e;};
-const tabs=make('div','uif03-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','3D modelling tools');surface.prepend(tabs);
+const tabs=make('div','uif03-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','3D modelling tools');
+// Keep the secondary tabs reachable from a scrolled modelling inspector.
+const sticky=task.querySelector('.uif02-sticky');(sticky||surface).append(tabs);
 const defs=[['objects','Objects'],['reconstruction','Reconstruct'],['quality','Quality']];
 const sections=new Map(),buttons=new Map();
 for(const [id,txt] of defs){
@@ -67,7 +69,7 @@ const count=make('p','uif03-note');visibility.append(count);
 const actionRow=make('div','uif03-actions');
 const showAll=button('Show all'),hideAll=button('Hide all');actionRow.append(showAll,hideAll);visibility.append(actionRow);
 put(visibility,['twin-labels']);
-const empty=note('No reconstructed objects. Build native anatomy from the current mask revisions.');visibility.append(empty);
+const empty=note('Build native anatomy from the current mask revisions to populate this list.');visibility.append(empty);
 put(visibility,['twin-stage','twin-graphs']);
 const camera=group(body,'Native view');
 const opacity=make('div','uif03-opacity');put(opacity,['twin-opacity']);const opacityRead=make('output','uif03-number');opacityRead.setAttribute('for','twin-opacity');opacity.append(opacityRead);camera.append(opacity);
@@ -87,6 +89,9 @@ const draftBuild=get('draft-surface',mesh);mesh.insertBefore(draftParams,draftBu
 const singleEvidence=group(quality,'Active-mask surface QA');
 for(const id of ['draft-mesh-qa','draft-mesh-export','draft-report'])singleEvidence.append(get(id,mesh));
 const draftEmpty=note('Rebuild an active-mask surface to obtain its local mesh QA.');singleEvidence.prepend(draftEmpty);
+const draftViewStatus=note('');mesh.append(draftViewStatus);
+const bringDraft=button('Show active-mask preview in main 3D','uif03-subtle');
+bringDraft.addEventListener('click',()=>{if(!$('draft-stage-overlay').hidden&&!$('twin-stage-overlay').hidden&&!$('twin-stage').disabled&&$('twin-stage').checked)$('twin-stage').click();schedule();});mesh.append(bringDraft);
 const inspectDraftQA=button('Review surface QA','uif03-subtle');inspectDraftQA.addEventListener('click',()=>selectTab('quality'));mesh.append(inspectDraftQA);
 const multiEvidence=group(quality,'Native multi-label reconstruction evidence');put(multiEvidence,['twin-status','twin-export','twin-verification']);
 quality.append(graph,network);
@@ -157,10 +162,15 @@ reset.addEventListener('click',()=>{switch(sceneKind()){
  case 'source':$('reset-view').click();break;
  }schedule();});
 const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-let queued=false;
+let queued=false,lastHasObjects=false;
 function sync(){
  queued=false;layoutObjects();const cs=inputs(),visible=cs.filter(c=>c.checked),canChange=cs.length>0&&cs.every(c=>!c.disabled);
- setText(maskCount,$('draft-label').options.length+' loaded mask draft(s) · builds use all current revisions.');
+ const nMasks=$('draft-label').options.length;setText(maskCount,nMasks+' loaded mask draft'+(nMasks===1?'':'s')+' · builds use all current revisions.');
+ const hasObjects=cs.length>0;if(hasObjects!==lastHasObjects){lastHasObjects=hasObjects;
+  if(hasObjects){body.prepend(visibility);body.insertBefore(camera,assembly);}else{body.prepend(assembly);body.insertBefore(visibility,camera);}
+  if(!surface.hidden&&!objects.hidden){const scroller=task.closest('.work-task-scroll');if(scroller)scroller.scrollTop=0;}
+ }
+ tabs.hidden=surface.hidden;
  setText(count,cs.length?visible.length+' / '+cs.length+' reconstructed objects visible':'No reconstructed objects');
  empty.hidden=cs.length!==0;actionRow.hidden=!cs.length;showAll.disabled=!canChange||visible.length===cs.length;hideAll.disabled=!canChange||!visible.length;
  for(const [c,b] of isolationButtons){if(b.disabled!==!canChange)b.disabled=!canChange;const pressed=String(visible.length===1&&c.checked);if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);}
@@ -168,6 +178,10 @@ function sync(){
  const text=$('twin-status').textContent,lines=text.split('\n');setText(buildStatus,lines[0]||'No native anatomy built.');
  setText(opacityRead,Math.round(Number($('twin-opacity').value)*100)+'%');
  draftEmpty.hidden=!!$('draft-mesh-qa').textContent.trim();
+ const draftReady=!$('draft-surface-view').hidden,draftInStage=shown('draft-stage-overlay'),twinInStage=shown('twin-stage-overlay');
+ draftViewStatus.hidden=!draftReady;
+ setText(draftViewStatus,draftInStage?(twinInStage?'Native assembly is currently in front of the active-mask preview.':'Active-mask preview is displayed in the main 3D viewport.'):'Active-mask preview is available locally in the inspector. Registered source overlay remains subject to source gates.');
+ bringDraft.hidden=!(draftReady&&draftInStage&&twinInStage);bringDraft.disabled=$('twin-stage').disabled;
  const sourceSelect=$('structure-select'),meshOptions=[...sourceSelect.options].filter(o=>o.value.startsWith('mesh:'));
  setText(sourceCount,sourceSelect.disabled?'No locally loaded source GLB.':meshOptions.length+' existing source mesh(es) · '+sourceSelect.selectedOptions[0]?.textContent);
  const type=sceneKind();stageTools.hidden=type==='none'||(task.hidden&&anatomy.hidden);
@@ -177,8 +191,8 @@ function sync(){
 }
 function schedule(){if(!queued){queued=true;queueMicrotask(sync);}}
 const observer=new MutationObserver(schedule);
-for(const id of ['twin-labels','twin-status','twin-phase-report','twin-stride','twin-opacity','twin-yaw','draft-orbit','graph-orbit','draft-label','draft-mesh-qa','structure-select','source-state'])observer.observe($(id),{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','checked','selected']});
-for(const id of ['draft-stage-overlay','twin-stage-overlay','graph-stage-overlay','task-segmentation','task-anatomy'])observer.observe($(id),{attributes:true,attributeFilter:['hidden']});
+for(const id of ['twin-labels','twin-status','twin-phase-report','twin-stride','twin-opacity','twin-yaw','draft-orbit','graph-orbit','draft-label','draft-mesh-qa','draft-surface-view','structure-select','source-state','twin-stage'])observer.observe($(id),{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','checked','selected']});
+for(const id of ['draft-stage-overlay','twin-stage-overlay','graph-stage-overlay','task-segmentation','task-anatomy','uif02-section-surface'])observer.observe($(id),{attributes:true,attributeFilter:['hidden']});
 observer.observe(viewports,{attributes:true,attributeFilter:['data-layout']});
 for(const id of ['twin-stride','twin-opacity','twin-yaw','twin-pitch','structure-select'])$(id).addEventListener('input',schedule);
 $('structure-select').addEventListener('change',schedule);
