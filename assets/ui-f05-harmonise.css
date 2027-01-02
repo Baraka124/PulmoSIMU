@@ -113,3 +113,14 @@ body.shell-cases.ui-workspace-v2.uif05-case-shell{--shell-bg:#111713;--shell-pan
 .uif01 .work-nav .uif04-nav-link:hover{background:#344a39}
 @media(max-width:850px){.uif04-workspace-grid{grid-template-columns:1fr}.uif04-reference-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.uif05-laboratory .dt-layout,.uif05-laboratory .dt-visual{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.uif04-hub-main{padding:20px 12px 30px;gap:18px}.uif04-workspace-card,.uif04-reference-section,.uif05-laboratory .terminal-card{padding:13px}.uif04-reference-grid,.uif04-workflow-list>div{grid-template-columns:minmax(0,1fr)}.uif04-workflow-list>div{gap:3px}.uif05-laboratory>header{gap:8px}.uif05-laboratory>header nav{gap:3px}.uif05-laboratory .terminal-controls label{flex:1 1 100%}.uif05-laboratory .terminal-controls select{width:100%}.uif05-laboratory .dt-timeline{flex-wrap:wrap}.uif05-laboratory .dt-timeline output{width:auto}.uif05-laboratory .dt-metric strong{white-space:normal;overflow-wrap:anywhere}}
+/* Signed-out grid tracks and dock widths must agree; the authenticated
+   workstation's existing adjustable five-track layout is not overridden. */
+@media(min-width:1001px){
+ .shell-cases.ui-workspace-v2.uif05-case-shell:has(#signin:not([hidden])) main{grid-template-columns:224px minmax(0,1fr) 320px;min-width:0}
+}
+@media(min-width:821px) and (max-width:1000px){
+ .shell-cases.ui-workspace-v2.uif05-case-shell:has(#signin:not([hidden])) main{grid-template-columns:190px minmax(0,1fr) 270px;min-width:0}
+}
+.shell-cases.ui-workspace-v2.uif05-case-shell:has(#signin:not([hidden])) main>aside{width:100%;max-width:100%;min-width:0}
+.shell-cases.ui-workspace-v2.uif05-case-shell #signin :is(input,button){border-color:#526b58;background:#25352b;color:#e7efe7}
+.shell-cases.ui-workspace-v2.uif05-case-shell #signin button:disabled{opacity:.5}
